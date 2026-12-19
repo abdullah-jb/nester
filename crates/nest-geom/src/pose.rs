@@ -13,7 +13,9 @@ pub fn norm_mdeg(a: i64) -> MilliDeg {
 ///
 /// The transform order is fixed (G5): mirror (x → −x) → rotate → translate. The local origin of a part is
 /// the area centroid of its outline(s).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Default)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, Default, serde::Serialize, serde::Deserialize,
+)]
 pub struct Pose {
     /// Translation x in µm.
     pub x: Um,

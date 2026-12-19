@@ -513,3 +513,102 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Bench runs | Iteration-limited (quick 200, full 2000), seed 1, no time limit: identical results on any machine and thread count | Determinism (CLAUDE.md) makes regressions visible |
 | Regressions | Against `testdata/bench/baseline-quick.json`: more unplaced or sheets, length > 0.5 % longer, or > 50 % slower → GitHub warning, never a failure; an invalid or incomplete layout fails CI | PLAN §14.5 "regression = warning" |
 | Full suite | `bench.yml`, manual and nightly | PLAN §15.2 |
+
+## ADR-022 — Layered settings system (T3.1)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Registry | One static table `nest_core::layers::REGISTRY` with every §4.3–§4.6 key: type (`Bool`, `Int`/`Float` with range, `Choice`, `Auto`, `Text`, `List`), built-in default, allowed layers, Simple/Advanced, feature flag; i18n keys derived (`setting-nest-rotation`, `…-help`) | §4.2 "every setting is declared once"; the settings UI, validation and resolution read the same table |
+| Layer storage | `Overrides`: a flat JSON object of dotted keys (`{"nest.rotation":"step5"}`) | Matches the sparse JSON columns of §6.6 (`jobs.settings`, `job_items.settings`, `presets.settings`, `materials.spacing`) |
+| Writes | `Overrides::set(layer, key, value)` rejects unknown keys, keys the layer may not hold (presets cannot set `spacing.*`, materials only `spacing.*`) and invalid values | Bad data never enters through the app |
+| Reads | Resolution walks Item → Job → Material → Preset → App → Built-in and skips values a layer may not hold or that are invalid (hand-edited files) | A broken file degrades to the inherited value instead of failing |
+| Unknown keys | Kept in the layer, written back, ignored by resolution | §4.2: newer versions' keys survive an older version |
+| Derived defaults | `spacing.part_mm` (= max(2, thickness)), `spacing.zone_mm` (= part), `nest.time_limit_s` (from quality), `export.folder` (last used) resolve to `null`; the caller computes them | They depend on other data, not on settings |
+| Flags | Flags are App-layer booleans `features.*`. A setting whose flag is off resolves to its built-in default with `hidden = true`; stored values are not touched | R1 (absent) and R2 (turning it back on restores the value) |
+| Flags of later phases | All 20 flags are declared; `Flag::available()` lists only v1 flags for the Features page | §4.3 "the mechanism exists from v1, later features appear when they exist" |
+| Provenance | `Resolved { value, source: { layer, name }, hidden }` and `Stack::inherited` (value shown next to ↺) | §4.2 badges and one-click reset |
+| Reset | `reset(key)`, `reset_page("nest")`, `reset_all()` on any layer | R6 |
+| Typed App settings | The GUI's typed `AppSettings` (settings.json) stays the App-layer editor model; `layers::app_layer()` converts it to sparse overrides | Avoids two competing models; the app keeps its typed fields |
+| Presets | `Preset { id, name, builtin, settings }`; `.nestpreset` files are JSON with a `format` marker and version; spacing keys dropped on import, `builtin` never trusted from a file | §4.5 export/import between PCs |
+| Prompt memory | `PromptMemory` (prompt id → choice) and `decide(mode, prompt, memory)` → Auto / Off / Ask / Remembered | R3, R4; stored in `prompts_memory` (T3.3) |
+
+## ADR-023 — Domain records and default data (T3.2)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Records | `nest_core::model`: `Category`, `LibraryPart`, `PartRevision`, `MaterialRecord`, `SheetSizeRecord`, `MachineProfile`, `JobRecord`, `JobItemRecord`, `NestRecord`, `NestVersion` mirror the §6.6 tables one to one | The store maps rows without logic of its own |
+| IDs | UUID v7 strings for user data; stable `builtin-…` ids for shipped defaults (`builtin-material-steel-3`, `builtin-sheet-3000x1500`, `builtin-preset-fast`, `builtin-machine-laser`) | Seeding is idempotent (INSERT OR IGNORE) and defaults can be found again after edits |
+| Material layer | `MaterialRecord::spacing_layer()` / `apply_spacing_layer()`: the `materials.spacing` column holds only `spacing.*` keys; `spacing.part_mm` stays derived (= max(2, thickness), Q9) unless the user sets it | Q9 values remain "starting values the user tunes" and follow thickness edits |
+| Presets | Built-in Fast (5 s), Normal (30 s), Max quality (deep, smart angles, pairs), Overnight (deep, time limit 8 h, smart angles) | §4.5 examples; Overnight needs a time limit so it ends by morning |
+| Machine profile | One built-in Laser profile with the Q1 export defaults (R2000, closed polylines, CUT/MARK, bottom-left, no border) stored as preset-layer keys | D5: the profile abstraction exists from day one; a router profile later is just another record |
+| Solution blob | `StoredSolution { solution, items: [ItemRef{part_id, rev}], sheets: [SheetRef] }`: the engine `Solution` (now `serde`) plus the meaning of its item and sheet ids; `part_counts()` feeds `nest_parts` | Lossless, and the engine types stay the single definition of a layout |
+| Serde on engine types | `serde` derives on `nest-geom` original geometry and `Pose`, and on the engine solution types | Serialization is not settings, database or UI, so G11 holds; storage format versioning is done by the store (version byte) |
+| Times | ISO-8601 UTC strings computed without a date crate | §6.6; no extra dependency |
+
+## ADR-024 — SQLite store (T3.3)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Driver | `rusqlite` 0.44 with `bundled` SQLite (FTS5 included and verified by the tests) | §6.1; one SQLite version on every PC |
+| Connection | One `Connection` per `Store`, WAL for files, `foreign_keys=ON`, 5 s busy timeout | §6.6, §6.7 (the actor of T3.5 owns the store) |
+| Migrations | Numbered SQL files in `crates/nest-store/migrations/` embedded with `include_str!`, applied in one transaction; `meta.schema_version`; an existing library is copied with `VACUUM INTO backups/library-pre-migration-v{N}-{time}.sqlite` before migrating; a library from a newer version is refused untouched | §6.6; never lose the owner's library |
+| Seeding | Defaults (T3.2) inserted only when the library is created (`INSERT OR IGNORE`, stable built-in ids) | Edits and archives of defaults are never undone by an update |
+| Blobs | Geometry and solutions: `zstd(level 3)( version byte ‖ postcard )`; decompression capped at 512 MiB; unknown version = error | §6.6; a corrupted blob cannot exhaust memory or be misread |
+| Source files | Stored zstd-compressed with a 64-bit FNV-1a hash (non-cryptographic: only "same file again") | `import.store_source_file`; no extra dependency |
+| JSON columns | `Overrides::to_json` (sparse layers), tags as JSON arrays, stats and settings snapshots as JSON | §6.6, R8 |
+| Full-text search | `parts_fts` external-content FTS5 table kept in sync by triggers; user input becomes quoted prefix terms (`"brack"*`), so FTS syntax in the input is harmless; ranked by bm25; archived parts skipped | §6.6, §13 target ≤ 100 ms for 10,000 parts (measured: 1–6 ms in a debug build) |
+| Revisions | Immutable; a change adds `rev = max + 1` and moves `current_rev`; old revisions stay for old nests | R8, S6 |
+| Nest versions | `save_nest_version` = new version number, `nest_parts` rows for search, sheet status list sized to the layouts | §12 "Ctrl+S writes a new nest version" |
+| Deletion | Materials and parts are archived, never deleted; built-in presets are read-only | R2, R8 |
+| Integrity | `integrity_check()` = `PRAGMA integrity_check` + FTS5 integrity + `foreign_key_check` | §12 weekly check |
+
+## ADR-025 — Commands and undo (T3.4)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Model | `nest_core::commands::Doc { job, solution }`; `Command` is an enum; `apply` records the replaced values inside the command, `revert` puts them back | Data-only commands are easy to test, compare and show in the history panel; redo = apply again |
+| Commands | Item field edits (name, qty, priority, material, rotation, grain, mirror, skip), add/remove items, move a row, job settings, set pose (move/rotate/mirror), lock/unlock, remove placements (to unplaced, counting sheet repeats), apply nest result | §11.7 list; manual-editing commands of Phase 5 build on `SetPose`/`SetLocked`/`RemovePlacements` |
+| Item ids in results | The solution's item ids are job-table indices (as `Job::plan` makes them): removing or moving rows renumbers the placements and unplaced entries in the same command | Placements never point at the wrong part after a table edit |
+| Errors | A command whose target does not exist returns an error and leaves the document untouched | Never a half-applied change |
+| Drag merging | `SetPose` steps with the same `drag` id and target merge into one entry (first old pose, last new pose) | §11.7 "a drag is merged into one command" |
+| History | Done/undone stacks, limit 500 entries (oldest dropped), redo cleared by a new command, `jump_to(n)` for the history panel, labels as i18n keys (`cmd-…`) | §11.7 |
+| Job settings | `Job::set_settings_from` copies job-level fields and keeps items and the id counter | Undoing settings never reuses item ids |
+| Tests | Property test: random sequences of valid and invalid commands; every apply→revert restores the exact state, failed applies change nothing, undo-all = start, redo-all = end (64 cases × 60 steps in CI; 1,500 cases run once) | T3.4 "Done when" |
+
+## ADR-026 — Task manager, store actor and engine runner (T3.5)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Task manager | `nest_core::tasks::TaskManager`: `spawn(label, body)` starts a thread and returns `(id, Receiver<TaskResult>)` at once; progress in an atomic (0–1 or indeterminate); `cancel(id)` / `cancel_all()` set a cooperative `CancelToken`; `list()` feeds the status bar | §6.7: callers never block; per-task threads are enough for the few long tasks the app has (import, export, thumbnails, validation) and avoid starving the engine's rayon pool |
+| Panics | Task bodies, engine runs and store requests run inside `catch_unwind`; a panic becomes a `Failed` result and is reported through `crash::report_task_panic`; the app keeps running | G9; T3.8 adds logging and problem reports on top |
+| Engine runner | `EngineRunner::start(&NestPlan)` runs `nest_engine::engine::nest` on its own thread and forwards events through a throttle thread: `Improved` ≤ 4/s (the newest wins, held-back one flushed before the end), `Progress` ≤ 10/s; `Finished` (best, also after Stop) or `Failed` comes last | §6.7 limits; the canvas never gets flooded and never misses the final result |
+| Stop | `RunHandle::stop()` cancels; measured < 500 ms to `Finished` in a debug build (engine target: < 100 ms) | §11.6 Stop keeps the best |
+| Store actor | `nest_store::actor`: one `store` thread owns the `Store`; `StoreHandle::call(closure)` queues work and returns a one-shot reply channel; requests run in order; `call_wait` only for background threads and tests | §6.7 "single Connection, request channel with one-shot replies" |
+| Channels | `crossbeam-channel` | §6.1; `try_recv`/`select` in the UI loop |
+
+## ADR-027 — Autosave, recovery, backups and single instance (T3.6)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Paths | `nest_core::recovery::AppPaths` (via `directories`): `%APPDATA%\Nest\` with `library.sqlite`, `settings.json`, `recovery\`, `backups\`, `logs\`; `AppPaths::at(dir)` for portable use and tests | §12 |
+| Atomic writes | `write_atomic`: temp file in the same folder, `sync_all`, rename over the target; temp removed on failure | §12 "written atomically"; also for `settings.json` |
+| Recovery file | `recovery\<job key>.json.zst`: zstd-compressed JSON `{format, version, written_ms, job_name, job, solution}`; `Job`/`JobItem` gained `serde` derives (additive) and `repair_uid_counter()` after loading | Human-debuggable, versioned, small; restoring never reuses item ids |
+| Restore prompt | `Recovery::pending(saved_ms)` lists files newer than the job's last normal save (or never saved); damaged files are skipped and left on disk | §12 "Restore / Discard"; never delete what might be the owner's only copy |
+| Autosave timing | `Autosaver`: every `general.autosave_interval_s` while there are unsaved changes, and after each nest run; 0 = off; autosave never creates nest versions | §4.6, §12 |
+| Killed process | Integration test re-runs the test binary as a child that autosaves in a loop, kills it, and restores a complete state | T3.6 "Done when" |
+| Daily backup | `backup::daily`: `VACUUM INTO backups\library-YYYYMMDD.sqlite` once a day, keep the newest 14 daily files; manual ("Backup now"), pre-migration and pre-restore copies are never pruned | §12 |
+| Restore | `backup::restore(library, backup)`: library closed; the backup is opened read-only and integrity-checked first; the current library is kept as `library-before-restore-<time>.sqlite`; WAL/SHM files removed | A wrong restore can be undone |
+| Maintenance | `backup::on_start`: daily backup + integrity check when the last one is ≥ 7 days old (time in `meta`) | §12 weekly integrity check |
+| Single instance | `InstanceLock::acquire`: OS file lock on `nest.lock` (`File::try_lock`, released by the OS if the app dies); a second launch writes `focus.request`, the running app polls `focus_requested()` and comes to the front | §12; no IPC dependency; file forwarding is v1.x |

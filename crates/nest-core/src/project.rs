@@ -24,7 +24,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 /// Grain lock choice of an item (`nest.grain_lock`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(
+    Clone, Copy, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize,
+)]
 pub enum GrainChoice {
     /// Free.
     #[default]
@@ -53,7 +55,7 @@ impl GrainChoice {
 }
 
 /// Measurements of a part (for the table and the statistics).
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct ItemMetrics {
     /// Bounding box width, mm.
     pub width: f64,
@@ -85,7 +87,7 @@ impl ItemMetrics {
 }
 
 /// One line of the job table.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct JobItem {
     /// Stable id inside the job.
     pub uid: u64,
@@ -149,7 +151,7 @@ impl JobItem {
 }
 
 /// The open job.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Job {
     /// Name (`{job}`).
     pub name: String,
@@ -189,6 +191,7 @@ pub struct Job {
     pub pair_min_qty: u32,
     /// `nest.seed` (`None` = from the clock).
     pub seed: Option<u64>,
+    #[serde(default)]
     next_uid: u64,
 }
 
@@ -225,6 +228,24 @@ impl Job {
         let u = self.next_uid;
         self.next_uid += 1;
         u
+    }
+
+    /// Makes sure new item ids never collide with existing ones (after loading a saved job).
+    pub fn repair_uid_counter(&mut self) {
+        let max = self.items.iter().map(|i| i.uid).max().unwrap_or(0);
+        self.next_uid = self.next_uid.max(max + 1);
+    }
+
+    /// Copies every job-level field of `other` (settings, name, sheet…) but keeps this job's items and
+    /// id counter (used by the undoable "change job settings" command).
+    pub fn set_settings_from(&mut self, other: &Job) {
+        let items = std::mem::take(&mut self.items);
+        let next = self.next_uid.max(other.next_uid);
+        *self = Job {
+            items,
+            next_uid: next,
+            ..other.clone()
+        };
     }
 
     /// Material label of an item.
