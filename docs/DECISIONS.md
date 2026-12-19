@@ -548,3 +548,22 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Solution blob | `StoredSolution { solution, items: [ItemRef{part_id, rev}], sheets: [SheetRef] }`: the engine `Solution` (now `serde`) plus the meaning of its item and sheet ids; `part_counts()` feeds `nest_parts` | Lossless, and the engine types stay the single definition of a layout |
 | Serde on engine types | `serde` derives on `nest-geom` original geometry and `Pose`, and on the engine solution types | Serialization is not settings, database or UI, so G11 holds; storage format versioning is done by the store (version byte) |
 | Times | ISO-8601 UTC strings computed without a date crate | §6.6; no extra dependency |
+
+## ADR-024 — SQLite store (T3.3)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Driver | `rusqlite` 0.44 with `bundled` SQLite (FTS5 included and verified by the tests) | §6.1; one SQLite version on every PC |
+| Connection | One `Connection` per `Store`, WAL for files, `foreign_keys=ON`, 5 s busy timeout | §6.6, §6.7 (the actor of T3.5 owns the store) |
+| Migrations | Numbered SQL files in `crates/nest-store/migrations/` embedded with `include_str!`, applied in one transaction; `meta.schema_version`; an existing library is copied with `VACUUM INTO backups/library-pre-migration-v{N}-{time}.sqlite` before migrating; a library from a newer version is refused untouched | §6.6; never lose the owner's library |
+| Seeding | Defaults (T3.2) inserted only when the library is created (`INSERT OR IGNORE`, stable built-in ids) | Edits and archives of defaults are never undone by an update |
+| Blobs | Geometry and solutions: `zstd(level 3)( version byte ‖ postcard )`; decompression capped at 512 MiB; unknown version = error | §6.6; a corrupted blob cannot exhaust memory or be misread |
+| Source files | Stored zstd-compressed with a 64-bit FNV-1a hash (non-cryptographic: only "same file again") | `import.store_source_file`; no extra dependency |
+| JSON columns | `Overrides::to_json` (sparse layers), tags as JSON arrays, stats and settings snapshots as JSON | §6.6, R8 |
+| Full-text search | `parts_fts` external-content FTS5 table kept in sync by triggers; user input becomes quoted prefix terms (`"brack"*`), so FTS syntax in the input is harmless; ranked by bm25; archived parts skipped | §6.6, §13 target ≤ 100 ms for 10,000 parts (measured: 1–6 ms in a debug build) |
+| Revisions | Immutable; a change adds `rev = max + 1` and moves `current_rev`; old revisions stay for old nests | R8, S6 |
+| Nest versions | `save_nest_version` = new version number, `nest_parts` rows for search, sheet status list sized to the layouts | §12 "Ctrl+S writes a new nest version" |
+| Deletion | Materials and parts are archived, never deleted; built-in presets are read-only | R2, R8 |
+| Integrity | `integrity_check()` = `PRAGMA integrity_check` + FTS5 integrity + `foreign_key_check` | §12 weekly check |

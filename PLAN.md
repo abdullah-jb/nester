@@ -1303,7 +1303,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 0** — [x] T0.1 · [x] T0.2 · [x] T0.3 · [x] T0.4 · [x] T0.5 · [ ] T0.6 · [ ] T0.7
 **Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [x] T1.11 · [x] T1.12
 **Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [x] T2.8 · [x] T2.9 · [x] T2.10 · [ ] T2.11 (M1: built, waiting for owner check)
-**Phase 3** — [x] T3.1 · [x] T3.2 · [ ] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
+**Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
 **Phase 4** — [ ] T4.0 · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate
 **Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
 **Phase 6** — [ ] T6.1 · [ ] T6.2 · [ ] T6.3 · [ ] T6.4 · [ ] T6.5 · [ ] gate
@@ -1342,6 +1342,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T2.11 · ⏳ **Waiting for owner check (M1).** nest-cli nest (folder → validated DXF per layout + PNG + manifest + summary JSON; new nest-output folder per run), nest-quick.bat (in the Windows artifact), nest-cli bench quick/full (ESICUP strips + bins + corpus, iteration-limited, seed 1), baseline in BENCHMARKS.md + testdata/bench/baseline-quick.json, CI quick bench (regression = warning), nightly bench.yml, nest-bench skill; ADR-020.
 - 2026-12-19 · T3.1 · Layered settings (nest_core::layers): registry of all §4.3–§4.6 keys with type/default/layers/level/flag, sparse Overrides (unknown keys kept, invalid skipped), Stack resolution with provenance and inherited value, flags (off = hidden + default, value kept), reset key/page/all, presets + .nestpreset files, PromptMemory + decide(); bridge from the GUI's typed AppSettings; 10 tests; ADR-022.
 - 2026-12-19 · T3.2 · nest_core::model: records for every §6.6 table (library parts/revisions with metrics, materials with the spacing-only Material layer, sheet sizes, machine profiles, jobs/items, nests/versions, StoredSolution with part_counts), UUID v7 ids, ISO times; DefaultData::builtin() (materials Q9, sheets Q5, presets Fast/Normal/Max quality/Overnight, laser profile) with stable builtin ids; serde on geometry and solution types; seeding into an empty database is tested in T3.3; ADR-023.
+- 2026-12-19 · T3.3 · nest-store: schema v1 (§6.6) as embedded migration with schema_version, pre-migration VACUUM INTO backup, newer-schema refusal, defaults seeded on creation (T3.2 check), repositories for materials/sheet sizes/presets (built-ins read-only)/machine profiles/prompt memory/categories/parts+revisions/jobs+items/nests+versions+sheet status, FTS5 prefix search (10,000 parts: 1–6 ms debug), zstd+postcard blobs with version byte, compressed source files with hash, integrity check; ADR-024.
 
 ---
 

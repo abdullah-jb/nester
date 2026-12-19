@@ -9,6 +9,18 @@ publish.workspace = true
 
 [dependencies]
 nest-core.workspace = true
+nest-geom.workspace = true
+nest-engine.workspace = true
+rusqlite.workspace = true
+postcard.workspace = true
+zstd.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+tempfile = "3"
+rusqlite.workspace = true
 
 [lints]
 workspace = true

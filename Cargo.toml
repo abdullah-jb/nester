@@ -32,6 +32,9 @@ i_overlay = "9.3"
 encoding_rs = "0.8"
 regex = "1.13"
 uuid = { version = "1", features = ["v7"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+postcard = { version = "1.2", default-features = false, features = ["use-std"] }
+zstd = { version = "0.14", default-features = false }
 tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
 
 [workspace.lints.rust]
