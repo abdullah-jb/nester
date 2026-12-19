@@ -3,6 +3,7 @@
 
 use crate::collide::{Container, LayoutIndex};
 use crate::model::{ItemId, ItemSpec, NestConfig, SheetSpec, SheetSpecId};
+use crate::pairs::{Member, find_pair};
 use crate::place::{Frame, PoseShape, SheetState, pose_shapes};
 use crate::shapes::ShapeCache;
 use nest_geom::ops::GeomError;
@@ -131,6 +132,8 @@ pub struct Problem {
     never: Vec<Option<UnplacedReason>>,
     /// Locked sheets: spec index and (item, pose shape, offset).
     locked: Vec<(usize, Vec<LockedPlacement>)>,
+    /// Members of composite (paired) items, `None` for plain items.
+    pub members: Vec<Option<[Member; 2]>>,
 }
 
 impl Problem {
@@ -146,8 +149,53 @@ impl Problem {
             .iter()
             .map(|s| Container::new(&s.outline, &s.forbidden, req.cfg.margins))
             .collect::<Result<Vec<_>, _>>()?;
-        let poses = req
-            .items
+        let frame = Frame {
+            corner: req.cfg.start_corner,
+            fill: req.cfg.fill_dir,
+        };
+        // pair clustering (PLAN §8.9): composites are appended after the plain items
+        let mut items = req.items;
+        let mut members: Vec<Option<[Member; 2]>> = vec![None; items.len()];
+        if let Some(min) = req.cfg.pair_min_qty {
+            for i in 0..items.len() {
+                let id = items[i].id;
+                let locked = req
+                    .fixed
+                    .iter()
+                    .flat_map(|f| f.placements.iter())
+                    .filter(|(it, _)| *it == id)
+                    .count() as u32;
+                let free = items[i].qty_min.saturating_sub(locked);
+                if free < min.max(2) {
+                    continue;
+                }
+                if let Some(pair) = find_pair(&items[i], &cache, spacing)? {
+                    let n = free / 2;
+                    let composite = ItemSpec {
+                        id,
+                        shapes: pair.shapes,
+                        qty_min: n,
+                        qty_max: n,
+                        priority: items[i].priority,
+                        angles: pair.angles,
+                    };
+                    // a pair that fits no sheet kind would strand parts that fit alone
+                    let ps = pose_shapes(&composite, &cache, spacing)?;
+                    let fits = containers.iter().any(|c| {
+                        let index = LayoutIndex::with_container(c.clone(), req.cfg.margins, None);
+                        SheetState::new(index, frame).fits_somewhere(&ps)
+                    });
+                    if !fits {
+                        continue;
+                    }
+                    items[i].qty_min -= 2 * n;
+                    items[i].qty_max = items[i].qty_max.saturating_sub(2 * n);
+                    items.push(composite);
+                    members.push(Some(pair.members));
+                }
+            }
+        }
+        let poses = items
             .iter()
             .map(|it| pose_shapes(it, &cache, spacing))
             .collect::<Result<Vec<_>, _>>()?;
@@ -163,13 +211,10 @@ impl Problem {
             .copied()
             .unwrap_or(100_000)
             .max(5_000);
-        let frame = Frame {
-            corner: req.cfg.start_corner,
-            fill: req.cfg.fill_dir,
-        };
         let mut p = Problem {
             group: req.group,
-            items: req.items,
+            items,
+            members,
             poses,
             specs,
             cfg: req.cfg,
@@ -226,6 +271,15 @@ impl Problem {
             p.locked.push((spec, list));
         }
         Ok(p)
+    }
+
+    /// Parts per instance of an item (2 for a pair).
+    pub fn multiplicity(&self, item: usize) -> i64 {
+        if self.members.get(item).is_some_and(Option::is_some) {
+            2
+        } else {
+            1
+        }
     }
 
     /// An empty sheet of a kind.
@@ -427,7 +481,7 @@ impl Problem {
         let shortfall = layout
             .unplaced
             .iter()
-            .map(|&(i, _)| 1 + i64::from(self.items[i].priority.max(0)))
+            .map(|&(i, _)| (1 + i64::from(self.items[i].priority.max(0))) * self.multiplicity(i))
             .sum();
         let sheet_cost = layout
             .sheets

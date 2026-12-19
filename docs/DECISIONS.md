@@ -476,3 +476,21 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Stages | Coarse = multiples of 15° plus off-grid (smart) angles → the 3 best distinct poses → every allowed angle of the same mirror side within ±7.5° of them → within ±2.5° of the best; the results of all stages are merged | PLAN §8.8 |
 | Budget | Each stage uses the normal gravity budget (best 4 per pose, best 12 overall) | Same code path as other items |
 | Result | 4× faster than exhaustive step 1° with an equal or better layout; 10× step 90° and a worse greedy layout on the test job (see `docs/BENCHMARKS.md`) | Recorded honestly; the ≤ 3× target is a goal for later tuning |
+
+---
+
+## ADR-019 — Pair clustering (T2.10)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Switch | `NestConfig::pair_min_qty: Option<u32>` (`nest.pair_clustering` + `nest.pair_min_qty`, default 10); `None` = off, no processing | PLAN §4 flexibility |
+| Search | First copy at the item's first allowed angle; second copy at +180°, +90°, +270° and mirrored (0°, 180°) when those poses are allowed; 16 approach directions, each slid to contact along x and y with exact sweeps (spacing kept); minimize the convex hull of both | PLAN §8.9 |
+| Accept | Pair hull < 0.95 × 2 × single hull. Convex parts never pass (their pair hull is at least two hulls) — pairing helps L, T, U shapes and the like | PLAN §8.9 |
+| Composite | A new item with the same id: geometry = both copies (centred on the outline centroid, whole µm offsets), qty ⌊free/2⌋, the rest stays single; locked copies are subtracted first. Composite angles: quarter turns that keep both members on allowed angles (smart angles are not added to composites yet) | Rigid pairs; grain and rotation limits stay valid |
+| Fit check | A pair is kept only if the composite fits at least one sheet kind (after margins); otherwise the item stays single so no part that fits alone is stranded | Code review |
+| Output | Each composite placement is expanded into two placements of the original item (`Member::world`, exact for quarter turns); stats, merge keys and validation see ordinary parts; unplaced composites count 2 parts and weigh 2 in the objective | Export and validation need no special case |
+
+### Numbers
+- 31 L-shapes (200 × 200, 100 mm arms) on 1500 × 1000 sheets: last-sheet used length 1232.5 mm with pairs vs 1326.4 mm without (constructive); the paired layout passes the validator with tol 0.

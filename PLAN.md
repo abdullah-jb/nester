@@ -1302,7 +1302,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 
 **Phase 0** — [x] T0.1 · [x] T0.2 · [x] T0.3 · [x] T0.4 · [x] T0.5 · [ ] T0.6 · [ ] T0.7
 **Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [x] T1.11 · [x] T1.12
-**Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [x] T2.8 · [x] T2.9 · [ ] T2.10 · [ ] T2.11 (M1)
+**Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [x] T2.8 · [x] T2.9 · [x] T2.10 · [ ] T2.11 (M1)
 **Phase 3** — [ ] T3.1 · [ ] T3.2 · [ ] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
 **Phase 4** — [ ] T4.0 · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate
 **Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
@@ -1338,6 +1338,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T2.7 · improve(): epochs of logical workers (ruin&recreate with randomized BLF + sequence search), seed mix(master,worker,epoch), exact iteration limits; run()/nest() with Progress/Improved/Finished/Failed events; same result for 1 or 3 threads; cancel 1–8 ms; test job last sheet 125 → 65 mm; ADR-016
 - 2026-12-19 · T2.8 · eliminate() (last sheet onto earlier sheets, with ruins of earlier sheets, area pre-check) and last_sheet() Compact via binary search on a restricted container (None keeps; Fill = Compact until v2); wired into nest(); test: 880 → 351 mm, remnant 647×500 reported; bench numbers come with T2.11; ADR-017
 - 2026-12-19 · T2.9 · coarse-to-fine for items with ≥37 poses (15° + smart → ±7.5° of best 3 → ±2.5° of best); 4× faster than exhaustive step1 with equal/better layout; target ≤3× step90 NOT met (10×, greedy picks odd angles: +10% length on test job) — recorded in BENCHMARKS, to tune with the quick suite; ADR-018
+- 2026-12-19 · T2.10 · pair clustering (pairs.rs): best interlocking pose of two copies by hull area, composite items expanded on output; 31 L-shapes 1232.5 vs 1326.4 mm; off when pair_min_qty = None; ADR-019
 
 ---
 

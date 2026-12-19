@@ -11,6 +11,7 @@ pub mod engine;
 pub mod finish;
 pub mod model;
 pub mod optimize;
+pub mod pairs;
 pub mod place;
 pub mod problem;
 pub mod shapes;

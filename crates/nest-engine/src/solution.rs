@@ -101,17 +101,26 @@ impl Problem {
         let mut last = None;
         for s in &layout.sheets {
             let spec = &self.specs[s.spec];
-            let mut placements: Vec<Placement> = s
-                .state
-                .placed
-                .iter()
-                .map(|p| Placement {
-                    item: self.items[p.item].id,
-                    pose: Pose::new(p.at.x, p.at.y, i64::from(p.angle), p.mirror),
-                    locked: p.locked,
-                    children: Vec::new(),
-                })
-                .collect();
+            let mut placements: Vec<Placement> = Vec::with_capacity(s.state.placed.len());
+            for p in &s.state.placed {
+                let pose = Pose::new(p.at.x, p.at.y, i64::from(p.angle), p.mirror);
+                let item = self.items[p.item].id;
+                match self.members.get(p.item).copied().flatten() {
+                    // a pair: one placement per member
+                    Some(ms) => placements.extend(ms.iter().map(|m| Placement {
+                        item,
+                        pose: m.world(pose),
+                        locked: p.locked,
+                        children: Vec::new(),
+                    })),
+                    None => placements.push(Placement {
+                        item,
+                        pose,
+                        locked: p.locked,
+                        children: Vec::new(),
+                    }),
+                }
+            }
             let mut key: SheetKey = placements
                 .iter()
                 .map(|p| (p.item, p.pose, p.locked))
@@ -125,12 +134,13 @@ impl Problem {
             // used length on original geometry, from the sheet outline's start side
             let sb = spec.outline.outer.bbox();
             let mut bb = BBox::EMPTY;
-            for (p, pl) in s.state.placed.iter().zip(&placements) {
-                if let Some(g) = self.items[p.item]
-                    .shapes
-                    .geometry
-                    .transform(&pl.pose.affine())
-                {
+            for pl in &placements {
+                let g = self
+                    .items
+                    .iter()
+                    .find(|i| i.id == pl.item)
+                    .and_then(|i| i.shapes.geometry.transform(&pl.pose.affine()));
+                if let Some(g) = g {
                     bb = bb.union(g.bbox());
                 }
             }
@@ -182,14 +192,15 @@ impl Problem {
         let mut unplaced: Vec<Unplaced> = Vec::new();
         for &(i, reason) in &layout.unplaced {
             let id = self.items[i].id;
+            let n = self.multiplicity(i) as u32;
             match unplaced
                 .iter_mut()
                 .find(|u| u.item == id && u.reason == reason)
             {
-                Some(u) => u.count += 1,
+                Some(u) => u.count += n,
                 None => unplaced.push(Unplaced {
                     item: id,
-                    count: 1,
+                    count: n,
                     reason,
                 }),
             }

@@ -128,6 +128,9 @@ pub struct NestConfig {
     pub objective: Objective,
     /// Last-sheet strategy.
     pub last_sheet: LastSheet,
+    /// Pair clustering for items with at least this quantity (`nest.pair_clustering`, `nest.pair_min_qty`);
+    /// `None` = off.
+    pub pair_min_qty: Option<u32>,
     /// Smallest useful remnant (width, length) in µm (`filler.min_remnant_w_mm`, `filler.min_remnant_l_mm`).
     pub min_remnant: (Um, Um),
 }
@@ -140,6 +143,7 @@ impl Default for NestConfig {
             fill_dir: Axis::default(),
             objective: Objective::default(),
             last_sheet: LastSheet::default(),
+            pair_min_qty: Some(10),
             min_remnant: (200_000, 300_000),
         }
     }
