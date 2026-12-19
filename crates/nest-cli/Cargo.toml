@@ -1,0 +1,23 @@
+[package]
+name = "nest-cli"
+description = "Command-line tool: import, inspect, nest, render, bench, gen-corpus."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nest-cli"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+nest-geom.workspace = true
+nest-dxf.workspace = true
+nest-engine.workspace = true
+nest-render.workspace = true
+
+[lints]
+workspace = true

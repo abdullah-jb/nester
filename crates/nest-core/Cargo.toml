@@ -1,0 +1,16 @@
+[package]
+name = "nest-core"
+description = "Domain model, settings system, feature flags, commands and undo, job logic, statistics."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nest-geom.workspace = true
+nest-dxf.workspace = true
+nest-engine.workspace = true
+
+[lints]
+workspace = true

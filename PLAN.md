@@ -1300,7 +1300,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 
 > Claude Code ticks tasks here when done, with a one-line note (date, commit, anything notable).
 
-**Phase 0** — [ ] T0.1 · [ ] T0.2 · [ ] T0.3 · [ ] T0.4 · [ ] T0.5 · [ ] T0.6 · [ ] T0.7
+**Phase 0** — [x] T0.1 · [ ] T0.2 · [ ] T0.3 · [ ] T0.4 · [ ] T0.5 · [ ] T0.6 · [ ] T0.7
 **Phase 1** — [ ] T1.1 · [ ] T1.2 · [ ] T1.3 · [ ] T1.4 · [ ] T1.5 · [ ] T1.6 · [ ] T1.7 · [ ] T1.8 · [ ] T1.9 · [ ] T1.10 · [ ] T1.11 · [ ] T1.12
 **Phase 2** — [ ] T2.1 · [ ] T2.2 · [ ] T2.3 · [ ] T2.4 · [ ] T2.5 · [ ] T2.6 · [ ] T2.7 · [ ] T2.8 · [ ] T2.9 · [ ] T2.10 · [ ] T2.11 (M1)
 **Phase 3** — [ ] T3.1 · [ ] T3.2 · [ ] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
@@ -1310,7 +1310,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 7** — [ ] T7.1 · [ ] T7.2 · [ ] T7.3 · [ ] T7.4
 
 **Notes log**
-- *(empty)*
+- 2026-12-19 · T0.1 · Workspace (8 crates), toolchain 1.97.0 pinned, deny.toml, CI (Linux fmt/clippy/test, cargo-deny, Windows test + release .exe artifacts).
 
 ---
 

@@ -1,0 +1,15 @@
+[package]
+name = "nest-engine"
+description = "Nesting engine: shape cache, collision engine, placer, optimizer, clustering, validator."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nest-geom.workspace = true
+nest-dxf.workspace = true
+
+[lints]
+workspace = true

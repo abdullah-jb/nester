@@ -1,0 +1,14 @@
+[package]
+name = "nest-dxf"
+description = "DXF reader (to part candidates and an import report) and DXF writer."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+nest-geom.workspace = true
+
+[lints]
+workspace = true

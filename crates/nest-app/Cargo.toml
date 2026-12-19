@@ -1,0 +1,19 @@
+[package]
+name = "nest-app"
+description = "Nest desktop application (UI)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "nest-app"
+path = "src/main.rs"
+
+[dependencies]
+nest-core.workspace = true
+nest-store.workspace = true
+
+[lints]
+workspace = true
