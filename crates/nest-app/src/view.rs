@@ -30,15 +30,15 @@ impl<T> std::fmt::Display for Choice<T> {
 }
 
 pub fn rotation_label(c: Ctx, r: Rotation) -> String {
-    c.tr(&format!("rot-{}", r.key()))
+    c.tr(&format!("rot-{}", r.key())) // i18n-ok: key
 }
 
 pub fn quality_label(c: Ctx, q: Quality) -> String {
-    c.tr(&format!("quality-{}", q.key()))
+    c.tr(&format!("quality-{}", q.key())) // i18n-ok: key
 }
 
 pub fn objective_label(c: Ctx, o: ObjectiveChoice) -> String {
-    c.tr(&format!("objective-{}", o.key()))
+    c.tr(&format!("objective-{}", o.key())) // i18n-ok: key
 }
 
 fn rotation_choices(c: Ctx) -> Vec<Choice<Rotation>> {
@@ -880,6 +880,7 @@ impl App {
             sheet: c.tr("cv-sheet"),
             used: c.tr("cv-used"),
             remnant: c.tr("cv-remnant"),
+            mm: c.tr("units-mm"),
             angle: c.tr("cv-angle"),
             mirrored: c.tr("cv-mirrored"),
             size: c.tr("cv-size"),

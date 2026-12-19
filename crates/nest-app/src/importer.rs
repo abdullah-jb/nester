@@ -559,8 +559,8 @@ impl ImportSession {
                         text(&l.name).size(theme::FONT_S).width(Length::Fill),
                         muted(c, c.i.ta("import-entities", &[("n", l.entities.into())])),
                         pick_list(
-                            roles.map(|r| RoleItem(r, c.tr(&format!("role-{}", r.as_str())))),
-                            Some(RoleItem(l.role, c.tr(&format!("role-{}", l.role.as_str())))),
+                            roles.map(|r| RoleItem(r, c.tr(&format!("role-{}", r.as_str())))), // i18n-ok: key
+                            Some(RoleItem(l.role, c.tr(&format!("role-{}", l.role.as_str())))), // i18n-ok: key
                             move |r: RoleItem| ImportMsg::LayerRole(name.clone(), r.0)
                         )
                         .text_size(theme::FONT_S)

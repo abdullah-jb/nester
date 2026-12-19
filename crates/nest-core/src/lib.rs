@@ -6,6 +6,7 @@
 
 pub mod commands;
 pub mod crash;
+pub mod i18n;
 pub mod job;
 pub mod layers;
 pub mod library;
@@ -14,6 +15,7 @@ pub mod project;
 pub mod recovery;
 pub mod settings;
 pub mod tasks;
+pub mod units;
 
 /// Crate version, for diagnostics.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

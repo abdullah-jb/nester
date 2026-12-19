@@ -67,6 +67,7 @@ pub struct CanvasLabels {
     pub sheet: String,
     pub used: String,
     pub remnant: String,
+    pub mm: String,
     pub angle: String,
     pub mirrored: String,
     pub size: String,
@@ -218,7 +219,10 @@ impl SheetCanvas<'_> {
                 );
                 if rs.height > 60.0 {
                     frame.fill_text(Text {
-                        content: ltr(format!("{} {:.0} mm", self.labels.used, sh.used_length)),
+                        content: ltr(format!(
+                            "{} {:.0} {}",
+                            self.labels.used, sh.used_length, self.labels.mm
+                        )),
                         position: Point::new(x + 6.0, br.y - 8.0),
                         color: t.success,
                         size: Pixels(theme::FONT_S),
@@ -475,7 +479,7 @@ impl SheetCanvas<'_> {
                 Some(sh) => (wpt.x - sh.origin.x, wpt.y - sh.origin.y),
                 None => (wpt.x, wpt.y),
             };
-            info = format!("X {x:.1}   Y {y:.1} mm");
+            info = format!("X {x:.1}   Y {y:.1} {}", self.labels.mm); // i18n-ok: axis names
         }
         let bar_mm = nice_length(120.0 / self.camera.zoom);
         let bar_px = (bar_mm * self.camera.zoom) as f32;
@@ -491,7 +495,11 @@ impl SheetCanvas<'_> {
             Stroke::default().with_color(t.muted).with_width(1.5),
         );
         frame.fill_text(Text {
-            content: ltr(format!("{} mm", nest_core::library::fmt_num(bar_mm))),
+            content: ltr(format!(
+                "{} {}",
+                nest_core::library::fmt_num(bar_mm),
+                self.labels.mm
+            )),
             position: Point::new(bx + bar_px + 8.0, by),
             color: t.muted,
             size: Pixels(theme::FONT_S),

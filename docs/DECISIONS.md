@@ -613,6 +613,19 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Maintenance | `backup::on_start`: daily backup + integrity check when the last one is ≥ 7 days old (time in `meta`) | §12 weekly integrity check |
 | Single instance | `InstanceLock::acquire`: OS file lock on `nest.lock` (`File::try_lock`, released by the OS if the app dies); a second launch writes `focus.request`, the running app polls `focus_requested()` and comes to the front | §12; no IPC dependency; file forwarding is v1.x |
 
+## ADR-028 — Core strings and display units (T3.7)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Who owns which file | The app's Fluent loader (`nest-app/src/i18n.rs`, `fluent-bundle`) and `i18n/en.ftl` / `ar.ftl` belong to the GUI work; strings that nest-core produces live in `i18n/core-en.ftl` / `core-ar.ftl`, loaded into the same bundle | Two threads work in parallel; separate files avoid merge conflicts and keep one loader |
+| Core keys | `nest_core::i18n::core_keys()`: every setting label, help and choice value (`setting-nest-rotation`, `…-help`, `…-step90`; auto modes share `auto-mode-*`), feature rows (`feature-x`, `-desc`, `-off`), layer names, provenance, commands (`cmd-*`), tasks, statuses, unplaced reasons, recovery/backup/crash messages | G12: the UI never builds user text in core |
+| Generation | `tools/gen_core_ftl.py` writes both core files from one table (English complete, Arabic labels for every setting, value and message; help texts fall back to English) | One place to edit; Arabic stays in step |
+| Checks | Tests parse both files with `fluent-syntax`; every core key exists in English; Arabic is a subset; every Simple-mode setting has an Arabic label; `cmd-`/`task-`/`reason-` literals in core sources exist | "en.ftl complete; ar.ftl skeleton" |
+| Hard-coded strings | `crates/nest-core/tests/ui_strings.rs` scans `crates/nest-app/src` for literals with words passed to widgets (`text`, `button`, `tooltip`, `title`, …) or `format!` for them; `// i18n-ok: reason` marks non-text literals; runs in `cargo test --workspace` on Linux and Windows CI | §14.5 "hard-coded UI string check" without a separate CI step |
+| Units | `nest_core::units`: `Units { Mm, Inch }`, `fmt_length/size/area/percent/angle/weight/duration`, thin-space thousands, trailing zeros trimmed, inches get two more decimals; `parse_length` accepts `12,5`, `12.5 mm`, `1.2cm`, `1 1/2"`, Arabic-Indic digits | G10: display only, internals stay mm/µm; D4: digits stay Western |
+
 ---
 
 ## ADR-031 — Professional GUI on Iced (T4.1–T4.7, first pass)

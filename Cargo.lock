@@ -2504,6 +2504,8 @@ version = "0.1.0"
 dependencies = [
  "crossbeam-channel",
  "directories",
+ "fluent-bundle",
+ "fluent-syntax",
  "nest-dxf",
  "nest-engine",
  "nest-geom",

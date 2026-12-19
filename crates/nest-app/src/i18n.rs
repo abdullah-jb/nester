@@ -1,4 +1,5 @@
-//! UI strings through Fluent (PLAN G12, T3.7): `i18n/en.ftl` (complete) and `i18n/ar.ftl`.
+//! UI strings through Fluent (PLAN G12, T3.7): `i18n/en.ftl` (complete) and `i18n/ar.ftl` for the GUI,
+//! plus the core strings `i18n/core-en.ftl` / `i18n/core-ar.ftl` (settings, features, commands, reasons).
 //! A key missing in Arabic falls back to English; a key missing everywhere shows the key itself.
 
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
@@ -16,17 +17,20 @@ pub struct I18n {
     pub lang: Language,
 }
 
-fn bundle(lang: &str, src: &str) -> FluentBundle<FluentResource> {
+fn bundle(lang: &str, srcs: &[&str]) -> FluentBundle<FluentResource> {
     let id: LanguageIdentifier = lang.parse().unwrap_or_default();
     let mut b = FluentBundle::new(vec![id]);
     // the isolation marks (U+2068/U+2069) would show up as boxes in some fonts
     b.set_use_isolating(false);
-    let res = match FluentResource::try_new(src.to_string()) {
-        Ok(r) => r,
-        // keep the entries that parsed; a broken line only loses itself
-        Err((r, _)) => r,
-    };
-    let _ = b.add_resource(res);
+    for src in srcs {
+        let res = match FluentResource::try_new((*src).to_string()) {
+            Ok(r) => r,
+            // keep the entries that parsed; a broken line only loses itself
+            Err((r, _)) => r,
+        };
+        // a key defined twice keeps its first (GUI) definition
+        let _ = b.add_resource(res);
+    }
     b
 }
 
@@ -34,8 +38,8 @@ impl I18n {
     /// Loads both tables.
     pub fn new(lang: Language) -> I18n {
         I18n {
-            en: bundle("en", EN),
-            ar: bundle("ar", AR),
+            en: bundle("en", &[EN, nest_core::i18n::CORE_EN]),
+            ar: bundle("ar", &[AR, nest_core::i18n::CORE_AR]),
             lang,
         }
     }

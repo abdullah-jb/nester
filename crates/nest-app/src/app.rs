@@ -382,7 +382,7 @@ impl App {
     }
 
     pub fn title(&self) -> String {
-        let mut t = String::from("Nest");
+        let mut t = String::from("Nest"); // i18n-ok: product name
         if !self.job.items.is_empty() {
             t.push_str(&format!(" — {}", self.job.name));
         }
