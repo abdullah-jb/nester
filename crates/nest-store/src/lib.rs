@@ -6,6 +6,7 @@
 
 #![warn(missing_docs)]
 
+pub mod actor;
 pub mod blob;
 
 use nest_core::layers::{Overrides, Preset, PromptMemory};

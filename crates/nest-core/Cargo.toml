@@ -13,6 +13,7 @@ nest-dxf.workspace = true
 nest-engine.workspace = true
 nest-render.workspace = true
 serde.workspace = true
+crossbeam-channel.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 uuid.workspace = true

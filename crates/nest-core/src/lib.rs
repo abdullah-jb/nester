@@ -5,12 +5,14 @@
 #![warn(missing_docs)]
 
 pub mod commands;
+pub mod crash;
 pub mod job;
 pub mod layers;
 pub mod library;
 pub mod model;
 pub mod project;
 pub mod settings;
+pub mod tasks;
 
 /// Crate version, for diagnostics.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

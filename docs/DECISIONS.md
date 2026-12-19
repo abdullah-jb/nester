@@ -582,3 +582,16 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | History | Done/undone stacks, limit 500 entries (oldest dropped), redo cleared by a new command, `jump_to(n)` for the history panel, labels as i18n keys (`cmd-…`) | §11.7 |
 | Job settings | `Job::set_settings_from` copies job-level fields and keeps items and the id counter | Undoing settings never reuses item ids |
 | Tests | Property test: random sequences of valid and invalid commands; every apply→revert restores the exact state, failed applies change nothing, undo-all = start, redo-all = end (64 cases × 60 steps in CI; 1,500 cases run once) | T3.4 "Done when" |
+
+## ADR-026 — Task manager, store actor and engine runner (T3.5)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Task manager | `nest_core::tasks::TaskManager`: `spawn(label, body)` starts a thread and returns `(id, Receiver<TaskResult>)` at once; progress in an atomic (0–1 or indeterminate); `cancel(id)` / `cancel_all()` set a cooperative `CancelToken`; `list()` feeds the status bar | §6.7: callers never block; per-task threads are enough for the few long tasks the app has (import, export, thumbnails, validation) and avoid starving the engine's rayon pool |
+| Panics | Task bodies, engine runs and store requests run inside `catch_unwind`; a panic becomes a `Failed` result and is reported through `crash::report_task_panic`; the app keeps running | G9; T3.8 adds logging and problem reports on top |
+| Engine runner | `EngineRunner::start(&NestPlan)` runs `nest_engine::engine::nest` on its own thread and forwards events through a throttle thread: `Improved` ≤ 4/s (the newest wins, held-back one flushed before the end), `Progress` ≤ 10/s; `Finished` (best, also after Stop) or `Failed` comes last | §6.7 limits; the canvas never gets flooded and never misses the final result |
+| Stop | `RunHandle::stop()` cancels; measured < 500 ms to `Finished` in a debug build (engine target: < 100 ms) | §11.6 Stop keeps the best |
+| Store actor | `nest_store::actor`: one `store` thread owns the `Store`; `StoreHandle::call(closure)` queues work and returns a one-shot reply channel; requests run in order; `call_wait` only for background threads and tests | §6.7 "single Connection, request channel with one-shot replies" |
+| Channels | `crossbeam-channel` | §6.1; `try_recv`/`select` in the UI loop |

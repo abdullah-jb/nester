@@ -1303,7 +1303,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 0** — [x] T0.1 · [x] T0.2 · [x] T0.3 · [x] T0.4 · [x] T0.5 · [ ] T0.6 · [ ] T0.7
 **Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [x] T1.11 · [x] T1.12
 **Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [x] T2.8 · [x] T2.9 · [x] T2.10 · [ ] T2.11 (M1: built, waiting for owner check)
-**Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [x] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
+**Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [x] T3.4 · [x] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
 **Phase 4** — [ ] T4.0 · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate
 **Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
 **Phase 6** — [ ] T6.1 · [ ] T6.2 · [ ] T6.3 · [ ] T6.4 · [ ] T6.5 · [ ] gate
@@ -1344,6 +1344,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T3.2 · nest_core::model: records for every §6.6 table (library parts/revisions with metrics, materials with the spacing-only Material layer, sheet sizes, machine profiles, jobs/items, nests/versions, StoredSolution with part_counts), UUID v7 ids, ISO times; DefaultData::builtin() (materials Q9, sheets Q5, presets Fast/Normal/Max quality/Overnight, laser profile) with stable builtin ids; serde on geometry and solution types; seeding into an empty database is tested in T3.3; ADR-023.
 - 2026-12-19 · T3.3 · nest-store: schema v1 (§6.6) as embedded migration with schema_version, pre-migration VACUUM INTO backup, newer-schema refusal, defaults seeded on creation (T3.2 check), repositories for materials/sheet sizes/presets (built-ins read-only)/machine profiles/prompt memory/categories/parts+revisions/jobs+items/nests+versions+sheet status, FTS5 prefix search (10,000 parts: 1–6 ms debug), zstd+postcard blobs with version byte, compressed source files with hash, integrity check; ADR-024.
 - 2026-12-19 · T3.4 · nest_core::commands: Doc {job, solution}, data-only Command enum (item edits, add/remove/move items with result renumbering, job settings, set pose with drag merging, lock, remove placements to unplaced, apply result), History (limit 500, redo cleared, jump_to, i18n labels); property test apply→revert = identity incl. failed applies, undo-all/redo-all; found and fixed a duplicate-target revert bug; ADR-025.
+- 2026-12-19 · T3.5 · nest_core::tasks (TaskManager: spawn returns at once, progress, cooperative cancel, list for the status bar, panics → Failed; EngineRunner: engine on its own thread, Improved ≤4/s with final flush, Progress ≤10/s, Stop delivers the best) and nest_store::actor (one store thread, closure requests with one-shot replies, panics isolated); tests: spawn < 50 ms, cancel < 100 ms, stop < 500 ms debug, queued calls don't block; ADR-026.
 
 ---
 
