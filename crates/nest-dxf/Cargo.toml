@@ -9,9 +9,13 @@ publish.workspace = true
 
 [dependencies]
 nest-geom.workspace = true
+encoding_rs.workspace = true
 
 [lints]
 workspace = true
 
 [dev-dependencies]
 dxf = "0.6"
+proptest.workspace = true
+toml.workspace = true
+serde.workspace = true

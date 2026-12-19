@@ -1301,7 +1301,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 > Claude Code ticks tasks here when done, with a one-line note (date, commit, anything notable).
 
 **Phase 0** — [x] T0.1 · [x] T0.2 · [x] T0.3 · [x] T0.4 · [x] T0.5 · [ ] T0.6 · [ ] T0.7
-**Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [ ] T1.4 · [ ] T1.5 · [ ] T1.6 · [ ] T1.7 · [ ] T1.8 · [ ] T1.9 · [ ] T1.10 · [ ] T1.11 · [ ] T1.12
+**Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [ ] T1.5 · [ ] T1.6 · [ ] T1.7 · [ ] T1.8 · [ ] T1.9 · [ ] T1.10 · [ ] T1.11 · [ ] T1.12
 **Phase 2** — [ ] T2.1 · [ ] T2.2 · [ ] T2.3 · [ ] T2.4 · [ ] T2.5 · [ ] T2.6 · [ ] T2.7 · [ ] T2.8 · [ ] T2.9 · [ ] T2.10 · [ ] T2.11 (M1)
 **Phase 3** — [ ] T3.1 · [ ] T3.2 · [ ] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
 **Phase 4** — [ ] T4.0 · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate
@@ -1320,6 +1320,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T1.1 · nest-geom core: §6.4 original + integer types, Pose→Affine2 (mirror→rotate→translate, exact at right angles), orientation normalization, analytic arc area/centroid/bbox, winding-based point-in-contour (arc-aware), i128 predicates; 21 unit+property tests
 - 2026-12-19 · T1.2 · nest-geom::polygonize: circumscribed vertices for sweep>0, on-arc chords for sweep<0 (ARC_TOL 10 µm), on-curve flatten for display, µm rounding with dedup; property test (64 cases, 2000 run once): every material sample inside, two-way deviation ≤ tol
 - 2026-12-19 · T1.3 · nest-geom::ops (i_overlay offset with round joins ≤1 µm chord error, booleans, range checks → GeomError), conservative DP simplify (grow ε+2 µm, ∪ input), surrogate (exact hull, up to 16 polylabel poles strictly inside), dist (line/arc edge distances incl. intersections); property tests: offset covers spacing/2, simplified ⊇ original, distances vs brute force ≤1 µm
+- 2026-12-19 · T1.4 · nest-dxf reader stages 1–4: ASCII+binary tags (typed, line numbers), sections/tables/blocks, INSERT/MINSERT with depth 16 + cycle detection, layer-0 rule, layer rules + hidden layers, OCS (±Z, IMP013), LINE/ARC/CIRCLE/LWPOLYLINE/POLYLINE/ELLIPSE/SPLINE (biarcs, IMP014), TEXT/MTEXT/ATTRIB with code pages (encoding_rs, IMP015), IMP001/008/009/018; whole corpus parses, 0 panics on 3,492 truncated + 2,304 corrupted inputs; ADR-006
 
 ---
 

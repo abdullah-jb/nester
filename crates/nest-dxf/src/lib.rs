@@ -1,16 +1,21 @@
-//! DXF reader (to part candidates and an import report) and DXF writer.
+//! DXF reader (to part candidates and an import report) and DXF writer (PLAN §7, §10.2).
 //!
-//! See `PLAN.md` §6 for the architecture this crate belongs to.
+//! The reader is our own (ADR-001): ASCII and binary DXF, code pages, OCS, blocks with MINSERT, splines and
+//! ellipses converted to arcs. It never panics on user input; problems become [`Issue`]s.
 
 #![warn(missing_docs)]
 
+pub mod curves;
+pub mod issue;
+pub mod options;
+pub mod read;
+pub mod structure;
+pub mod tags;
+pub mod text;
+
+pub use issue::{Issue, IssueCode, Location, Severity};
+pub use options::{ImportOptions, LayerRule, Mode, Role, Units};
+pub use read::{Flat, Geom, Item, LayerInfo, Source, UnitsInfo, read, read_guarded};
+
 /// Crate version, for diagnostics.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-#[cfg(test)]
-mod tests {
-    #[test]
-    fn version_is_set() {
-        assert!(!super::VERSION.is_empty());
-    }
-}

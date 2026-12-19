@@ -210,3 +210,31 @@ Keep the Q1 working default (`A1_R2000_polylines`). The writer (T1.10) produces 
 ### Action items
 1. [ ] Owner opens each file and reports per file (checklist in `samples/export-compat/README.md`).
 2. [ ] Update this ADR to Accepted with the results.
+
+---
+
+## ADR-006 — DXF reader details (T1.4)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+### Context
+ADR-001 chose our own reader. T1.4 needed several smaller choices that the plan leaves open.
+
+### Decisions
+| Topic | Choice | Why |
+|---|---|---|
+| Code pages | `encoding_rs` (WHATWG encodings: windows-125x, Shift-JIS, GBK, Big5, EUC-KR) | Pure Rust, already in the dependency tree via the GUI, covers every `ANSI_*` code page AutoCAD writes |
+| Text decoding order | R2007+ → UTF-8; older → valid UTF-8 first, then the declared code page; no code page → Windows-1252 and `IMP015` | Many exporters write UTF-8 into AC1015 files; single-byte text that is accidentally valid UTF-8 is very rare |
+| Numbers | Parsed eagerly by group-code type; a malformed number is `IMP018` with its line | Later stages never see bad numbers; matches the corpus case `garbage` (line 8) |
+| Truncated files | A section without `ENDSEC` is `IMP018`; a missing `EOF` after closed sections is accepted | Partial geometry from a cut-off file could silently miss parts |
+| DWG | Detected by the `AC10xx` magic → `IMP018` "save as DXF" | Appendix A: clear message |
+| Unsupported entities on ignored layers | Not counted in `IMP008` | The user already chose to ignore those layers (e.g. `DIMENSION` on `DIM`) |
+| Curves | Biarc fitting (G1 continuous) with a deviation check against curve samples, split until within `import.curve_tolerance_mm`; splines span by span so kinks at knots stay sharp | Arcs keep files small and the laser path smooth |
+| Arcs under non-uniform scale | Mapped as ellipses (`c + u cos t + v sin t`) and fitted like ELLIPSE, `IMP014` | One code path for ELLIPSE and scaled arcs |
+| Limits | Block depth 16, MINSERT ≤ 10,000 cells per insert, ≤ 5 million edges per file | Hostile or broken files cannot exhaust memory |
+| Messages | Issues carry a code and named arguments; the UI renders them through i18n (`issue-IMP0xx`), `message_en()` is only for logs/CLI | G12: engine crates have no UI strings |
+| Paper space | Entities with group 67 = 1 are skipped | Title blocks and viewports live there |
+
+### Consequences
+- The CLI and logs show English messages; the UI needs one Fluent message per issue code (T4.x).
+- Adding a code page means adding one line to `encoding_for_codepage`.
