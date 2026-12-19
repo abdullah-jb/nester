@@ -27,7 +27,7 @@ const N_ROWS: usize = 1_000;
 fn main() -> iced::Result {
     let _ = (nest_core::VERSION, nest_store::VERSION);
     iced::application(App::new, App::update, App::view)
-        .title(|_: &App| String::from("Nest — UI prototype (T0.6)"))
+        .title(|_: &App| String::from("Nest — UI prototype (T0.6)")) // i18n-ok: T0.6 prototype text, replaced by the Phase 4 GUI
         .font(include_bytes!("../assets/fonts/NotoSansArabic-Regular.ttf").as_slice())
         .subscription(App::subscription)
         .window_size(Size::new(1400.0, 900.0))
@@ -232,11 +232,11 @@ impl App {
         };
 
         let arabic_sample = column![
-            text("قطعة ١٢ — صفيحة ٣ من ٥")
+            text("قطعة ١٢ — صفيحة ٣ من ٥") // i18n-ok: T0.6 prototype text, replaced by the Phase 4 GUI
                 .font(ARABIC)
                 .shaping(text::Shaping::Advanced)
                 .size(theme::FONT_M),
-            text("حديد S235، سماكة ٣ مم")
+            text("حديد S235، سماكة ٣ مم") // i18n-ok: T0.6 prototype text, replaced by the Phase 4 GUI
                 .font(ARABIC)
                 .shaping(text::Shaping::Advanced)
                 .size(theme::FONT_M),
@@ -287,7 +287,7 @@ impl App {
                 self.scene.sheets.len()
             )),
             text(format!(
-                "{}: {:.3} px/mm",
+                "{}: {:.3} px/mm", // i18n-ok: T0.6 prototype text, replaced by the Phase 4 GUI
                 t(l, "stat.zoom"),
                 self.view.zoom
             )),
@@ -314,7 +314,7 @@ impl App {
         let status = text(format!(
             "{} · {} · {}",
             t(l, "status.ready"),
-            if self.gpu { "GPU" } else { "CPU" },
+            if self.gpu { "GPU" } else { "CPU" }, // i18n-ok: T0.6 prototype text, replaced by the Phase 4 GUI
             t(l, "status.prototype")
         ))
         .size(theme::FONT_S)

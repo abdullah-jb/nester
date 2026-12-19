@@ -21,6 +21,8 @@ zstd.workspace = true
 directories.workspace = true
 
 [dev-dependencies]
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
 tempfile = "3"
 proptest.workspace = true
 

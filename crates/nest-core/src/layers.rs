@@ -375,6 +375,27 @@ impl SettingDef {
         format!("setting-{}", self.key.replace(['.', '_'], "-"))
     }
 
+    /// i18n key of a choice value (`setting-nest-rotation-step90`; auto modes share `auto-mode-ask`).
+    pub fn value_key(&self, value: &str) -> String {
+        match self.kind {
+            Kind::Auto => format!("auto-mode-{value}"),
+            _ => format!(
+                "{}-{}",
+                self.label_key(),
+                value.to_lowercase().replace('_', "-")
+            ),
+        }
+    }
+
+    /// Possible values of a choice setting.
+    pub fn choices(&self) -> &'static [&'static str] {
+        match self.kind {
+            Kind::Choice(c) => c,
+            Kind::Auto => AUTO,
+            _ => &[],
+        }
+    }
+
     /// i18n key of the help text.
     pub fn help_key(&self) -> String {
         format!("{}-help", self.label_key())
