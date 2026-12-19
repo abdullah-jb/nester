@@ -187,3 +187,26 @@ Use **Iced 0.14** for `nest-app`. egui stays the fallback if the owner's check f
 ### Action items
 1. [ ] Owner runs `nest-app.exe` from the CI artifact and reports (steps in `docs/STATUS.md`).
 2. [ ] On success: status → Accepted; on failure: same prototype in egui.
+
+---
+
+## ADR-005 — Export defaults (pending the owner's check in the laser software)
+
+**Status:** Proposed · **Date:** 2026-12-19 · **Deciders:** owner · **Spike:** T0.7, files in `samples/export-compat/`
+
+### Context
+Q1 is open (which software drives the laser). Working default: DXF R2000, mm, each contour a closed LWPOLYLINE with bulges, layers `CUT` and `MARK`, no sheet border, origin bottom-left.
+
+### Options to test
+Six sample files with the same sheet: R2000 vs R12; closed polylines vs LINE/ARC/CIRCLE; complete vs minimal file structure; each with text on `MARK`, a bend line, mirrored parts, holes before outlines.
+
+### Decision (proposed, until the owner reports)
+Keep the Q1 working default (`A1_R2000_polylines`). The writer (T1.10) produces the complete R2000 structure (tables, block records, OBJECTS) unless the owner's results show a minimal file is enough.
+
+### Consequences
+- If R2000 fails and R12 works: switch the default `export.dxf_version` to `R12` (no code change).
+- If polylines fail and lines/arcs work: switch `export.contours` to `lines_arcs`.
+
+### Action items
+1. [ ] Owner opens each file and reports per file (checklist in `samples/export-compat/README.md`).
+2. [ ] Update this ADR to Accepted with the results.
