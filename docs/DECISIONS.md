@@ -595,3 +595,20 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Stop | `RunHandle::stop()` cancels; measured < 500 ms to `Finished` in a debug build (engine target: < 100 ms) | §11.6 Stop keeps the best |
 | Store actor | `nest_store::actor`: one `store` thread owns the `Store`; `StoreHandle::call(closure)` queues work and returns a one-shot reply channel; requests run in order; `call_wait` only for background threads and tests | §6.7 "single Connection, request channel with one-shot replies" |
 | Channels | `crossbeam-channel` | §6.1; `try_recv`/`select` in the UI loop |
+
+## ADR-027 — Autosave, recovery, backups and single instance (T3.6)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Paths | `nest_core::recovery::AppPaths` (via `directories`): `%APPDATA%\Nest\` with `library.sqlite`, `settings.json`, `recovery\`, `backups\`, `logs\`; `AppPaths::at(dir)` for portable use and tests | §12 |
+| Atomic writes | `write_atomic`: temp file in the same folder, `sync_all`, rename over the target; temp removed on failure | §12 "written atomically"; also for `settings.json` |
+| Recovery file | `recovery\<job key>.json.zst`: zstd-compressed JSON `{format, version, written_ms, job_name, job, solution}`; `Job`/`JobItem` gained `serde` derives (additive) and `repair_uid_counter()` after loading | Human-debuggable, versioned, small; restoring never reuses item ids |
+| Restore prompt | `Recovery::pending(saved_ms)` lists files newer than the job's last normal save (or never saved); damaged files are skipped and left on disk | §12 "Restore / Discard"; never delete what might be the owner's only copy |
+| Autosave timing | `Autosaver`: every `general.autosave_interval_s` while there are unsaved changes, and after each nest run; 0 = off; autosave never creates nest versions | §4.6, §12 |
+| Killed process | Integration test re-runs the test binary as a child that autosaves in a loop, kills it, and restores a complete state | T3.6 "Done when" |
+| Daily backup | `backup::daily`: `VACUUM INTO backups\library-YYYYMMDD.sqlite` once a day, keep the newest 14 daily files; manual ("Backup now"), pre-migration and pre-restore copies are never pruned | §12 |
+| Restore | `backup::restore(library, backup)`: library closed; the backup is opened read-only and integrity-checked first; the current library is kept as `library-before-restore-<time>.sqlite`; WAL/SHM files removed | A wrong restore can be undone |
+| Maintenance | `backup::on_start`: daily backup + integrity check when the last one is ≥ 7 days old (time in `meta`) | §12 weekly integrity check |
+| Single instance | `InstanceLock::acquire`: OS file lock on `nest.lock` (`File::try_lock`, released by the OS if the app dies); a second launch writes `focus.request`, the running app polls `focus_requested()` and comes to the front | §12; no IPC dependency; file forwarding is v1.x |

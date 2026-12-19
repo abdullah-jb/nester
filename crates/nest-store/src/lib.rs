@@ -7,6 +7,7 @@
 #![warn(missing_docs)]
 
 pub mod actor;
+pub mod backup;
 pub mod blob;
 
 use nest_core::layers::{Overrides, Preset, PromptMemory};
@@ -109,6 +110,33 @@ impl Store {
             report: OpenReport::default(),
         };
         s.init(existed)?;
+        Ok(s)
+    }
+
+    /// Opens an existing library read-only, without migrating or seeding (to check a backup).
+    pub fn open_existing_readonly(path: &Path) -> Result<Store> {
+        if !path.is_file() {
+            return Err(StoreError::NotFound(path.display().to_string()));
+        }
+        let conn = Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        let s = Store {
+            conn,
+            path: Some(path.to_path_buf()),
+            report: OpenReport::default(),
+        };
+        let v = s.schema_version()?;
+        if v == 0 {
+            return Err(StoreError::Io(format!(
+                "{} is not a Nest library",
+                path.display()
+            )));
+        }
+        if v > SCHEMA_VERSION {
+            return Err(StoreError::Newer {
+                found: v,
+                known: SCHEMA_VERSION,
+            });
+        }
         Ok(s)
     }
 
@@ -232,10 +260,14 @@ impl Store {
             .query_map([], |r| r.get::<_, String>(0))?
             .collect::<std::result::Result<_, _>>()?;
         let mut out: Vec<String> = rows.into_iter().filter(|r| r != "ok").collect();
-        if let Err(e) = self.conn.execute(
-            "INSERT INTO parts_fts(parts_fts, rank) VALUES ('integrity-check', 1)",
-            [],
-        ) {
+        // the FTS5 check is written as an INSERT, so it only runs on a writable library
+        let readonly = self.conn.is_readonly(rusqlite::MAIN_DB).unwrap_or(true);
+        if !readonly
+            && let Err(e) = self.conn.execute(
+                "INSERT INTO parts_fts(parts_fts, rank) VALUES ('integrity-check', 1)",
+                [],
+            )
+        {
             out.push(format!("parts_fts: {e}"));
         }
         let fk: Vec<String> = self

@@ -11,6 +11,7 @@ pub mod layers;
 pub mod library;
 pub mod model;
 pub mod project;
+pub mod recovery;
 pub mod settings;
 pub mod tasks;
 
