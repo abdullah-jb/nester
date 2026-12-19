@@ -20,5 +20,8 @@ nest-dxf.workspace = true
 nest-engine.workspace = true
 nest-render.workspace = true
 
+[dev-dependencies]
+tiny-skia.workspace = true
+
 [lints]
 workspace = true

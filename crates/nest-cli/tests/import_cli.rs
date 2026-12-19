@@ -66,3 +66,73 @@ fn missing_file_fails_cleanly() {
     assert!(!ok);
     assert!(err.contains("cannot read"), "{err}");
 }
+
+#[test]
+fn render_whole_corpus() {
+    let out = std::env::temp_dir().join(format!("nest-render-test-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let dir = corpus();
+    let (ok, stdout, err) = run(&[
+        "render",
+        dir.to_str().unwrap(),
+        "--out",
+        out.to_str().unwrap(),
+        "--width",
+        "800",
+        "--thumb",
+        "96",
+    ]);
+    assert!(ok, "{err}");
+    assert!(stdout.contains("images in"), "{stdout}");
+    let mut sheets = 0;
+    let mut thumbs = 0;
+    for e in std::fs::read_dir(&out).unwrap() {
+        let p = e.unwrap().path();
+        let pm = tiny_skia::Pixmap::load_png(&p).unwrap();
+        if p.to_string_lossy().contains("-part") {
+            assert_eq!((pm.width(), pm.height()), (96, 96));
+            thumbs += 1;
+        } else {
+            assert_eq!(pm.width(), 800);
+            sheets += 1;
+        }
+    }
+    let dxfs = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter(|e| {
+            e.as_ref()
+                .unwrap()
+                .path()
+                .extension()
+                .is_some_and(|x| x == "dxf")
+        })
+        .count();
+    assert_eq!(sheets, dxfs);
+    assert!(thumbs > 30, "{thumbs}");
+    let _ = std::fs::remove_dir_all(&out);
+}
+
+#[test]
+fn render_keeps_going_and_names_are_unique() {
+    let out = std::env::temp_dir().join(format!("nest-render-dup-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&out);
+    let f = corpus().join("simple_rect.dxf");
+    let f = f.to_str().unwrap();
+    let (ok, stdout, err) = run(&[
+        "render",
+        f,
+        "/nonexistent/x.dxf",
+        f,
+        "--out",
+        out.to_str().unwrap(),
+        "--width",
+        "200",
+        "--thumb",
+        "0",
+    ]);
+    assert!(!ok);
+    assert!(err.contains("cannot read"), "{err}");
+    assert!(out.join("simple_rect.png").exists() && out.join("simple_rect-2.png").exists());
+    assert!(stdout.contains("2 images"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&out);
+}

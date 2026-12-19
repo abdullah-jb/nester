@@ -2,6 +2,7 @@
 
 mod corpus;
 mod import_cmd;
+mod render_cmd;
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -39,6 +40,21 @@ enum Command {
         #[arg(long)]
         auto: bool,
     },
+    /// Render DXF files (or folders) to PNG: the drawing with part numbers, and part thumbnails.
+    Render {
+        /// DXF files or folders.
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        /// Output folder.
+        #[arg(long, default_value = "render")]
+        out: PathBuf,
+        /// Image width (px).
+        #[arg(long, default_value_t = 2000)]
+        width: u32,
+        /// Thumbnail size (px); 0 = no thumbnails.
+        #[arg(long, default_value_t = 160)]
+        thumb: u32,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -57,6 +73,14 @@ fn main() -> anyhow::Result<()> {
         }
         Command::Import { paths, json, auto } => {
             print!("{}", import_cmd::run(&paths, json, auto)?);
+        }
+        Command::Render {
+            paths,
+            out,
+            width,
+            thumb,
+        } => {
+            print!("{}", render_cmd::run(&paths, &out, width, thumb)?);
         }
     }
     Ok(())

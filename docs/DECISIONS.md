@@ -321,3 +321,17 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 
 ### Numbers
 - Round trip (export → our importer → contours within 1 µm, texts, marks, part counts): every corpus drawing with parts, 8 variants each (R12/R2000 × polylines/lines-arcs × plain/blocks): all pass. Exception: `self_intersecting` in lines/arcs mode (two triangles touching at one vertex become a junction, IMP007, when written as separate lines); it passes as polylines.
+
+---
+
+## ADR-010 — Rendering for PNG export and thumbnails (T1.11)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Rasterizer | `tiny-skia` 0.11 with its PNG encoder (already chosen in PLAN §5; same version Iced uses, so one copy in the build) | Pure Rust, anti-aliased, BSD-3 |
+| Parts | Arcs flattened to ¼ px; one even-odd fill per part so holes show the sheet; outline stroke; marks as thin green lines; texts as a box along the baseline | Fast and exact enough at any zoom; glyphs need a real font (later, with the app's font) |
+| Part IDs | Own small stroke font (digits, Latin capitals, `-_./#`), drawn at the centre of the part's largest inscribed circle (pole of inaccessibility), sized to fit it, with a white halo | IDs stay inside the material, readable on a phone (S16); no font file needed in the engine crates |
+| Colours and sizes | `Style` struct with defaults; the app passes values from its theme module | §11.9 rule: visual values come from the theme |
+| CLI | `nest-cli render <files/folders> --out DIR [--width 2000] [--thumb 160]`: drawing PNG + one thumbnail per unique part; same-name inputs get `-2`, `-3`…; a failing file is reported and the rest continue | Batch use |
