@@ -1,0 +1,8 @@
+description = "Three plates; two of them drawn twice at the same location"
+units = "mm"
+parts = 2
+unique_parts = 1
+holes = 4
+border = false
+issues = ["IMP020"]
+notes = "Auto mode removes the double-drawn copy"

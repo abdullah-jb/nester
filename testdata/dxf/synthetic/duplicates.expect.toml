@@ -1,0 +1,6 @@
+description = "Rectangle with a duplicate line, a reversed duplicate, and an overlapping collinear segment"
+units = "mm"
+parts = 1
+border = false
+part_bbox_mm = [100.0, 60.0]
+issues = ["IMP004"]

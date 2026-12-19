@@ -1,0 +1,7 @@
+description = "Part with TEXT, MTEXT and a bend line on layer MARK; one TEXT lies outside any part"
+units = "mm"
+parts = 1
+holes = 0
+texts = 2
+border = false
+issues = ["IMP011"]

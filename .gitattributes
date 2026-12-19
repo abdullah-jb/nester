@@ -1,0 +1,2 @@
+testdata/dxf/** -text
+*.rs text eol=lf

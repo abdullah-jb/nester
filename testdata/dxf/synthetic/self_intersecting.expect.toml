@@ -1,0 +1,6 @@
+description = "Bow-tie polyline (self-intersecting)"
+units = "mm"
+parts = 1
+border = false
+issues = ["IMP006"]
+notes = "Auto-fix: union outline (two triangles joined at a point → one part or two islands)"

@@ -1,0 +1,6 @@
+description = "Rectangle plus HATCH, DIMENSION, POINT; a title frame on layer TITLE (ignored by layer rules)"
+units = "mm"
+parts = 1
+border = false
+part_bbox_mm = [120.0, 60.0]
+issues = ["IMP008"]

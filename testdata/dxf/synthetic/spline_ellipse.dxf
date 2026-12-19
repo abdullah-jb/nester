@@ -1,0 +1,238 @@
+  0
+SECTION
+  2
+HEADER
+  9
+$ACADVER
+  1
+AC1015
+  9
+$INSUNITS
+ 70
+     4
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+LAYER
+  5
+101
+100
+AcDbSymbolTable
+ 70
+     2
+  0
+LAYER
+  5
+102
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+0
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+LAYER
+  5
+103
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+CUT
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+ENDTAB
+  0
+ENDSEC
+  0
+SECTION
+  2
+BLOCKS
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+LINE
+  5
+104
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbLine
+ 10
+0
+ 20
+0
+ 30
+0
+ 11
+150
+ 21
+0
+ 31
+0
+  0
+LINE
+  5
+105
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbLine
+ 10
+150
+ 20
+0
+ 30
+0
+ 11
+150
+ 21
+60
+ 31
+0
+  0
+SPLINE
+  5
+106
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbSpline
+210
+0
+220
+0
+230
+1
+ 70
+     8
+ 71
+     3
+ 72
+     8
+ 73
+     4
+ 74
+     0
+ 40
+0
+ 40
+0
+ 40
+0
+ 40
+0
+ 40
+1
+ 40
+1
+ 40
+1
+ 40
+1
+ 10
+150
+ 20
+60
+ 30
+0
+ 10
+110
+ 20
+100
+ 30
+0
+ 10
+40
+ 20
+20
+ 30
+0
+ 10
+0
+ 20
+60
+ 30
+0
+  0
+LINE
+  5
+107
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbLine
+ 10
+0
+ 20
+60
+ 30
+0
+ 11
+0
+ 21
+0
+ 31
+0
+  0
+ELLIPSE
+  5
+108
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbEllipse
+ 10
+75
+ 20
+25
+ 30
+0
+ 11
+20
+ 21
+0
+ 31
+0
+ 40
+0.5
+ 41
+0
+ 42
+6.2831853072
+  0
+ENDSEC
+  0
+EOF

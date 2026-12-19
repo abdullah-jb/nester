@@ -1,0 +1,7 @@
+description = "Part whose top edge is a cubic SPLINE, with a full ELLIPSE hole (40 x 20)"
+units = "mm"
+parts = 1
+holes = 1
+border = false
+issues = []
+notes = "Spline and ellipse converted to arcs within import.curve_tolerance_mm"

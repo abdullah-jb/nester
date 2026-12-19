@@ -1,0 +1,6 @@
+description = "Plate with 24 tiny closed contours in a row (text exploded into geometry)"
+units = "mm"
+parts = 1
+border = false
+issues = ["IMP016"]
+notes = "Ask whether the tiny contours are holes or marking"

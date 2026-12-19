@@ -1,0 +1,6 @@
+description = "Layers: OUTER → cut, ENGRAVE-TXT → mark, DEFPOINTS and FRAME → ignore, HIDDEN (off) → ignored by default"
+units = "mm"
+parts = 1
+border = false
+part_bbox_mm = [150.0, 100.0]
+issues = []

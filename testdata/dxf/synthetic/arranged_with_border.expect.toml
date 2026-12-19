@@ -1,0 +1,8 @@
+description = "Old arranged sheet: 1250 x 2500 border with 6 brackets, 4 plates (rotated 90°), 2 washers"
+units = "mm"
+parts = 12
+unique_parts = 3
+holes = 16
+border = true
+issues = ["IMP010"]
+notes = "Border matches the standard 1250 x 2500 sheet"

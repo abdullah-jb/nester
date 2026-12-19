@@ -1,0 +1,8 @@
+description = "Rounded rectangle 150 x 80 (R15) made of separate LINE and ARC entities"
+units = "mm"
+parts = 1
+unique_parts = 1
+holes = 0
+border = false
+part_bbox_mm = [150.0, 80.0]
+issues = []

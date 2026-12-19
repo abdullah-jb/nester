@@ -1,0 +1,7 @@
+description = "$INSUNITS = 1 (inch): rectangle 4 x 2 in with a Ø1 in hole"
+units = "inch"
+parts = 1
+holes = 1
+border = false
+part_bbox_mm = [101.6, 50.8]
+issues = []

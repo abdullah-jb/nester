@@ -1,0 +1,5 @@
+description = "Two rectangles touching through one common line (common-line cut drawing)"
+units = "mm"
+border = false
+issues = ["IMP007"]
+notes = "v1: offer Block or reject; v2 (F12): split into 2 parts"

@@ -1,0 +1,7 @@
+description = "Rectangular plate 1000 x 500 with 50 equal circular holes: looks like a border but is a part"
+units = "mm"
+parts = 1
+holes = 50
+border = false
+issues = ["IMP010"]
+notes = "Ambiguous border case: always Ask with a preview, whatever import.sheet_border says. Default answer keeps it as a part"

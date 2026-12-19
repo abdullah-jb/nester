@@ -1,0 +1,8 @@
+description = "MINSERT of a 40 x 30 part with a hole: 3 columns × 2 rows"
+units = "mm"
+parts = 6
+unique_parts = 1
+holes = 6
+border = false
+part_bbox_mm = [40.0, 30.0]
+issues = []

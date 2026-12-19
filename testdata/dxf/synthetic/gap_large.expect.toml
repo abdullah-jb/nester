@@ -1,0 +1,6 @@
+description = "Rectangle of 4 lines with a 2 mm gap: reported, not closed"
+units = "mm"
+parts = 0
+border = false
+issues = ["IMP003", "IMP017"]
+notes = "IMP003 with warning severity and the gap location; no closed contour remains"

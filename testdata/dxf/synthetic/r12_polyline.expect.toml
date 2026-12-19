@@ -1,0 +1,7 @@
+description = "R12 file: obround as POLYLINE/VERTEX with bulges, plus a hole"
+units = "mm"
+parts = 1
+holes = 1
+border = false
+part_bbox_mm = [120.0, 40.0]
+issues = []

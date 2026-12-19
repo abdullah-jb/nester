@@ -1,0 +1,6 @@
+description = "Broken DXF: a coordinate that is not a number and no EOF"
+units = "none"
+parts = 0
+border = false
+issues = ["IMP018"]
+notes = "Report must include the line number (8)"

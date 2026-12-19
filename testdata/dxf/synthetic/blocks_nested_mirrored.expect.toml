@@ -1,0 +1,8 @@
+description = "Block TAB (with nested block HOLE) inserted normal, mirrored (sx = -1), and scaled ×2 rotated 30°; block entities on layer 0 take the INSERT layer PARTS"
+units = "mm"
+parts = 3
+unique_parts = 3
+holes = 3
+border = false
+issues = []
+notes = "The mirrored copy is a separate part linked as a mirror pair; the scaled copy is a different part"

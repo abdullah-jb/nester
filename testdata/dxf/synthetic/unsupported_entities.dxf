@@ -1,0 +1,334 @@
+  0
+SECTION
+  2
+HEADER
+  9
+$ACADVER
+  1
+AC1015
+  9
+$INSUNITS
+ 70
+     4
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+LAYER
+  5
+101
+100
+AcDbSymbolTable
+ 70
+     4
+  0
+LAYER
+  5
+102
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+0
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+LAYER
+  5
+103
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+CUT
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+LAYER
+  5
+104
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+DIM
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+LAYER
+  5
+105
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+TITLE
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+ENDTAB
+  0
+ENDSEC
+  0
+SECTION
+  2
+BLOCKS
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+LWPOLYLINE
+  5
+106
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     4
+ 70
+     1
+ 10
+0
+ 20
+0
+ 10
+120
+ 20
+0
+ 10
+120
+ 20
+60
+ 10
+0
+ 20
+60
+  0
+HATCH
+  5
+107
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbHatch
+ 10
+0
+ 20
+0
+ 30
+0
+210
+0
+220
+0
+230
+1
+  2
+SOLID
+ 70
+     1
+ 71
+     0
+ 91
+     1
+ 92
+     2
+ 72
+     0
+ 73
+     1
+ 93
+     4
+ 10
+0
+ 20
+0
+ 10
+10
+ 20
+0
+ 10
+10
+ 20
+10
+ 10
+0
+ 20
+10
+ 97
+     0
+ 75
+     0
+ 76
+     1
+ 98
+     0
+  0
+DIMENSION
+  5
+108
+100
+AcDbEntity
+  8
+DIM
+100
+AcDbDimension
+  2
+*D1
+ 10
+0
+ 20
+-10
+ 30
+0
+ 70
+     1
+ 13
+0
+ 23
+-10
+ 14
+120
+ 24
+-10
+  0
+POINT
+  5
+109
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPoint
+ 10
+500
+ 20
+500
+ 30
+0
+  0
+LINE
+  5
+10A
+100
+AcDbEntity
+  8
+TITLE
+100
+AcDbLine
+ 10
+-50
+ 20
+-50
+ 30
+0
+ 11
+250
+ 21
+-50
+ 31
+0
+  0
+LINE
+  5
+10B
+100
+AcDbEntity
+  8
+TITLE
+100
+AcDbLine
+ 10
+250
+ 20
+-50
+ 30
+0
+ 11
+250
+ 21
+150
+ 31
+0
+  0
+LINE
+  5
+10C
+100
+AcDbEntity
+  8
+TITLE
+100
+AcDbLine
+ 10
+250
+ 20
+150
+ 30
+0
+ 11
+-50
+ 21
+150
+ 31
+0
+  0
+LINE
+  5
+10D
+100
+AcDbEntity
+  8
+TITLE
+100
+AcDbLine
+ 10
+-50
+ 20
+150
+ 30
+0
+ 11
+-50
+ 21
+-50
+ 31
+0
+  0
+ENDSEC
+  0
+EOF

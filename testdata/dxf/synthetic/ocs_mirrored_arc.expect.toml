@@ -1,0 +1,6 @@
+description = "Rectangle closed by an ARC with extrusion (0,0,-1): the arc must bulge to the right (+X)"
+units = "mm"
+parts = 1
+border = false
+part_bbox_mm = [125.0, 50.0]
+issues = []

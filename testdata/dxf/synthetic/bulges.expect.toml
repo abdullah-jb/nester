@@ -1,0 +1,8 @@
+description = "Obround 120 x 40 and an obround hole, both LWPOLYLINE with bulges"
+units = "mm"
+parts = 1
+unique_parts = 1
+holes = 1
+border = false
+part_bbox_mm = [120.0, 40.0]
+issues = []

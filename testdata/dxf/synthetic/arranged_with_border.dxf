@@ -1,0 +1,780 @@
+  0
+SECTION
+  2
+HEADER
+  9
+$ACADVER
+  1
+AC1015
+  9
+$INSUNITS
+ 70
+     4
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+LAYER
+  5
+101
+100
+AcDbSymbolTable
+ 70
+     2
+  0
+LAYER
+  5
+102
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+0
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+LAYER
+  5
+103
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+CUT
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+ENDTAB
+  0
+ENDSEC
+  0
+SECTION
+  2
+BLOCKS
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+LWPOLYLINE
+  5
+104
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     4
+ 70
+     1
+ 10
+0
+ 20
+0
+ 10
+2500
+ 20
+0
+ 10
+2500
+ 20
+1250
+ 10
+0
+ 20
+1250
+  0
+LWPOLYLINE
+  5
+105
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     6
+ 70
+     1
+ 10
+50
+ 20
+50
+ 10
+170
+ 20
+50
+ 10
+170
+ 20
+90
+ 10
+90
+ 20
+90
+ 10
+90
+ 20
+130
+ 10
+50
+ 20
+130
+  0
+CIRCLE
+  5
+106
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+70
+ 20
+70
+ 30
+0
+ 40
+8
+  0
+LWPOLYLINE
+  5
+107
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     6
+ 70
+     1
+ 10
+200
+ 20
+50
+ 10
+320
+ 20
+50
+ 10
+320
+ 20
+90
+ 10
+240
+ 20
+90
+ 10
+240
+ 20
+130
+ 10
+200
+ 20
+130
+  0
+CIRCLE
+  5
+108
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+220
+ 20
+70
+ 30
+0
+ 40
+8
+  0
+LWPOLYLINE
+  5
+109
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     6
+ 70
+     1
+ 10
+350
+ 20
+50
+ 10
+470
+ 20
+50
+ 10
+470
+ 20
+90
+ 10
+390
+ 20
+90
+ 10
+390
+ 20
+130
+ 10
+350
+ 20
+130
+  0
+CIRCLE
+  5
+10A
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+370
+ 20
+70
+ 30
+0
+ 40
+8
+  0
+LWPOLYLINE
+  5
+10B
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     6
+ 70
+     1
+ 10
+500
+ 20
+50
+ 10
+620
+ 20
+50
+ 10
+620
+ 20
+90
+ 10
+540
+ 20
+90
+ 10
+540
+ 20
+130
+ 10
+500
+ 20
+130
+  0
+CIRCLE
+  5
+10C
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+520
+ 20
+70
+ 30
+0
+ 40
+8
+  0
+LWPOLYLINE
+  5
+10D
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     6
+ 70
+     1
+ 10
+650
+ 20
+50
+ 10
+770
+ 20
+50
+ 10
+770
+ 20
+90
+ 10
+690
+ 20
+90
+ 10
+690
+ 20
+130
+ 10
+650
+ 20
+130
+  0
+CIRCLE
+  5
+10E
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+670
+ 20
+70
+ 30
+0
+ 40
+8
+  0
+LWPOLYLINE
+  5
+10F
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     6
+ 70
+     1
+ 10
+800
+ 20
+50
+ 10
+920
+ 20
+50
+ 10
+920
+ 20
+90
+ 10
+840
+ 20
+90
+ 10
+840
+ 20
+130
+ 10
+800
+ 20
+130
+  0
+CIRCLE
+  5
+110
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+820
+ 20
+70
+ 30
+0
+ 40
+8
+  0
+LWPOLYLINE
+  5
+111
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     4
+ 70
+     1
+ 10
+150
+ 20
+450
+ 10
+150
+ 20
+550
+ 10
+90
+ 20
+550
+ 10
+90
+ 20
+450
+  0
+CIRCLE
+  5
+112
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+120
+ 20
+470
+ 30
+0
+ 40
+6
+  0
+CIRCLE
+  5
+113
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+120
+ 20
+530
+ 30
+0
+ 40
+6
+  0
+LWPOLYLINE
+  5
+114
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     4
+ 70
+     1
+ 10
+400
+ 20
+450
+ 10
+400
+ 20
+550
+ 10
+340
+ 20
+550
+ 10
+340
+ 20
+450
+  0
+CIRCLE
+  5
+115
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+370
+ 20
+470
+ 30
+0
+ 40
+6
+  0
+CIRCLE
+  5
+116
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+370
+ 20
+530
+ 30
+0
+ 40
+6
+  0
+LWPOLYLINE
+  5
+117
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     4
+ 70
+     1
+ 10
+650
+ 20
+450
+ 10
+650
+ 20
+550
+ 10
+590
+ 20
+550
+ 10
+590
+ 20
+450
+  0
+CIRCLE
+  5
+118
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+620
+ 20
+470
+ 30
+0
+ 40
+6
+  0
+CIRCLE
+  5
+119
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+620
+ 20
+530
+ 30
+0
+ 40
+6
+  0
+LWPOLYLINE
+  5
+11A
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     4
+ 70
+     1
+ 10
+900
+ 20
+450
+ 10
+900
+ 20
+550
+ 10
+840
+ 20
+550
+ 10
+840
+ 20
+450
+  0
+CIRCLE
+  5
+11B
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+870
+ 20
+470
+ 30
+0
+ 40
+6
+  0
+CIRCLE
+  5
+11C
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+870
+ 20
+530
+ 30
+0
+ 40
+6
+  0
+CIRCLE
+  5
+11D
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+1500
+ 20
+300
+ 30
+0
+ 40
+40
+  0
+CIRCLE
+  5
+11E
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+1500
+ 20
+300
+ 30
+0
+ 40
+15
+  0
+CIRCLE
+  5
+11F
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+1650
+ 20
+300
+ 30
+0
+ 40
+40
+  0
+CIRCLE
+  5
+120
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbCircle
+ 10
+1650
+ 20
+300
+ 30
+0
+ 40
+15
+  0
+ENDSEC
+  0
+EOF

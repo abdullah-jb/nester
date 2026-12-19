@@ -1,0 +1,6 @@
+description = "No $INSUNITS: default units (mm) used"
+units = "none"
+parts = 1
+border = false
+part_bbox_mm = [80.0, 80.0]
+issues = ["IMP001"]

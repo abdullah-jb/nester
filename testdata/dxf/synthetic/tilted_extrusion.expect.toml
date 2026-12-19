@@ -1,0 +1,5 @@
+description = "Square plus a circle with extrusion (1,0,0) (not planar with the drawing): skipped"
+units = "mm"
+parts = 1
+border = false
+issues = ["IMP013"]

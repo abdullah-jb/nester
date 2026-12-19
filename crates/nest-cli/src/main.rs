@@ -1,6 +1,9 @@
 //! `nest-cli`: headless front-end for testing, benchmarking and batch runs (PLAN D13).
 
+mod corpus;
+
 use clap::{Parser, Subcommand};
+use std::path::PathBuf;
 
 #[derive(Parser)]
 #[command(
@@ -17,6 +20,12 @@ struct Cli {
 enum Command {
     /// Print version information of all engine crates.
     Version,
+    /// Generate the synthetic DXF corpus (one file per edge case + expectations).
+    GenCorpus {
+        /// Output folder.
+        #[arg(long, default_value = "testdata/dxf/synthetic")]
+        out: PathBuf,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -28,6 +37,10 @@ fn main() -> anyhow::Result<()> {
             println!("nest-dxf    {}", nest_dxf::VERSION);
             println!("nest-engine {}", nest_engine::VERSION);
             println!("nest-render {}", nest_render::VERSION);
+        }
+        Command::GenCorpus { out } => {
+            let n = corpus::generate(&out)?;
+            println!("wrote {n} corpus files to {}", out.display());
         }
     }
     Ok(())

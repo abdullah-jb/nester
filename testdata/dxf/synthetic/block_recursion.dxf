@@ -1,0 +1,280 @@
+  0
+SECTION
+  2
+HEADER
+  9
+$ACADVER
+  1
+AC1015
+  9
+$INSUNITS
+ 70
+     4
+  0
+ENDSEC
+  0
+SECTION
+  2
+TABLES
+  0
+TABLE
+  2
+LAYER
+  5
+101
+100
+AcDbSymbolTable
+ 70
+     2
+  0
+LAYER
+  5
+102
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+0
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+LAYER
+  5
+103
+100
+AcDbSymbolTableRecord
+100
+AcDbLayerTableRecord
+  2
+CUT
+ 70
+     0
+ 62
+     7
+  6
+CONTINUOUS
+  0
+ENDTAB
+  0
+ENDSEC
+  0
+SECTION
+  2
+BLOCKS
+  0
+BLOCK
+  5
+104
+100
+AcDbEntity
+  8
+0
+100
+AcDbBlockBegin
+  2
+A
+ 70
+     0
+ 10
+0
+ 20
+0
+ 30
+0
+  3
+A
+  0
+LWPOLYLINE
+  5
+105
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     4
+ 70
+     1
+ 10
+0
+ 20
+0
+ 10
+10
+ 20
+0
+ 10
+10
+ 20
+10
+ 10
+0
+ 20
+10
+  0
+INSERT
+  5
+106
+100
+AcDbEntity
+  8
+0
+100
+AcDbBlockReference
+  2
+B
+ 10
+20
+ 20
+0
+ 30
+0
+ 41
+1
+ 42
+1
+ 43
+1
+ 50
+0
+  0
+ENDBLK
+  5
+107
+100
+AcDbEntity
+  8
+0
+100
+AcDbBlockEnd
+  0
+BLOCK
+  5
+108
+100
+AcDbEntity
+  8
+0
+100
+AcDbBlockBegin
+  2
+B
+ 70
+     0
+ 10
+0
+ 20
+0
+ 30
+0
+  3
+B
+  0
+INSERT
+  5
+109
+100
+AcDbEntity
+  8
+0
+100
+AcDbBlockReference
+  2
+A
+ 10
+20
+ 20
+0
+ 30
+0
+ 41
+1
+ 42
+1
+ 43
+1
+ 50
+0
+  0
+ENDBLK
+  5
+10A
+100
+AcDbEntity
+  8
+0
+100
+AcDbBlockEnd
+  0
+ENDSEC
+  0
+SECTION
+  2
+ENTITIES
+  0
+INSERT
+  5
+10B
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbBlockReference
+  2
+A
+ 10
+0
+ 20
+0
+ 30
+0
+ 41
+1
+ 42
+1
+ 43
+1
+ 50
+0
+  0
+LWPOLYLINE
+  5
+10C
+100
+AcDbEntity
+  8
+CUT
+100
+AcDbPolyline
+ 90
+     4
+ 70
+     1
+ 10
+0
+ 20
+100
+ 10
+50
+ 20
+100
+ 10
+50
+ 20
+150
+ 10
+0
+ 20
+150
+  0
+ENDSEC
+  0
+EOF
