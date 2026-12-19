@@ -41,3 +41,45 @@ Status values: Proposed · Accepted · Provisional (waiting for the owner's chec
   - Dependencies on third-party crates in dev builds are compiled with `opt-level = 2` so geometry tests and spikes run at realistic speed.
   - `deny.toml` allows MIT, Apache-2.0, BSD-2/3, ISC, Zlib, MPL-2.0, Unicode-3.0, plus CC0-1.0, BSL-1.0 and OFL-1.1 (all permit commercial use; OFL is for bundled fonts). GPL/AGPL/LGPL are not allowed.
   - Our own crates are `LicenseRef-Proprietary` until Q3 is answered (`LICENSE` is a placeholder).
+
+---
+
+## ADR-001 — DXF reading and writing: own reader/writer; `dxf` crate only as an independent test oracle
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run), owner to confirm · **Spike:** T0.3, data in `docs/spikes/T0.3-dxf.md`
+
+### Context
+The importer must report precise issues (PLAN §7.2) and never panic on user files. We need: ASCII and binary DXF, `$INSUNITS`, `$ACADVER`, `$DWGCODEPAGE` (Arabic `ANSI_1256` text in pre-2007 files), counts of unsupported entity types (IMP008), parse errors with a line number (IMP018), OCS, bulges, blocks/MINSERT, splines and ellipses. The writer must emit R12 and R2000 with handles.
+
+### Options considered
+
+#### Option A: `dxf` crate 0.6.2 (MIT)
+| Dimension | Assessment (measured on the 36-file corpus) |
+|---|---|
+| Coverage | 35/36 files load (the broken file is rejected correctly); LINE/ARC/CIRCLE/LWPOLYLINE/POLYLINE/INSERT(MINSERT)/SPLINE/ELLIPSE/TEXT/MTEXT, OCS normals, bulges, mirrored inserts, binary DXF all read |
+| Robustness | 0 panics in 1,879 loads of truncated files |
+| Speed | 1.3 MB / 11,600 entities in 37 ms |
+| Gaps | Ignores `$DWGCODEPAGE` (Arabic `قطعة` decoded as `ÞØÚÉ`); **silently drops** HATCH and our minimal DIMENSION, so IMP008 cannot list them; parse error text has no usable line number ("at line/offset"); typed model hides raw group codes we need for tolerant recovery |
+| Size | Large generated model, extra deps (`xmltree`, `image` features, etc.) |
+
+#### Option B: own reader and writer in `nest-dxf`
+| Dimension | Assessment |
+|---|---|
+| Complexity | Medium: a group-code tokenizer (ASCII + binary) plus ~15 entity parsers; writer for LINE/ARC/CIRCLE/LWPOLYLINE/POLYLINE/TEXT/BLOCK/INSERT |
+| Control | Full: line numbers, code pages, unknown-entity counting, tolerant recovery per entity |
+| Risk | More code to test; mitigated by the corpus, golden tests and cross-checks against the `dxf` crate and `ezdxf` |
+
+### Trade-off analysis
+Option A reads geometry well, but three of its gaps hit user-visible requirements (IMP008, IMP015/Arabic text, IMP018) and none can be fixed without forking. The part of DXF we need is small and well specified (Appendix B), and the reader is the main untrusted-input surface, where owning the code makes "no panics" and precise reports easier to guarantee.
+
+### Decision
+Write our own DXF reader and writer in `nest-dxf` (T1.4, T1.10). Keep `dxf` 0.6 as a **dev-dependency only**: tests use it as an independent oracle (it must load every file our writer produces, with the same entity counts).
+
+### Consequences
+- Easier: exact issue reporting, Arabic text, fuzzing a small surface, no large runtime dependency.
+- Harder: we own binary DXF and code-page handling (code pages via a small table of single-byte encodings: 1250–1258, plus UTF-8 for AC1021+).
+- Revisit if real files show entity types we do not support and the crate does.
+
+### Action items
+1. [ ] T1.4: tokenizer (ASCII + binary, line numbers), header, layers, blocks, entities, code pages.
+2. [ ] T1.10: writer R12/R2000; round-trip tests read our output with both our reader and the `dxf` crate.

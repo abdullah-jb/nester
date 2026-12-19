@@ -1300,7 +1300,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 
 > Claude Code ticks tasks here when done, with a one-line note (date, commit, anything notable).
 
-**Phase 0** — [x] T0.1 · [x] T0.2 · [ ] T0.3 · [ ] T0.4 · [ ] T0.5 · [ ] T0.6 · [ ] T0.7
+**Phase 0** — [x] T0.1 · [x] T0.2 · [x] T0.3 · [ ] T0.4 · [ ] T0.5 · [ ] T0.6 · [ ] T0.7
 **Phase 1** — [ ] T1.1 · [ ] T1.2 · [ ] T1.3 · [ ] T1.4 · [ ] T1.5 · [ ] T1.6 · [ ] T1.7 · [ ] T1.8 · [ ] T1.9 · [ ] T1.10 · [ ] T1.11 · [ ] T1.12
 **Phase 2** — [ ] T2.1 · [ ] T2.2 · [ ] T2.3 · [ ] T2.4 · [ ] T2.5 · [ ] T2.6 · [ ] T2.7 · [ ] T2.8 · [ ] T2.9 · [ ] T2.10 · [ ] T2.11 (M1)
 **Phase 3** — [ ] T3.1 · [ ] T3.2 · [ ] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
@@ -1312,6 +1312,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Notes log**
 - 2026-12-19 · T0.1 · Workspace (8 crates), toolchain 1.97.0 pinned, deny.toml, CI (Linux fmt/clippy/test, cargo-deny, Windows test + release .exe artifacts).
 - 2026-12-19 · T0.2 · nest-cli gen-corpus: 36 DXF edge cases (ASCII R12/R2000, binary, code pages) with *.expect.toml; independent emitter; all files cross-checked with ezdxf; stale-corpus test.
+- 2026-12-19 · T0.3 · Spike: dxf crate 0.6.2 reads 35/36 corpus files, 0 panics/1,879 truncated loads, 11.6k entities in 37 ms, but ignores $DWGCODEPAGE, drops HATCH/DIMENSION silently, no line numbers → ADR-001: own reader/writer, dxf crate as test oracle.
 
 ---
 

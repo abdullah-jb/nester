@@ -12,3 +12,6 @@ nest-geom.workspace = true
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+dxf = "0.6"
