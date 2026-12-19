@@ -119,3 +119,41 @@ Use **`i_overlay` 9.x** in `nest-geom`, with `i32` coordinates in µm at the cal
 
 ### Action items
 1. [ ] T1.3: wrap `i_overlay` behind `nest-geom` functions (`inflate`, `union`, `difference`) so the library can be swapped.
+
+---
+
+## ADR-003 — Collision engine: own integer engine (grid broad phase + hull SAT + exact edge tests)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run) · **Spike:** T0.5, data in `docs/spikes/T0.5-collision.md`
+
+### Context
+The engine needs a collision query "shape at pose vs container, forbidden zones and placed shapes" that is **never wrong in the free direction** (PLAN §8.4, G2/G3), incremental (manual editing: `LayoutIndex` with `push_to_contact`, `nearest_free`), supports sheet outlines with holes and forbidden zones, and is fast (rejection ≤ 5 µs, full check ≤ 50 µs).
+
+### Options considered
+Both were driven by the same BLF placer on 3 ESICUP instances (albano, jakobs1, shirts) and 2 corpus jobs, at 90° and 10° steps, then cross-checked on ~450,000 queries (uniform random poses plus near-contact poses at ±0.1/1/5/20 µm) against a brute-force exact checker.
+
+| Dimension | (a) `jagua-rs` 2.0 (MPL-2.0) | (b) Own engine (integer µm) |
+|---|---|---|
+| Wrong "free" answers | **2,100–6,000 per instance**, all near contact: penetrations up to 1 µm common, up to **5 µm** seen (f32 coordinates) | **0** |
+| Wrong "collides" answers | 96–2,449 per instance | 0 |
+| Query time, ESICUP (≈7–8 vertices) | 0.17–0.24 µs | 0.17–0.25 µs |
+| Query time, corpus parts (72–200 vertices after inflation) | 0.4–0.7 µs | 1.4–3.2 µs (no poles or edge buckets yet) |
+| BLF utilization, 10 runs | 51–76 % | **53–79 %, higher in all 10 runs** |
+| Geometry | f32, simple polygons only; API panics if a buffer polygon has a different vertex count | i64 µm, exact `i128` predicates (G3), holes and any container shape possible |
+| API fit | Layout/CDE built for its own optimizer; no push-to-contact or nearest-free; hazards via quality zones | Designed for `LayoutIndex` (§6.5) from the start |
+| License | MPL-2.0: modified files must be published | Our code |
+
+### Trade-off analysis
+jagua-rs is fast and mature, but its f32 precision gives false "free" answers of up to a few µm near contacts. SAFETY (5 µm) would have to grow, and the guarantee "the engine never contradicts the validator" would rest on an empirical bound. The own engine gives exact answers by construction, matches PLAN G1–G3, and its API can be built around incremental editing. Its slower queries on high-vertex parts are still 15× under the 50 µs budget, and the planned speed-ups (poles, per-shape edge buckets, conservative simplification §8.2 step 4) are not in the spike yet.
+
+### Decision
+Build our own collision engine in `nest-engine` (T2.2): uniform-grid broad phase over placed bboxes → bbox test → pole-vs-pole (certain collision) → convex-hull SAT (certain non-collision) → exact edge–edge intersection with per-shape edge buckets plus one containment test each way. Integer µm, closed-set semantics (touching = collision, so contacts are always conservative). Keep the engine behind a small trait so another engine can be tried later.
+
+### Consequences
+- Easier: exactness, holes and forbidden zones, editing API, determinism, no MPL obligations.
+- Harder: we own the performance work. Benchmarks (`nest-cli bench`) must track µs/query on high-vertex parts.
+- Revisit if the quick benchmark shows query time limiting utilization (more iterations per second matter for the improvement loop).
+
+### Action items
+1. [ ] T2.2: `LayoutIndex` with grid, poles, hull SAT, edge buckets; 100,000-query cross-check vs the validator.
+2. [ ] T2.2: record µs/query in `docs/BENCHMARKS.md`.
