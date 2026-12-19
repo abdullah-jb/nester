@@ -18,6 +18,9 @@ pub struct CutContour {
     pub layer: String,
     /// Source of its first edge.
     pub src: Source,
+    /// Contours produced by repairing one self-intersecting contour share a group id; their outer
+    /// contours become one part with several islands.
+    pub group: Option<usize>,
 }
 
 /// An open cut chain that could not be closed.
@@ -423,6 +426,7 @@ pub fn chain(flat: &Flat, opts: &ImportOptions) -> Chained {
             contour: Contour::new(es),
             layer,
             src,
+            group: None,
         });
     }
     for (es, item, _, _) in open {

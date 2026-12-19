@@ -170,7 +170,12 @@ pub struct ImportOptions {
     pub qty_from_filename: Mode,
     /// `import.auto_orient_split`.
     pub auto_orient_split: bool,
+    /// `import.qty_pattern`: regex on the file stem; the first group is the quantity.
+    pub qty_pattern: String,
 }
+
+/// Default `import.qty_pattern`.
+pub const DEFAULT_QTY_PATTERN: &str = r"(?i)[_\- ]x?(\d+)(pcs)?$";
 
 impl Default for ImportOptions {
     fn default() -> Self {
@@ -191,11 +196,22 @@ impl Default for ImportOptions {
             open_paths: Mode::Ask,
             qty_from_filename: Mode::Auto,
             auto_orient_split: false,
+            qty_pattern: DEFAULT_QTY_PATTERN.to_string(),
         }
     }
 }
 
 impl ImportOptions {
+    /// Options with every tri-state set to `Auto` (the setting the corpus expectations assume).
+    pub fn all_auto() -> Self {
+        ImportOptions {
+            arranged_file: Mode::Auto,
+            sheet_border: Mode::Auto,
+            open_paths: Mode::Auto,
+            ..ImportOptions::default()
+        }
+    }
+
     /// Role of a layer by the rules (first match wins; default cut). Mark becomes ignore when marking is
     /// disabled.
     pub fn layer_role(&self, layer: &str) -> Role {

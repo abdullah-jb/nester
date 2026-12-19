@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 nest-geom.workspace = true
 encoding_rs.workspace = true
+regex.workspace = true
 
 [lints]
 workspace = true

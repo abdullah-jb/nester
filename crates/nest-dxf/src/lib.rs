@@ -5,8 +5,11 @@
 
 #![warn(missing_docs)]
 
+pub mod border;
 pub mod chain;
 pub mod curves;
+pub mod group;
+pub mod import;
 pub mod issue;
 pub mod options;
 pub mod parts;
@@ -16,6 +19,7 @@ pub mod tags;
 pub mod text;
 
 pub use chain::{Chained, CutContour, Mark, OpenChain, chain};
+pub use import::{ArrangedMode, FileImport, ImportedPart, Question, import_bytes};
 pub use issue::{Issue, IssueCode, Location, Severity};
 pub use options::{ImportOptions, LayerRule, Mode, Role, Units};
 pub use parts::{PartCandidate, Tree};

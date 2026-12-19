@@ -238,3 +238,29 @@ ADR-001 chose our own reader. T1.4 needed several smaller choices that the plan 
 ### Consequences
 - The CLI and logs show English messages; the UI needs one Fluent message per issue code (T4.x).
 - Adding a code page means adding one line to `encoding_for_codepage`.
+
+---
+
+## ADR-007 — Arranged files and sheet borders (T1.7)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+### Context
+PLAN §7.4 calls a top-level rectangle with ≥ 2 children a border when the children "have their own holes, or are not all the same simple shape". Taken literally, an ordinary plate with two round holes and one square hole (corpus `plate_with_holes`) and a plate with exploded text (corpus `exploded_text`) become borders, and Auto mode would delete the plate. The corpus expectations say both are single parts.
+
+### Decisions
+| Topic | Choice | Why |
+|---|---|---|
+| Clear border | Rectangle with ≥ 2 children, and either some child has holes of its own, or the children have different shapes **and** (the rectangle is a standard sheet size ±1 % **or** the children cover ≥ 50 % of it) | Parts on an old sheet usually have holes or fill the sheet; holes in a plate rarely cover half of it |
+| Ambiguous (always Ask, default answer "keep as part") | Not clear, and either a standard sheet size, or ≥ 8 children of one shape (perforated plate) | PLAN §7.4 ambiguous case, whatever `import.sheet_border` says |
+| Anything else | Not a border candidate (a plate with holes) | Avoids questions on every plate with a few holes |
+| `import.sheet_border = Ask` | The border is removed provisionally and a question is raised; the dialog can restore it | The preview shows the split result, which is what the user is asked about |
+| `import.arranged_file` | Auto → Split, Ask → Split + question, Off → Block (one compound part) | Split is the common answer; Block keeps the drawing as it is |
+| Repaired self-intersecting contour | Its pieces (same parent) form **one** part with several islands | Corpus `self_intersecting`: a bow-tie is one part, not two |
+| Quantity from file name | Pattern `(?i)[_\- ]x?(\d+)(pcs)?$` on the file stem, configurable (`qty_pattern`); applied only when the file holds exactly one unique part | `bracket_x12.dxf` → 12; numbers in multi-part files are ambiguous |
+| Units sanity (`IMP002`) | All parts < 2 mm → suggest ×25.4; any part > 20 m → suggest ÷25.4 | Typical inch/mm mix-ups |
+| Shared-edge drawings (`IMP007`) | v1 reports and does not split; a Block of shared-edge drawings needs face extraction (v2 F12) | Out of scope for v1 |
+
+### Consequences
+- A non-standard border holding only hole-free parts of one shape (fewer than 8) is not detected; the user sees one part with holes and can still remove it in the import dialog.
+- Thresholds live as constants in `border.rs` (`BORDER_FILL`, `PERFORATED_MIN_HOLES`) and can become settings if real files need it.

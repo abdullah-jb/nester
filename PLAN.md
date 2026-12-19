@@ -1301,7 +1301,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 > Claude Code ticks tasks here when done, with a one-line note (date, commit, anything notable).
 
 **Phase 0** — [x] T0.1 · [x] T0.2 · [x] T0.3 · [x] T0.4 · [x] T0.5 · [ ] T0.6 · [ ] T0.7
-**Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [ ] T1.7 · [ ] T1.8 · [ ] T1.9 · [ ] T1.10 · [ ] T1.11 · [ ] T1.12
+**Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [ ] T1.8 · [ ] T1.9 · [ ] T1.10 · [ ] T1.11 · [ ] T1.12
 **Phase 2** — [ ] T2.1 · [ ] T2.2 · [ ] T2.3 · [ ] T2.4 · [ ] T2.5 · [ ] T2.6 · [ ] T2.7 · [ ] T2.8 · [ ] T2.9 · [ ] T2.10 · [ ] T2.11 (M1)
 **Phase 3** — [ ] T3.1 · [ ] T3.2 · [ ] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
 **Phase 4** — [ ] T4.0 · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate
@@ -1323,6 +1323,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T1.4 · nest-dxf reader stages 1–4: ASCII+binary tags (typed, line numbers), sections/tables/blocks, INSERT/MINSERT with depth 16 + cycle detection, layer-0 rule, layer rules + hidden layers, OCS (±Z, IMP013), LINE/ARC/CIRCLE/LWPOLYLINE/POLYLINE/ELLIPSE/SPLINE (biarcs, IMP014), TEXT/MTEXT/ATTRIB with code pages (encoding_rs, IMP015), IMP001/008/009/018; whole corpus parses, 0 panics on 3,492 truncated + 2,304 corrupted inputs; ADR-006
 - 2026-12-19 · T1.5 · nest-dxf::chain: endpoint snapping (grid + union-find, join tol), zero-length (IMP005), whole-contour double-drawn set aside for IMP020, duplicate/overlapping collinear lines and coincident arcs merged (IMP004), node-graph chaining, gap closing ≤ gap_close_max in Auto (IMP003 info) else IMP003 warning with gap, junctions (IMP007); corpus tests + snapshot (tests/snapshots/chain.txt)
 - 2026-12-19 · T1.6 · nest-dxf::parts: self-intersection detection (edge sweep, adjacent-edge trimming) + Auto repair via i_overlay union (IMP006), containment tree (smallest container, 3-point majority), depth parity orientation, parts = even-depth contour + children, marks/texts/open paths attached by location (IMP011 outside), IMP016 exploded-text heuristic (≥8 tiny non-circular holes, ≥2 shapes), IMP019 holes < 0.5 mm, IMP012 parts < 3 mm
+- 2026-12-19 · T1.7 · Border rule refined (ADR-007: holes, or varied + standard size / ≥50 % fill; ambiguous = standard size or ≥8 equal holes); arranged Split/Block; qty from name; units sanity; bow-tie pieces = one part. Grouping (stage 13) lands in T1.8.
 
 ---
 

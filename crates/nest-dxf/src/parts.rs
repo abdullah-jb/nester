@@ -9,6 +9,8 @@ use nest_geom::dist::edge_edge;
 use nest_geom::orig::BBox;
 use nest_geom::polygonize::{flatten, to_ipoly};
 use nest_geom::{Contour, Edge, IPolyHoles, Island, MarkPath, P2, PartGeometry, TextMark, ops};
+use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
 /// Hole size below which a contour is too small to cut (IMP019), mm.
 pub const MIN_CUT_HOLE_MM: f64 = 0.5;
@@ -30,8 +32,8 @@ pub struct PartCandidate {
     pub src: Source,
     /// Open cut paths inside the part waiting for the user's answer (`import.open_paths = Ask`).
     pub pending_marks: Vec<MarkPath>,
-    /// Indices (into `geometry.islands[0].holes`) of tiny holes that may be exploded text (IMP016).
-    pub tiny_holes: Vec<usize>,
+    /// Tiny holes that may be exploded text (IMP016), as (island index, hole index).
+    pub tiny_holes: Vec<(usize, usize)>,
     /// Index of the outline contour in the tree.
     pub contour: usize,
 }
@@ -302,7 +304,7 @@ pub fn repair_self_intersections(
 ) -> (Vec<CutContour>, Vec<Issue>) {
     let mut out = Vec::with_capacity(contours.len());
     let mut issues = Vec::new();
-    for c in contours {
+    for (gid, c) in contours.into_iter().enumerate() {
         let Some(at) = self_intersection(&c.contour) else {
             out.push(c);
             continue;
@@ -315,11 +317,13 @@ pub fn repair_self_intersections(
                 continue;
             }
             issues.push(issue.fixed());
+            let group = (fixed.len() > 1).then_some(gid);
             for f in fixed {
                 out.push(CutContour {
                     contour: f,
                     layer: c.layer.clone(),
                     src: c.src.clone(),
+                    group,
                 });
             }
         } else {
@@ -349,6 +353,7 @@ pub fn extract(
     let mut issues = Vec::new();
     let mut parts: Vec<PartCandidate> = Vec::new();
     let mut part_of_contour = vec![None; tree.contours.len()];
+    let mut merged: HashMap<(usize, Option<usize>), usize> = HashMap::new();
     for (i, slot) in part_of_contour.iter_mut().enumerate() {
         if tree.removed[i] || !tree.depth[i].is_multiple_of(2) {
             continue;
@@ -382,6 +387,26 @@ pub fn extract(
             })
             .map(|(k, _)| k)
             .collect();
+        let tiny_in = |island: usize| tiny.iter().map(move |&h| (island, h));
+        // Pieces of one repaired self-intersecting contour (same group, same parent) form one part.
+        if let Some(g) = tree.contours[i].group {
+            match merged.entry((g, tree.parent[i])) {
+                Entry::Occupied(e) => {
+                    let k = *e.get();
+                    let island = parts[k].geometry.islands.len();
+                    parts[k].tiny_holes.extend(tiny_in(island));
+                    parts[k].geometry.islands.push(Island {
+                        outer,
+                        holes: hole_contours,
+                    });
+                    *slot = Some(k);
+                    continue;
+                }
+                Entry::Vacant(e) => {
+                    e.insert(parts.len());
+                }
+            }
+        }
         *slot = Some(parts.len());
         parts.push(PartCandidate {
             geometry: PartGeometry {
@@ -395,7 +420,7 @@ pub fn extract(
             layer: tree.contours[i].layer.clone(),
             src: tree.contours[i].src.clone(),
             pending_marks: Vec::new(),
-            tiny_holes: tiny,
+            tiny_holes: tiny_in(0).collect(),
             contour: i,
         });
     }
@@ -461,12 +486,11 @@ pub fn extract(
         if p.tiny_holes.len() < TINY_HOLES_ASK {
             continue;
         }
-        let holes = &p.geometry.islands[0].holes;
         let mut shapes: Vec<(i64, i64)> = p
             .tiny_holes
             .iter()
-            .map(|&h| {
-                let c = &holes[h];
+            .map(|&(isl, h)| {
+                let c = &p.geometry.islands[isl].holes[h];
                 (
                     (c.area() * 10.0).round() as i64,
                     (c.length() * 10.0).round() as i64,
