@@ -705,12 +705,29 @@ impl LayoutIndex {
                 }
             }
         }
-        // placed shapes in the swept box
+        // placed shapes in the swept box, nearest first: stop once a box is farther than the best slide
         let sb = shape.bbox.offset(at.x, at.y);
+        let mut near: Vec<(Um, u32)> = Vec::new();
         self.any_near(&dir.sweep(sb, best), ignore, |e| {
-            if !dir.sweep(sb, best).intersects(&e.bbox) {
-                return false;
+            let gap = match dir {
+                Dir::Right => e.bbox.min.x - sb.max.x,
+                Dir::Left => sb.min.x - e.bbox.max.x,
+                Dir::Up => e.bbox.min.y - sb.max.y,
+                Dir::Down => sb.min.y - e.bbox.max.y,
+            };
+            if let Some(&slot) = self.keys.get(&e.key) {
+                near.push((gap.max(0), slot));
             }
+            false
+        });
+        near.sort_unstable();
+        for (gap, slot) in near {
+            if gap > best {
+                break;
+            }
+            let Some(e) = &self.slots[slot as usize] else {
+                continue;
+            };
             for i in 0..n {
                 for (poly, grid) in e.shape.polys.iter().zip(&e.shape.grids) {
                     let fixed = Ring {
@@ -721,8 +738,10 @@ impl LayoutIndex {
                     best = sweep_rings(moving(i), fixed, dir, best);
                 }
             }
-            best == 0
-        });
+            if best == 0 {
+                break;
+            }
+        }
         dir.step(at, best)
     }
 

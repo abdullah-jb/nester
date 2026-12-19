@@ -7,6 +7,8 @@
 pub mod angles;
 pub mod collide;
 pub mod edges;
+pub mod model;
+pub mod place;
 pub mod shapes;
 pub mod validate;
 

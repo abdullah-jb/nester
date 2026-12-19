@@ -378,3 +378,22 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Order of rules | mode → (+ smart, only without grain and when the mode is not `none`: "no rotation" stays 0° only) → grain override → symmetry reduction (`a mod 360/n`, circle → {0}) → mirror | PLAN §8.3 pseudo-code |
 | Custom step | Clamped to [0.001°, 360°] | A zero or negative step from a bad setting must not hang or panic |
 | UI label | `AngleSet::smart_added` is true only when smart angles add angles the mode does not already have (after symmetry reduction) | "90° + smart" only when it means something |
+
+---
+
+## ADR-013 — Constructive placement details (T2.4)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Candidates | Start corner; beside (along the fill axis) and above (along the other axis) every placed shape's box; a 6 × 6 grid over the used part of the sheet | PLAN §8.5 (corners of placed boxes + grid samples for holes left behind) |
+| Score | Lexicographic `(used length after placing, shape's far edge along the fill axis, shape's near edge on the other axis)` | Fills a column before extending the used length; keeps the front compact. The "contact bonus" of §8.5 is left out: gravity already brings every candidate into contact |
+| Gravity | Exact sweeps (`push_to_contact`) toward the start corner, fill axis first, then the other axis, until stable (≤ 8 rounds) | Never jumps over a thin part |
+| Cost bound | Only the 16 free candidates with the best pre-gravity score get gravity, per pose | Gravity is the expensive step; the improvement loop needs a fast decoder |
+| `push_to_contact` speed-up | Nearby shapes are swept in order of their box gap and the loop stops when the gap exceeds the best slide | 106 → 34 µs per push in the T2.2 benchmark |
+| Corners and axes | All four start corners and both fill axes through one coordinate helper (`Frame`); no geometry is mirrored | One code path, tested for every combination |
+| Determinism | Fixed candidate order, ties keep the first; no hashing in the result path | PLAN §8.13 |
+
+### Numbers
+- Synthetic corpus (60 instances of 40 parts, step 90° + smart angles): all placed on one 3000 × 1500 sheet in 0.33 s (release); used length 694 mm; the layout passes the exact validator (tol 0); a second run is identical.
