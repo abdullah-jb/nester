@@ -1,8 +1,8 @@
-//! A nesting job without the app: parts and settings → engine request → validated solution, and the
-//! conversions to the writer, the validator and the renderer. Used by `nest` and `bench`.
+//! A nesting job without settings layers: parts and resolved settings → engine request → validated
+//! solution, and the conversions to the writer, the validator and the renderer. Used by the CLI (`nest`,
+//! `bench`) and by the app (through [`crate::project`]).
 
-use anyhow::{Result, bail};
-use nest_engine::angles::{Alignment, AngleRequest, AngleSet, RotationMode};
+use nest_engine::angles::{Alignment, AngleRequest, AngleSet, Grain, RotationMode};
 use nest_engine::collide::Margins;
 use nest_engine::engine::{EngineEvent, RunOptions, run};
 use nest_engine::model::{ItemSpec, LastSheet, NestConfig, Objective, Placement, SheetSpec};
@@ -20,6 +20,13 @@ use std::time::Instant;
 /// `validate.tolerance_um` default (1 µm), in mm.
 pub const VALIDATION_TOL_MM: f64 = 0.001;
 
+/// A job could not run.
+#[derive(Debug, thiserror::Error)]
+#[error("{0}")]
+pub struct JobError(pub String);
+
+type JobResult<T> = std::result::Result<T, JobError>;
+
 /// One part of a job: geometry centred on its outline centroid (the engine's local origin).
 #[derive(Clone, Debug)]
 pub struct JobPart {
@@ -33,6 +40,12 @@ pub struct JobPart {
     pub symmetry: u32,
     /// The mirror image equals the part up to a rotation.
     pub mirror_symmetric: bool,
+    /// Priority (higher goes on the first sheets).
+    pub priority: i32,
+    /// Per-part rotation override (`None` = the job's rotation).
+    pub rotation: Option<RotationMode>,
+    /// Grain lock (only used with `features.grain`).
+    pub grain: Grain,
 }
 
 impl JobPart {
@@ -55,6 +68,9 @@ impl JobPart {
             qty,
             symmetry,
             mirror_symmetric: false,
+            priority: 0,
+            rotation: None,
+            grain: Grain::None,
         })
     }
 }
@@ -129,18 +145,29 @@ impl JobSettings {
 
 /// The engine request: item `i` is `parts[i]` (item id = index).
 pub fn group_request(parts: &[JobPart], s: &JobSettings) -> GroupRequest {
-    let items = parts
+    let all: Vec<usize> = (0..parts.len()).collect();
+    group_request_of(1, parts, &all, s)
+}
+
+/// The engine request for the parts `members` (indices into `parts`; item id = index), as group `group`.
+pub fn group_request_of(
+    group: u64,
+    parts: &[JobPart],
+    members: &[usize],
+    s: &JobSettings,
+) -> GroupRequest {
+    let items = members
         .iter()
-        .enumerate()
+        .filter_map(|&i| parts.get(i).map(|p| (i, p)))
         .map(|(i, p)| {
             let shapes = Arc::new(PartShapes::new(i as u64, p.geometry.clone()));
             let req = AngleRequest {
-                mode: s.rotation,
+                mode: p.rotation.unwrap_or(s.rotation),
                 smart: s.smart_angles,
+                grain: p.grain,
                 symmetry: p.symmetry,
                 mirror: s.mirror,
                 mirror_symmetric: p.mirror_symmetric,
-                ..AngleRequest::default()
             };
             ItemSpec {
                 id: i as u64,
@@ -148,14 +175,14 @@ pub fn group_request(parts: &[JobPart], s: &JobSettings) -> GroupRequest {
                 shapes,
                 qty_min: p.qty,
                 qty_max: p.qty,
-                priority: 0,
+                priority: p.priority,
             }
         })
         .collect();
     let mut sheet = SheetSpec::rectangle(1, um(s.sheet.0), um(s.sheet.1));
     sheet.qty = s.sheet_qty;
     GroupRequest {
-        group: 1,
+        group,
         sheets: vec![sheet],
         items,
         fixed: Vec::new(),
@@ -186,7 +213,7 @@ pub fn run_job(
     s: &JobSettings,
     opts: RunOptions,
     mut on_improved: impl FnMut(&Solution, f64),
-) -> Result<RunResult> {
+) -> JobResult<RunResult> {
     let t0 = Instant::now();
     let rx = run(vec![group_request(parts, s)], opts, CancelToken::new());
     let mut iterations = 0;
@@ -196,7 +223,7 @@ pub fn run_job(
             EngineEvent::Improved(sol) => on_improved(&sol, t0.elapsed().as_secs_f64()),
             EngineEvent::Finished(mut sols) => {
                 if sols.is_empty() {
-                    bail!("the engine returned no solution");
+                    return Err(JobError("the engine returned no solution".into()));
                 }
                 return Ok(RunResult {
                     solution: sols.swap_remove(0),
@@ -204,10 +231,10 @@ pub fn run_job(
                     seconds: t0.elapsed().as_secs_f64(),
                 });
             }
-            EngineEvent::Failed(e) => bail!("nesting failed: {e}"),
+            EngineEvent::Failed(e) => return Err(JobError(format!("nesting failed: {e}"))),
         }
     }
-    bail!("the engine stopped without a result")
+    Err(JobError("the engine stopped without a result".into()))
 }
 
 fn flatten(p: &Placement, out: &mut Vec<(usize, Affine2)>) {
@@ -226,8 +253,20 @@ pub fn sheet_parts(sheet: &SheetLayout) -> Vec<(usize, Affine2)> {
     out
 }
 
-/// Exact validation of a group's sheets with the original geometry (PLAN §10.1).
+/// Exact validation of a group's sheets with the original geometry (PLAN §10.1). Every part of `parts`
+/// counts as required; see [`validate_members`] for one group of a multi-group job.
 pub fn validate_group(parts: &[JobPart], s: &JobSettings, g: &GroupSolution) -> ValidationReport {
+    let all: Vec<usize> = (0..parts.len()).collect();
+    validate_members(parts, &all, s, g)
+}
+
+/// Exact validation of a group's sheets; only the parts in `members` are required.
+pub fn validate_members(
+    parts: &[JobPart],
+    members: &[usize],
+    s: &JobSettings,
+    g: &GroupSolution,
+) -> ValidationReport {
     let geoms: Vec<PartGeometry> = parts.iter().map(|p| p.geometry.clone()).collect();
     let sheets: Vec<ValidationSheet> = g
         .sheets
@@ -246,7 +285,12 @@ pub fn validate_group(parts: &[JobPart], s: &JobSettings, g: &GroupSolution) -> 
             vs
         })
         .collect();
-    let required: Vec<u64> = parts.iter().map(|p| u64::from(p.qty)).collect();
+    let mut required = vec![0u64; parts.len()];
+    for &m in members {
+        if let (Some(r), Some(p)) = (required.get_mut(m), parts.get(m)) {
+            *r = u64::from(p.qty);
+        }
+    }
     validate(&geoms, &sheets, &required, &s.validation())
 }
 

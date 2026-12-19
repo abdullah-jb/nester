@@ -2151,6 +2151,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "nest-core",
  "nest-dxf",
  "nest-engine",
  "nest-geom",
@@ -2166,6 +2167,10 @@ dependencies = [
  "nest-dxf",
  "nest-engine",
  "nest-geom",
+ "nest-render",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

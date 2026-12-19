@@ -19,6 +19,7 @@ nest-geom.workspace = true
 nest-dxf.workspace = true
 nest-engine.workspace = true
 nest-render.workspace = true
+nest-core.workspace = true
 
 [dev-dependencies]
 tiny-skia.workspace = true

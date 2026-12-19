@@ -1,8 +1,13 @@
-//! Domain model, settings system, feature flags, commands and undo, job logic, statistics.
+//! Domain model, settings system, feature flags, job logic, statistics.
 //!
 //! See `PLAN.md` §6 for the architecture this crate belongs to.
 
 #![warn(missing_docs)]
+
+pub mod job;
+pub mod library;
+pub mod project;
+pub mod settings;
 
 /// Crate version, for diagnostics.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

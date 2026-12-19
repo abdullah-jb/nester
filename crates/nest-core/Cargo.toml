@@ -11,6 +11,10 @@ publish.workspace = true
 nest-geom.workspace = true
 nest-dxf.workspace = true
 nest-engine.workspace = true
+nest-render.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
 
 [lints]
 workspace = true

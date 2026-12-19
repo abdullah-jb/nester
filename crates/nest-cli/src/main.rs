@@ -3,7 +3,9 @@
 mod bench_cmd;
 mod corpus;
 mod import_cmd;
-mod job;
+mod job {
+    pub use nest_core::job::*;
+}
 mod nest_cmd;
 mod render_cmd;
 
