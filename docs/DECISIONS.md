@@ -155,8 +155,17 @@ Build our own collision engine in `nest-engine` (T2.2): uniform-grid broad phase
 - Revisit if the quick benchmark shows query time limiting utilization (more iterations per second matter for the improvement loop).
 
 ### Action items
-1. [ ] T2.2: `LayoutIndex` with grid, poles, hull SAT, edge buckets; 100,000-query cross-check vs the validator.
-2. [ ] T2.2: record µs/query in `docs/BENCHMARKS.md`.
+1. [x] T2.2: `LayoutIndex` with grid, poles, hull SAT, edge buckets; 100,000-query cross-check vs the validator (0 wrong "free").
+2. [x] T2.2: record µs/query in `docs/BENCHMARKS.md` (2.8 µs rejection, 2.6 µs full check).
+
+### Implementation notes (T2.2)
+- **Container semantics:** a shape must lie in the *open* interior of the container (sheet shrunk by `edge_margin − ⌊spacing/2⌋`, minus zones grown by `zone_margin − ⌊spacing/2⌋`); shapes are grown by `⌈spacing/2⌉ + SAFETY`, so odd spacings stay conservative. Touching anything is a collision, so every "free" pose has ≥ 1 µm of real clearance on top of SAFETY.
+- **Error budget per shape:** SAFETY 5 µm covers round-join chords (≤ 1 µm), rotation rounding (≤ 0.71 µm) and the container's own offset chord and rounding (≤ 1.71 µm); arcs are polygonized outward and simplification only grows shapes.
+- **One axis-aligned rectangle** (the normal sheet) is tested by bbox only; other outlines, sheet holes and zones use the exact ring tests.
+- **`push_to_contact` is an exact sweep** (vertex-against-edge ray hits both ways, integer `ceil(s) − 1`), not a binary search, so it never jumps over a thin part. The placer (T2.4) may still use binary search where PLAN §8.5 allows it.
+- **Broad phase:** uniform grid over the container, default cell = 1/32 of the longer side (the placer passes about the median part size); each entry is visited once per query (first shared cell), so queries need no scratch state and `collides(&self)` is thread-safe.
+- **Edge buckets** are built once per cached `CollisionShape` (√n cells along the longer side; rings with ≤ 16 edges use one cell).
+- Shapes with one convex outline skip the exact test: the hull separating-axis test is already exact for them.
 
 ---
 

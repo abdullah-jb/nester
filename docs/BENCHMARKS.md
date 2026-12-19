@@ -14,3 +14,21 @@ Machine for cloud entries: Linux container, 4 logical cores, no GPU (numbers are
 | corpus_obround_gusset | 90° / 10° | own | 63.7 % / 60.2 % | 1.95 / 1.83 |
 
 Full table (both engines): `docs/spikes/T0.5-collision.md`.
+
+## 2026-12-19 — T2.2 collision engine (`LayoutIndex`), release build
+
+Test `crates/nest-engine/tests/collide.rs` (`cargo test --release -p nest-engine --test collide -- --nocapture`):
+1200 × 800 mm sheet with a forbidden zone, spacing 3 mm, edge margin 8 mm, zone margin 5 mm, 8 test parts
+(concave, arcs, compound, thin 200 × 4 mm bar, 240-vertex gear), 7 angles × mirror, 40 parts placed by the
+index itself (random poses pushed left/down to contact). 100,000 queries: 40 % uniform random, 60 % at a
+contact and 1/3/10/30 µm into it.
+
+| measure | result |
+|---|---|
+| wrong "free" answers vs the exact validator (tol 0) | **0 / 19,661 free answers** |
+| `collides` → true (rejection), mean | 2.81 µs |
+| `collides` → false (full check), mean | 2.61 µs |
+| `push_to_contact` (exact sweep, from a free pose to the left), mean | 106 µs |
+| debug build, whole test file | 15.6 s |
+
+Budgets (PLAN §8.4): rejection ≤ 5 µs, full check ≤ 50 µs, editing answers < 1 ms — all met.

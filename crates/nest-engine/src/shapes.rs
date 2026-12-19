@@ -7,6 +7,7 @@
 //! µm (≤ 0.71 µm, covered by SAFETY), rebuild bbox, hull and poles. Every collision shape contains the
 //! original material grown by `spacing/2`.
 
+use crate::edges::EdgeGrid;
 use nest_geom::ops::{self, GeomError};
 use nest_geom::polygonize::{ARC_TOL_MM, conservative, to_ipoly};
 use nest_geom::surrogate::{PoleOptions, convex_hull, poles};
@@ -34,6 +35,12 @@ pub struct CollisionShape {
     pub angle: MilliDeg,
     /// Mirrored before rotating.
     pub mirror: bool,
+    /// Spacing (µm) the shape was inflated for.
+    pub spacing: Um,
+    /// Edge buckets, one per outline in `polys`.
+    pub grids: Vec<EdgeGrid>,
+    /// One convex outline (equal to its hull): the hull test is exact.
+    pub convex: bool,
 }
 
 impl CollisionShape {
@@ -44,7 +51,8 @@ impl CollisionShape {
         std::mem::size_of::<CollisionShape>()
             + pts * std::mem::size_of::<IP>()
             + self.poles.len() * std::mem::size_of::<Circle>()
-            + self.polys.len() * std::mem::size_of::<IPoly>()
+            + self.polys.len() * (std::mem::size_of::<IPoly>() + std::mem::size_of::<EdgeGrid>())
+            + self.grids.iter().map(EdgeGrid::bytes).sum::<usize>()
     }
 }
 
@@ -184,6 +192,8 @@ impl PartShapes {
                 })
             })
             .collect();
+        let grids = polys.iter().map(EdgeGrid::new).collect();
+        let convex = polys.len() == 1 && polys[0].pts.len() == hull.pts.len();
         Ok(CollisionShape {
             polys,
             hull,
@@ -192,6 +202,9 @@ impl PartShapes {
             area2,
             angle: angle.rem_euclid(360_000),
             mirror,
+            spacing,
+            grids,
+            convex,
         })
     }
 }
