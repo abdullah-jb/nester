@@ -516,7 +516,7 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 
 ## ADR-021 — Logo and application icon
 
-**Status:** Provisional (waiting for the owner's check) · **Date:** 2026-12-19 · **Deciders:** Claude (owner request; final look may change with T4.0 / T7.2)
+**Status:** Accepted (owner approved the logo, 2026-12-19) · **Date:** 2026-12-19 · **Deciders:** Owner, Claude
 
 | Topic | Choice | Why |
 |---|---|---|
