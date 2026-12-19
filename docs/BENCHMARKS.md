@@ -43,3 +43,21 @@ Test job `crates/nest-engine/tests/optimize.rs` (5 part types, 44 instances, 100
 | + 400 improvement iterations (seed 1) | 3 | 65.0 mm | ≈ 2.5 s |
 
 Cancel → `improve` returns in 1–8 ms (target 100 ms).
+
+## 2026-12-19 — T2.9 coarse-to-fine angles (constructive only, release)
+
+Test job `crates/nest-engine/tests/c2f.rs` (34 instances: plates with holes, two triangle sizes, squares; 2000 × 1000 mm sheet):
+
+| rotation | search | time | last-sheet used length |
+|---|---|---|---|
+| step 90° | all 4 angles | 0.008 s | 957.4 mm |
+| step 5° | coarse to fine | 0.046 s | 1074.9 mm |
+| step 1° | coarse to fine | 0.080 s | 1057.1 mm |
+| step 1° | exhaustive (360 angles, for comparison) | 0.319 s | 1070.5 mm |
+
+- Coarse to fine is **4× faster** than trying every angle and gives an equal or better layout.
+- Target "step 1° ≤ 3× step 90° at equal or better utilization" is **not met**: 10× the time, and the greedy
+  placer picks odd angles that fit locally but leave worse gaps (+10 % used length on this job). Step 1° is
+  meant for parts that need it (odd shapes, parts that only fit diagonally); the improvement loop then works
+  on the result. To revisit with the quick suite (T2.11): bias toward axis-aligned angles unless an odd angle
+  gains clearly.

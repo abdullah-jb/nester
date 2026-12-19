@@ -18,6 +18,8 @@ use std::sync::Arc;
 pub const GRAVITY_PER_POSE: usize = 4;
 /// Candidates over all poses that get gravity (the best of the kept ones).
 pub const GRAVITY_CANDIDATES: usize = 12;
+/// Items with at least this many poses are searched coarse to fine (step 5°, step 1°, small custom steps).
+pub const COARSE_TO_FINE_MIN_POSES: usize = 37;
 /// Grid samples per axis over the used part of the sheet.
 pub const GRID_SAMPLES: i64 = 6;
 
@@ -352,8 +354,62 @@ impl SheetState {
         self.ranked_poses(poses, 1).into_iter().next()
     }
 
-    /// Up to `n` distinct final poses, best first (randomized placement picks among them).
+    /// Up to `n` distinct final poses, best first (randomized placement picks among them). Items with many
+    /// angles are searched coarse to fine (PLAN §8.8).
     pub fn ranked_poses(&self, poses: &[PoseShape], n: usize) -> Vec<Choice> {
+        if poses.len() >= COARSE_TO_FINE_MIN_POSES {
+            self.ranked_coarse_to_fine(poses, n)
+        } else {
+            self.ranked_among(poses, None, n)
+        }
+    }
+
+    /// Coarse to fine (PLAN §8.8): multiples of 15° and off-grid (smart) angles first, then every allowed
+    /// angle within ±7.5° of the 3 best, then within ±2.5° of the best.
+    fn ranked_coarse_to_fine(&self, poses: &[PoseShape], n: usize) -> Vec<Choice> {
+        let coarse: Vec<usize> = (0..poses.len())
+            .filter(|&i| poses[i].angle % 15_000 == 0 || poses[i].angle % 1_000 != 0)
+            .collect();
+        let mut all = self.ranked_among(poses, Some(&coarse), n.max(6));
+        let near = |set: &[usize], w: MilliDeg| -> Vec<usize> {
+            (0..poses.len())
+                .filter(|&i| {
+                    set.iter().any(|&j| {
+                        let d = (poses[i].angle - poses[j].angle).rem_euclid(360_000);
+                        poses[i].mirror == poses[j].mirror && d.min(360_000 - d) <= w
+                    })
+                })
+                .collect()
+        };
+        let mut top: Vec<usize> = Vec::new();
+        for c in &all {
+            if !top.contains(&c.pose) {
+                top.push(c.pose);
+            }
+            if top.len() == 3 {
+                break;
+            }
+        }
+        let merge = |all: &mut Vec<Choice>, more: Vec<Choice>| {
+            for c in more {
+                if !all.iter().any(|a| a.pose == c.pose && a.at == c.at) {
+                    let pos = all.partition_point(|a| a.score <= c.score);
+                    all.insert(pos, c);
+                }
+            }
+        };
+        let fine = near(&top, 7_500);
+        merge(&mut all, self.ranked_among(poses, Some(&fine), n.max(3)));
+        if let Some(b) = all.first().map(|c| c.pose) {
+            let finest = near(&[b], 2_500);
+            merge(&mut all, self.ranked_among(poses, Some(&finest), n));
+        }
+        all.truncate(n);
+        all
+    }
+
+    /// Up to `n` distinct final poses among `subset` (all poses when `None`), best first.
+    fn ranked_among(&self, poses: &[PoseShape], subset: Option<&[usize]>, n: usize) -> Vec<Choice> {
         let mut ranked: Vec<Choice> = Vec::new();
         let smallest = poses.iter().map(|p| p.shape.area2 / 2).min().unwrap_or(0);
         if smallest > self.free_area {
@@ -364,6 +420,9 @@ impl SheetState {
         let mut pool: Vec<(Score, usize, IP)> = Vec::new();
         let c = self.container();
         for (pi, ps) in poses.iter().enumerate() {
+            if subset.is_some_and(|sub| !sub.contains(&pi)) {
+                continue;
+            }
             let s = &ps.shape;
             // a shape larger than the container in either direction cannot fit
             if s.bbox.width() >= c.width() || s.bbox.height() >= c.height() {

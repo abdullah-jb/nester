@@ -463,3 +463,16 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 
 ### Numbers
 - Test sheet (7 parts spread along 880 mm of a 1000 × 500 sheet): compacted to 351 mm, remnant 647 × 500 mm reported.
+
+---
+
+## ADR-018 — Coarse-to-fine angle search (T2.9)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| When | Items with ≥ 37 poses (step 5°, step 1°, custom steps under 10°, or step 10° with mirroring) | PLAN §8.8 |
+| Stages | Coarse = multiples of 15° plus off-grid (smart) angles → the 3 best distinct poses → every allowed angle of the same mirror side within ±7.5° of them → within ±2.5° of the best; the results of all stages are merged | PLAN §8.8 |
+| Budget | Each stage uses the normal gravity budget (best 4 per pose, best 12 overall) | Same code path as other items |
+| Result | 4× faster than exhaustive step 1° with an equal or better layout; 10× step 90° and a worse greedy layout on the test job (see `docs/BENCHMARKS.md`) | Recorded honestly; the ≤ 3× target is a goal for later tuning |
