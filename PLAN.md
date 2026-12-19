@@ -1315,6 +1315,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T0.3 · Spike: dxf crate 0.6.2 reads 35/36 corpus files, 0 panics/1,879 truncated loads, 11.6k entities in 37 ms, but ignores $DWGCODEPAGE, drops HATCH/DIMENSION silently, no line numbers → ADR-001: own reader/writer, dxf crate as test oracle.
 - 2026-12-19 · T0.4 · Spike i_overlay 9.3 vs clipper2 0.6 on 1000 random polygons: both valid; offset 315 vs 171 µs, booleans faster in i_overlay (46 vs 58 ms /1000 unions; 0.95 vs 2.27 s big union); max offset error ≈2.6 µm (< SAFETY) → ADR-002: i_overlay (pure Rust, deterministic).
 - 2026-12-19 · T0.5 · Spike jagua-rs 2.0 vs own integer engine with one BLF on albano/jakobs1/shirts + 2 corpus jobs at 90°/10°: own engine 0 wrong answers in ~450k cross-checked queries (jagua-rs: thousands of near-contact false-free, up to 5 µm, f32), utilization higher in 10/10 runs, 0.2–3 µs/query → ADR-003: own engine.
+- 2026-12-19 · T0.6 · ⏳ **Waiting for owner check.** Iced 0.14 prototype in nest-app: panels, 50,000 instanced polygons (wgpu shader widget) + CPU canvas fallback (culling, LOD) + tiny-skia renderer, shaped Arabic (bundled Noto Sans Arabic), virtual table with 1,000 editable rows; Windows .exe from CI. Cloud numbers (software Vulkan): 29 fps GPU path, 48 fps tiny-skia. ADR-004 provisional.
 
 ---
 

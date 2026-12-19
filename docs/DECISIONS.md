@@ -157,3 +157,33 @@ Build our own collision engine in `nest-engine` (T2.2): uniform-grid broad phase
 ### Action items
 1. [ ] T2.2: `LayoutIndex` with grid, poles, hull SAT, edge buckets; 100,000-query cross-check vs the validator.
 2. [ ] T2.2: record µs/query in `docs/BENCHMARKS.md`.
+
+---
+
+## ADR-004 — UI toolkit: Iced 0.14 (provisional, waiting for the owner's check on Windows)
+
+**Status:** Provisional · **Date:** 2026-12-19 · **Deciders:** owner (after running the Windows build), Claude · **Spike:** T0.6, `docs/spikes/T0.6/`
+
+### Context
+Hard requirements (D3): correct Arabic shaping, a fast canvas (60 fps with 10,000 placements on the reference PC, ≥ 30 fps with 2,000 on the CPU fallback), editable tables, and a CPU fallback for PCs without a usable GPU.
+
+### Options considered
+| Dimension | Iced 0.14 (MIT) | egui 0.38 (MIT/Apache) |
+|---|---|---|
+| Arabic | cosmic-text shaping + bidi: **verified** (screenshots) | Built-in text layout has no Arabic shaping (needs an external shaper); not tried because Iced passed |
+| Canvas speed | Custom wgpu shader widget with instancing: 50,000 polygons, 29 fps even on a software Vulkan rasterizer in the cloud | Similar via custom paint callbacks |
+| CPU fallback | tiny-skia renderer built in (`ICED_BACKEND=tiny-skia`): 48 fps with 50,000 parts at fit zoom in the cloud | Needs a separate software backend |
+| Tables | Virtual table built from `scrollable` + `text_input`: works, 1,000 rows | Mature table crates |
+| Architecture fit | Elm-style messages match the command/undo design (§11.7) | Immediate mode; state handling is ours |
+
+### Decision (provisional)
+Use **Iced 0.14** for `nest-app`. egui stays the fallback if the owner's check fails on a hard requirement.
+
+### Consequences
+- The canvas uses a custom wgpu pipeline (instancing) plus a `canvas` fallback; T4.2 builds on this code path.
+- Fonts are bundled (Noto Sans Arabic now, Inter in T4.0) so every PC looks the same.
+- To confirm: frame rate on the owner's PC (GPU and CPU modes), Arabic rendering, text input in the table, start-up time.
+
+### Action items
+1. [ ] Owner runs `nest-app.exe` from the CI artifact and reports (steps in `docs/STATUS.md`).
+2. [ ] On success: status → Accepted; on failure: same prototype in egui.
