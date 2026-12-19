@@ -429,3 +429,19 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Weight | Not in the engine: `nest-core` multiplies net area by thickness and density | Engine crates never read material settings |
 | `NeedsForbiddenRotation` | Searched over whole degrees without mirroring, smallest angle first; the angle is part of the reason (UI one-click "allow rotation X") | PLAN §8.11 |
 | `SearchEnded` | `construct_until(order, stop)` marks the rest of the order when the stop check fires (time limit or cancel) | Partial results stay valid |
+
+---
+
+## ADR-016 — Improvement loop (T2.7)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Methods | Odd logical workers alternate sequence search (swap / insertion / short reversal of the instance order, decoded by the constructive placer; only up to 400 instances) with ruin and recreate; even workers only ruin and recreate (remove 1–12 parts nearest a random part of a sheet chosen with a bias toward the last sheets, plus the unplaced ones, then place them again largest first with a few random swaps) | PLAN §8.6; full decodes are too slow for big jobs |
+| Randomized placement | When recreating, the placer picks the best pose 75 % of the time, the 2nd 18 %, the 3rd 7 % | Plain BLF puts removed parts back where they were; on the test job the last sheet went from 125 to 65 mm only after this |
+| Acceptance | A worker accepts a neighbour that is not worse (plateau moves allowed); no simulated annealing yet | Simple, deterministic; revisit with benchmark data (T2.11) |
+| Determinism | Epochs of 24 iterations per logical worker; each worker starts the epoch from the global best with seed `mix(master, worker, epoch)`; the best worker result wins (ties → lowest index). Logical workers (default 8) are independent of OS threads | A fixed seed + iteration limit gives the same result on any machine and any thread count (tested with 1 and 3 threads) |
+| Cancel and time limits | Checked before every placement; an interrupted iteration is dropped, the best complete layout is returned | Measured 1–8 ms from cancel to return (release) |
+| Groups | `nest`/`run` construct every group, send the constructive result as the first `Improved` event, then improve the groups one after another; time is shared in proportion to instance counts | PLAN §8.1 |
+| Gravity budget | Best 4 free candidates per pose, then the best 12 over all poses get gravity (was 16 per pose) | Same corpus result, about 2× faster decoding |

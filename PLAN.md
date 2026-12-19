@@ -1302,7 +1302,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 
 **Phase 0** — [x] T0.1 · [x] T0.2 · [x] T0.3 · [x] T0.4 · [x] T0.5 · [ ] T0.6 · [ ] T0.7
 **Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [x] T1.11 · [x] T1.12
-**Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [ ] T2.7 · [ ] T2.8 · [ ] T2.9 · [ ] T2.10 · [ ] T2.11 (M1)
+**Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [ ] T2.8 · [ ] T2.9 · [ ] T2.10 · [ ] T2.11 (M1)
 **Phase 3** — [ ] T3.1 · [ ] T3.2 · [ ] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
 **Phase 4** — [ ] T4.0 · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate
 **Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
@@ -1335,6 +1335,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T2.4 · BLF with exact gravity on one sheet (candidates: start corner, beside/above placed boxes, 6x6 grid; top-16 gravity; lexicographic score); corpus 60/60 instances valid (tol 0) and deterministic, 0.33 s; all corners/axes + zones valid; push_to_contact 34 µs; ADR-013
 - 2026-12-19 · T2.5 · Problem (sheet kinds by priority/cost, qty limits, first fit with free-area skip, fit table), FixedSheet locked placements, identical-sheet merge with repeat, construct_all per material group, EngineError; last-sheet stat fixed after merge (code review); ADR-014
 - 2026-12-19 · T2.6 · Cost (weighted shortfall, sheet cost, last-sheet length, compactness), Stats from original geometry (areas, utilization, used length, useful remnant, cut length, pierces), reasons TooLarge/NeedsForbiddenRotation(angle)/NoSheetsLeft/SearchEnded (construct_until); hand-calculated stats tests; ADR-015
+- 2026-12-19 · T2.7 · improve(): epochs of logical workers (ruin&recreate with randomized BLF + sequence search), seed mix(master,worker,epoch), exact iteration limits; run()/nest() with Progress/Improved/Finished/Failed events; same result for 1 or 3 threads; cancel 1–8 ms; test job last sheet 125 → 65 mm; ADR-016
 
 ---
 

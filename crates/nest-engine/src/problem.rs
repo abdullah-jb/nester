@@ -12,6 +12,9 @@ use std::sync::Arc;
 /// A locked placement ready to insert: item index, pose shape, offset.
 type LockedPlacement = (usize, PoseShape, IP);
 
+/// Poses ranked per sheet for randomized placement.
+const RANKED: usize = 3;
+
 /// Material group id (one group per material and thickness).
 pub type GroupId = u64;
 
@@ -316,6 +319,18 @@ impl Problem {
     /// Places one instance: first fit over the open sheets, then a new sheet of the first kind with
     /// quantity left that can hold it. Returns false (and records the reason) when it is not placed.
     pub fn place_one(&self, layout: &mut Layout, item: usize, from_sheet: usize) -> bool {
+        self.place_one_with(layout, item, from_sheet, &mut |_| 0)
+    }
+
+    /// [`Problem::place_one`] with a choice among the best poses on a sheet: `pick(n)` returns an index
+    /// below `n` (0 = best), for randomized placement.
+    pub fn place_one_with(
+        &self,
+        layout: &mut Layout,
+        item: usize,
+        from_sheet: usize,
+        pick: &mut dyn FnMut(usize) -> usize,
+    ) -> bool {
         if let Some(r) = self.never[item] {
             layout.unplaced.push((item, r));
             return false;
@@ -325,7 +340,9 @@ impl Problem {
             if !self.fits[item][sh.spec] {
                 continue;
             }
-            if let Some(ch) = sh.state.best_pose(poses) {
+            let ranked = sh.state.ranked_poses(poses, RANKED);
+            if !ranked.is_empty() {
+                let ch = ranked[pick(ranked.len()).min(ranked.len() - 1)];
                 sh.state
                     .add(item, Some(ch.pose), &poses[ch.pose], ch.at, false);
                 return true;

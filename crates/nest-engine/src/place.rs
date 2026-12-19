@@ -14,8 +14,10 @@ use nest_geom::ops::GeomError;
 use nest_geom::{IP, IRect, MilliDeg, Um};
 use std::sync::Arc;
 
-/// Free candidates per pose that get gravity (the best by pre-gravity score).
-pub const GRAVITY_CANDIDATES: usize = 16;
+/// Free candidates per pose kept for gravity (the best by pre-gravity score).
+pub const GRAVITY_PER_POSE: usize = 4;
+/// Candidates over all poses that get gravity (the best of the kept ones).
+pub const GRAVITY_CANDIDATES: usize = 12;
 /// Grid samples per axis over the used part of the sheet.
 pub const GRID_SAMPLES: i64 = 6;
 
@@ -335,41 +337,56 @@ impl SheetState {
 
     /// The best pose for one instance among `poses`, or `None` when nothing fits.
     pub fn best_pose(&self, poses: &[PoseShape]) -> Option<Choice> {
-        let mut best: Option<Choice> = None;
+        self.ranked_poses(poses, 1).into_iter().next()
+    }
+
+    /// Up to `n` distinct final poses, best first (randomized placement picks among them).
+    pub fn ranked_poses(&self, poses: &[PoseShape], n: usize) -> Vec<Choice> {
+        let mut ranked: Vec<Choice> = Vec::new();
         let smallest = poses.iter().map(|p| p.shape.area2 / 2).min().unwrap_or(0);
         if smallest > self.free_area {
-            return None;
+            return ranked;
         }
         let mut cands = Vec::new();
         let mut free: Vec<(Score, usize, IP)> = Vec::new();
+        let mut pool: Vec<(Score, usize, IP)> = Vec::new();
+        let c = self.container();
         for (pi, ps) in poses.iter().enumerate() {
             let s = &ps.shape;
             // a shape larger than the container in either direction cannot fit
-            let c = self.container();
             if s.bbox.width() >= c.width() || s.bbox.height() >= c.height() {
                 continue;
             }
             self.candidates(s, &mut cands);
             free.clear();
-            for (k, &at) in cands.iter().enumerate() {
+            for &at in &cands {
                 if !self.index.collides(s, at, &[]) {
-                    free.push((self.score(s, at), k, at));
+                    free.push((self.score(s, at), pi, at));
                 }
             }
             free.sort_unstable();
-            for &(_, _, at) in free.iter().take(GRAVITY_CANDIDATES) {
-                let p = self.gravity(s, at);
-                let sc = self.score(s, p);
-                if best.is_none_or(|b| sc < b.score) {
-                    best = Some(Choice {
-                        pose: pi,
-                        at: p,
-                        score: sc,
-                    });
-                }
+            pool.extend(free.iter().take(GRAVITY_PER_POSE));
+        }
+        pool.sort_unstable();
+        for &(_, pi, at) in pool.iter().take(GRAVITY_CANDIDATES) {
+            let s = &poses[pi].shape;
+            let p = self.gravity(s, at);
+            let ch = Choice {
+                pose: pi,
+                at: p,
+                score: self.score(s, p),
+            };
+            if ranked.iter().any(|r| r.pose == ch.pose && r.at == ch.at) {
+                continue;
+            }
+            // keep the n best, first found wins ties
+            let pos = ranked.partition_point(|r| r.score <= ch.score);
+            if pos < n {
+                ranked.insert(pos, ch);
+                ranked.truncate(n);
             }
         }
-        best
+        ranked
     }
 }
 

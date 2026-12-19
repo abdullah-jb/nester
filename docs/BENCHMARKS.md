@@ -32,3 +32,14 @@ contact and 1/3/10/30 µm into it.
 | debug build, whole test file | 15.6 s |
 
 Budgets (PLAN §8.4): rejection ≤ 5 µs, full check ≤ 50 µs, editing answers < 1 ms — all met.
+
+## 2026-12-19 — T2.7 improvement loop (release, 4 threads, 4 logical workers)
+
+Test job `crates/nest-engine/tests/optimize.rs` (5 part types, 44 instances, 1000 × 600 mm sheets, spacing 3 mm):
+
+| | sheets | last-sheet used length | time |
+|---|---|---|---|
+| constructive | 3 | 125.0 mm | — |
+| + 400 improvement iterations (seed 1) | 3 | 65.0 mm | ≈ 2.5 s |
+
+Cancel → `improve` returns in 1–8 ms (target 100 ms).

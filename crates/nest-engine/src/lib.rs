@@ -7,7 +7,9 @@
 pub mod angles;
 pub mod collide;
 pub mod edges;
+pub mod engine;
 pub mod model;
+pub mod optimize;
 pub mod place;
 pub mod problem;
 pub mod shapes;
