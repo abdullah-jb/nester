@@ -513,3 +513,23 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Bench runs | Iteration-limited (quick 200, full 2000), seed 1, no time limit: identical results on any machine and thread count | Determinism (CLAUDE.md) makes regressions visible |
 | Regressions | Against `testdata/bench/baseline-quick.json`: more unplaced or sheets, length > 0.5 % longer, or > 50 % slower → GitHub warning, never a failure; an invalid or incomplete layout fails CI | PLAN §14.5 "regression = warning" |
 | Full suite | `bench.yml`, manual and nightly | PLAN §15.2 |
+
+## ADR-022 — Layered settings system (T3.1)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Registry | One static table `nest_core::layers::REGISTRY` with every §4.3–§4.6 key: type (`Bool`, `Int`/`Float` with range, `Choice`, `Auto`, `Text`, `List`), built-in default, allowed layers, Simple/Advanced, feature flag; i18n keys derived (`setting-nest-rotation`, `…-help`) | §4.2 "every setting is declared once"; the settings UI, validation and resolution read the same table |
+| Layer storage | `Overrides`: a flat JSON object of dotted keys (`{"nest.rotation":"step5"}`) | Matches the sparse JSON columns of §6.6 (`jobs.settings`, `job_items.settings`, `presets.settings`, `materials.spacing`) |
+| Writes | `Overrides::set(layer, key, value)` rejects unknown keys, keys the layer may not hold (presets cannot set `spacing.*`, materials only `spacing.*`) and invalid values | Bad data never enters through the app |
+| Reads | Resolution walks Item → Job → Material → Preset → App → Built-in and skips values a layer may not hold or that are invalid (hand-edited files) | A broken file degrades to the inherited value instead of failing |
+| Unknown keys | Kept in the layer, written back, ignored by resolution | §4.2: newer versions' keys survive an older version |
+| Derived defaults | `spacing.part_mm` (= max(2, thickness)), `spacing.zone_mm` (= part), `nest.time_limit_s` (from quality), `export.folder` (last used) resolve to `null`; the caller computes them | They depend on other data, not on settings |
+| Flags | Flags are App-layer booleans `features.*`. A setting whose flag is off resolves to its built-in default with `hidden = true`; stored values are not touched | R1 (absent) and R2 (turning it back on restores the value) |
+| Flags of later phases | All 20 flags are declared; `Flag::available()` lists only v1 flags for the Features page | §4.3 "the mechanism exists from v1, later features appear when they exist" |
+| Provenance | `Resolved { value, source: { layer, name }, hidden }` and `Stack::inherited` (value shown next to ↺) | §4.2 badges and one-click reset |
+| Reset | `reset(key)`, `reset_page("nest")`, `reset_all()` on any layer | R6 |
+| Typed App settings | The GUI's typed `AppSettings` (settings.json) stays the App-layer editor model; `layers::app_layer()` converts it to sparse overrides | Avoids two competing models; the app keeps its typed fields |
+| Presets | `Preset { id, name, builtin, settings }`; `.nestpreset` files are JSON with a `format` marker and version; spacing keys dropped on import, `builtin` never trusted from a file | §4.5 export/import between PCs |
+| Prompt memory | `PromptMemory` (prompt id → choice) and `decide(mode, prompt, memory)` → Auto / Off / Ask / Remembered | R3, R4; stored in `prompts_memory` (T3.3) |

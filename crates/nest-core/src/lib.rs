@@ -5,6 +5,7 @@
 #![warn(missing_docs)]
 
 pub mod job;
+pub mod layers;
 pub mod library;
 pub mod project;
 pub mod settings;
