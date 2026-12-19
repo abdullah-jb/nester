@@ -1,150 +1,398 @@
-//! Synthetic scene for the T0.6 prototype: sheets with many small parts.
+//! What the canvas draws: part outlines flattened once per item, and a scene of sheets and placements in
+//! world millimetres (Y up), built from a nesting result or as a preview of the job's parts.
 
-use iced::{Point, Size, Vector};
+use nest_core::job::sheet_parts;
+use nest_core::project::{Job, NestPlan};
+use nest_engine::solution::Solution;
+use nest_geom::orig::BBox;
+use nest_geom::polygonize::flatten;
+use nest_geom::{Affine2, P2, PartGeometry};
+use std::sync::Arc;
 
-/// A part type: a star-shaped polygon (mm, centred on the origin) and its fan triangulation.
-pub struct PartType {
-    pub outline: Vec<[f32; 2]>,
-    pub radius: f32,
-    pub color: [f32; 4],
+/// Flattened geometry of one item (local coordinates, mm).
+pub struct ItemGeo {
+    /// Outer contours and holes (even-odd fill).
+    pub rings: Vec<Vec<P2>>,
+    /// Marking paths (open or closed).
+    pub marks: Vec<Vec<P2>>,
+    /// Local bounding box.
+    pub bbox: BBox,
+    /// Label anchor and the radius available there.
+    pub anchor: Option<(P2, f64)>,
 }
 
-/// One placed part (or a sheet when `kind == SHEET`).
-#[derive(Clone, Copy)]
-pub struct Placement {
-    pub kind: u32,
-    pub pos: [f32; 2],
-    pub angle: f32,
-    pub scale: [f32; 2],
-}
+impl ItemGeo {
+    /// Flattens a part with a chord tolerance relative to its size.
+    pub fn new(g: &PartGeometry) -> ItemGeo {
+        let bbox = g.bbox();
+        let size = if bbox.is_empty() {
+            1.0
+        } else {
+            bbox.width().max(bbox.height())
+        };
+        let tol = (size / 2000.0).clamp(0.01, 0.5);
+        let mut rings = Vec::new();
+        for i in &g.islands {
+            rings.push(flatten(&i.outer.edges, tol, true));
+            for h in &i.holes {
+                rings.push(flatten(&h.edges, tol, true));
+            }
+        }
+        let marks = g
+            .marks
+            .iter()
+            .map(|m| flatten(&m.edges, tol, m.closed))
+            .collect();
+        ItemGeo {
+            rings,
+            marks,
+            bbox,
+            anchor: nest_render::label_anchor(g),
+        }
+    }
 
-/// Placement kind used for sheet rectangles (unit square scaled to the sheet size).
-pub const SHEET: u32 = u32::MAX;
-
-pub struct Scene {
-    pub types: Vec<PartType>,
-    /// Sheets first, then parts sorted by type (the GPU draws one instance range per type).
-    pub sheets: Vec<Placement>,
-    pub parts: Vec<Placement>,
-    pub bounds: (f32, f32, f32, f32),
-}
-
-/// Okabe–Ito based palette (colour-blind safe), PLAN §11.9.
-const PALETTE: [[f32; 3]; 8] = [
-    [0.902, 0.624, 0.0],
-    [0.337, 0.706, 0.914],
-    [0.0, 0.620, 0.451],
-    [0.941, 0.894, 0.259],
-    [0.0, 0.447, 0.698],
-    [0.835, 0.369, 0.0],
-    [0.800, 0.475, 0.655],
-    [0.6, 0.6, 0.6],
-];
-
-struct Rng(u64);
-impl Rng {
-    fn f(&mut self) -> f32 {
-        self.0 = self.0.wrapping_add(0x9E37_79B9_7F4A_7C15);
-        let mut z = self.0;
-        z = (z ^ (z >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
-        z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
-        ((z ^ (z >> 31)) >> 40) as f32 / (1u64 << 24) as f32
+    /// Point inside the part (even-odd over all rings), local coordinates.
+    pub fn contains(&self, p: P2) -> bool {
+        if self.bbox.is_empty() || !self.bbox.contains(p) {
+            return false;
+        }
+        let mut inside = false;
+        for r in &self.rings {
+            let n = r.len();
+            let mut j = n.wrapping_sub(1);
+            for i in 0..n {
+                let (a, b) = (r[i], r[j]);
+                if (a.y > p.y) != (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x
+                {
+                    inside = !inside;
+                }
+                j = i;
+            }
+        }
+        inside
     }
 }
 
+/// One sheet in the scene.
+#[derive(Clone, Debug)]
+pub struct SceneSheet {
+    /// World offset of the sheet's origin.
+    pub origin: P2,
+    /// Size (x, y), mm.
+    pub size: (f64, f64),
+    /// Edge margin, mm.
+    pub edge: f64,
+    /// Repeat count.
+    pub repeat: u32,
+    /// Utilization of this layout (net).
+    pub utilization: f64,
+    /// Used length, mm.
+    pub used_length: f64,
+    /// Number of parts.
+    pub parts: usize,
+    /// Material label.
+    pub material: String,
+    /// Remnant (length, width), mm.
+    pub remnant: Option<(f64, f64)>,
+}
+
+impl SceneSheet {
+    /// World rectangle.
+    pub fn rect(&self) -> BBox {
+        BBox::EMPTY.include(self.origin).include(P2::new(
+            self.origin.x + self.size.0,
+            self.origin.y + self.size.1,
+        ))
+    }
+}
+
+/// One placed part.
+#[derive(Clone, Debug)]
+pub struct ScenePart {
+    /// Item index.
+    pub item: usize,
+    /// Local → world.
+    pub transform: Affine2,
+    /// World bounding box.
+    pub bbox: BBox,
+    /// Sheet index (`None` in the preview).
+    pub sheet: Option<usize>,
+    /// Rotation in degrees (for the tooltip).
+    pub angle: f64,
+    /// Mirrored.
+    pub mirrored: bool,
+}
+
+/// Everything the canvas draws.
+pub struct Scene {
+    /// Sheets.
+    pub sheets: Vec<SceneSheet>,
+    /// Parts.
+    pub parts: Vec<ScenePart>,
+    /// World bounds.
+    pub bounds: BBox,
+    /// Preview labels: (item, world position, quantity).
+    pub preview_labels: Vec<(usize, P2, u32)>,
+}
+
+impl Default for Scene {
+    fn default() -> Self {
+        Scene {
+            sheets: Vec::new(),
+            parts: Vec::new(),
+            bounds: BBox::EMPTY,
+            preview_labels: Vec::new(),
+        }
+    }
+}
+
+fn world_bbox(local: &BBox, t: &Affine2) -> BBox {
+    if local.is_empty() {
+        return BBox::EMPTY;
+    }
+    [
+        local.min,
+        P2::new(local.max.x, local.min.y),
+        local.max,
+        P2::new(local.min.x, local.max.y),
+    ]
+    .into_iter()
+    .fold(BBox::EMPTY, |b, p| b.include(t.apply(p)))
+}
+
+/// Gap between sheets, as a fraction of the larger sheet side.
+const SHEET_GAP: f64 = 0.10;
+
 impl Scene {
-    /// `n_parts` parts on sheets of 3000 × 1500 mm (2,000 parts per sheet).
-    pub fn generate(n_parts: usize) -> Self {
-        let mut rng = Rng(7);
-        let types: Vec<PartType> = (0..20)
-            .map(|k| {
-                let n = 5 + (rng.f() * 20.0) as usize;
-                let r = 10.0 + rng.f() * 8.0;
-                let outline = (0..n)
-                    .map(|i| {
-                        let a = std::f32::consts::TAU * i as f32 / n as f32;
-                        let rr = r * (0.55 + 0.45 * rng.f());
-                        [rr * a.cos(), rr * a.sin()]
-                    })
-                    .collect();
-                let c = PALETTE[k % PALETTE.len()];
-                PartType {
-                    outline,
-                    radius: r,
-                    color: [c[0], c[1], c[2], 0.85],
+    /// Sheets of a solution, stacked top to bottom in order (group by group).
+    pub fn from_solution(sol: &Solution, plan: &NestPlan, geo: &[Arc<ItemGeo>]) -> Scene {
+        let mut s = Scene::default();
+        let mut y = 0.0f64;
+        for g in &sol.groups {
+            let Some(gp) = plan.group(g.group) else {
+                continue;
+            };
+            let (w, h) = gp.settings.sheet;
+            for sh in &g.sheets {
+                let origin = P2::new(0.0, y - h);
+                let placed = sheet_parts(sh);
+                let net: f64 = placed
+                    .iter()
+                    .filter_map(|(i, _)| plan.parts.get(*i))
+                    .map(|p| p.geometry.net_area())
+                    .sum();
+                let idx = s.sheets.len();
+                s.sheets.push(SceneSheet {
+                    origin,
+                    size: (w, h),
+                    edge: gp.settings.edge_margin,
+                    repeat: sh.repeat,
+                    utilization: if w * h > 0.0 { net / (w * h) } else { 0.0 },
+                    used_length: sh.used_length,
+                    parts: placed.len(),
+                    material: gp.material_label.clone(),
+                    remnant: sh.remnant,
+                });
+                for (item, t) in placed {
+                    let world = Affine2::translate(origin.x, origin.y).then_after(&t);
+                    let bbox = geo
+                        .get(item)
+                        .map_or(BBox::EMPTY, |g| world_bbox(&g.bbox, &world));
+                    let mirrored = t.is_mirror();
+                    let angle = t.c.atan2(if mirrored { -t.a } else { t.a }).to_degrees();
+                    s.parts.push(ScenePart {
+                        item,
+                        transform: world,
+                        bbox,
+                        sheet: Some(idx),
+                        angle: (angle + 360.0) % 360.0,
+                        mirrored,
+                    });
+                }
+                y -= h * (1.0 + SHEET_GAP);
+            }
+        }
+        s.bounds = s
+            .sheets
+            .iter()
+            .fold(BBox::EMPTY, |b, sh| b.union(sh.rect()));
+        s
+    }
+
+    /// The job's parts side by side (one of each, quantity as a label), rows of about square shape.
+    pub fn preview(job: &Job, geo: &[Arc<ItemGeo>]) -> Scene {
+        let mut s = Scene::default();
+        let sizes: Vec<(f64, f64)> = geo
+            .iter()
+            .map(|g| {
+                if g.bbox.is_empty() {
+                    (1.0, 1.0)
+                } else {
+                    (g.bbox.width(), g.bbox.height())
                 }
             })
             .collect();
-        let per_sheet = 2000;
-        let (sw, sh) = (3000.0f32, 1500.0f32);
-        let (cols, rows) = (50usize, 40usize);
-        let n_sheets = n_parts.div_ceil(per_sheet);
-        let sheets: Vec<Placement> = (0..n_sheets)
-            .map(|s| Placement {
-                kind: SHEET,
-                pos: [s as f32 * (sw + 200.0), 0.0],
+        let area: f64 = sizes.iter().map(|(w, h)| w * h).sum();
+        let max_w = sizes.iter().map(|s| s.0).fold(0.0, f64::max);
+        let row_w = (area.sqrt() * 1.6).max(max_w);
+        let gap = (area.sqrt() * 0.04).max(5.0);
+        let (mut x, mut y, mut row_h) = (0.0f64, 0.0f64, 0.0f64);
+        for (i, g) in geo.iter().enumerate() {
+            let (w, h) = sizes[i];
+            if x > 0.0 && x + w > row_w {
+                x = 0.0;
+                y -= row_h + gap * 2.5;
+                row_h = 0.0;
+            }
+            let t = Affine2::translate(x - g.bbox.min.x, y - h - g.bbox.min.y);
+            s.parts.push(ScenePart {
+                item: i,
+                transform: t,
+                bbox: world_bbox(&g.bbox, &t),
+                sheet: None,
                 angle: 0.0,
-                scale: [sw, sh],
-            })
-            .collect();
-        let mut parts = Vec::with_capacity(n_parts);
-        for i in 0..n_parts {
-            let (s, k) = (i / per_sheet, i % per_sheet);
-            let (c, r) = (k % cols, k / cols % rows);
-            let x = s as f32 * (sw + 200.0) + (c as f32 + 0.5) * sw / cols as f32;
-            let y = (r as f32 + 0.5) * sh / rows as f32;
-            let kind = (rng.f() * types.len() as f32) as u32 % types.len() as u32;
-            parts.push(Placement {
-                kind,
-                pos: [x, y],
-                angle: rng.f() * std::f32::consts::TAU,
-                scale: [1.0, 1.0],
+                mirrored: false,
             });
+            let qty = job.items.get(i).map_or(0, |it| it.qty);
+            s.preview_labels
+                .push((i, P2::new(x + w / 2.0, y - h - gap * 0.4), qty));
+            x += w + gap;
+            row_h = row_h.max(h);
         }
-        parts.sort_by_key(|p| p.kind);
-        let bounds = (0.0, 0.0, n_sheets as f32 * (sw + 200.0) - 200.0, sh);
-        Scene {
-            types,
-            sheets,
-            parts,
-            bounds,
+        s.bounds = s
+            .parts
+            .iter()
+            .fold(BBox::EMPTY, |b, p| b.union(p.bbox))
+            .grow(gap);
+        s
+    }
+
+    /// The topmost part under a world point.
+    pub fn hit(&self, p: P2, geo: &[Arc<ItemGeo>]) -> Option<usize> {
+        self.parts.iter().rposition(|sp| {
+            sp.bbox.contains(p)
+                && sp
+                    .transform
+                    .inverse()
+                    .is_some_and(|inv| geo.get(sp.item).is_some_and(|g| g.contains(inv.apply(p))))
+        })
+    }
+
+    /// The sheet under a world point.
+    pub fn sheet_at(&self, p: P2) -> Option<usize> {
+        self.sheets.iter().position(|s| s.rect().contains(p))
+    }
+}
+
+/// Camera: world point at the canvas centre and pixels per mm.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Camera {
+    pub center: P2,
+    pub zoom: f64,
+}
+
+impl Default for Camera {
+    fn default() -> Self {
+        Camera {
+            center: P2::new(0.0, 0.0),
+            zoom: 0.2,
         }
     }
 }
 
-/// Camera: world (mm, Y up) → screen (logical px, Y down).
-#[derive(Clone, Copy, Debug)]
-pub struct View {
-    pub center: [f32; 2],
-    /// Pixels per millimetre.
-    pub zoom: f32,
-}
-
-impl View {
-    pub fn fit(bounds: (f32, f32, f32, f32), size: Size) -> Self {
-        let (w, h) = (bounds.2 - bounds.0, bounds.3 - bounds.1);
-        let zoom = (size.width / w).min(size.height / h) * 0.95;
-        View {
-            center: [(bounds.0 + bounds.2) / 2.0, (bounds.1 + bounds.3) / 2.0],
-            zoom: zoom.max(1e-4),
+impl Camera {
+    /// Fits a world box into a canvas of `w × h` px with a margin.
+    pub fn fit(b: BBox, w: f32, h: f32) -> Camera {
+        if b.is_empty() || w <= 1.0 || h <= 1.0 {
+            return Camera::default();
+        }
+        let margin = 0.06;
+        let zx = f64::from(w) * (1.0 - 2.0 * margin) / b.width().max(1e-6);
+        let zy = f64::from(h) * (1.0 - 2.0 * margin) / b.height().max(1e-6);
+        Camera {
+            center: P2::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0),
+            zoom: zx.min(zy).clamp(1e-4, 1e3),
         }
     }
-    pub fn to_screen(self, p: [f32; 2], size: Size) -> Point {
-        Point::new(
-            (p[0] - self.center[0]) * self.zoom + size.width / 2.0,
-            size.height / 2.0 - (p[1] - self.center[1]) * self.zoom,
+
+    /// World → screen (canvas pixels, Y down).
+    pub fn to_screen(self, p: P2, w: f32, h: f32) -> iced::Point {
+        iced::Point::new(
+            ((p.x - self.center.x) * self.zoom + f64::from(w) / 2.0) as f32,
+            (f64::from(h) / 2.0 - (p.y - self.center.y) * self.zoom) as f32,
         )
     }
-    pub fn pan(&mut self, d: Vector) {
-        self.center[0] -= d.x / self.zoom;
-        self.center[1] += d.y / self.zoom;
+
+    /// Screen → world.
+    pub fn to_world(self, s: iced::Point, w: f32, h: f32) -> P2 {
+        P2::new(
+            (f64::from(s.x) - f64::from(w) / 2.0) / self.zoom + self.center.x,
+            (f64::from(h) / 2.0 - f64::from(s.y)) / self.zoom + self.center.y,
+        )
     }
-    /// Zoom by `factor` keeping the world point under `anchor` (screen px) fixed.
-    pub fn zoom_at(&mut self, factor: f32, anchor: Point, size: Size) {
-        let wx = self.center[0] + (anchor.x - size.width / 2.0) / self.zoom;
-        let wy = self.center[1] - (anchor.y - size.height / 2.0) / self.zoom;
-        self.zoom = (self.zoom * factor).clamp(1e-4, 1e3);
-        self.center[0] = wx - (anchor.x - size.width / 2.0) / self.zoom;
-        self.center[1] = wy + (anchor.y - size.height / 2.0) / self.zoom;
+
+    /// Pans by a screen delta.
+    pub fn pan(&mut self, dx: f32, dy: f32) {
+        self.center.x -= f64::from(dx) / self.zoom;
+        self.center.y += f64::from(dy) / self.zoom;
+    }
+
+    /// Zooms by `f` keeping the world point under `s` fixed.
+    pub fn zoom_at(&mut self, f: f64, s: iced::Point, w: f32, h: f32) {
+        let before = self.to_world(s, w, h);
+        self.zoom = (self.zoom * f).clamp(1e-4, 1e3);
+        let after = self.to_world(s, w, h);
+        self.center.x += before.x - after.x;
+        self.center.y += before.y - after.y;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn camera_round_trips() {
+        let mut c = Camera::fit(
+            BBox::EMPTY
+                .include(P2::new(0.0, 0.0))
+                .include(P2::new(3000.0, 1500.0)),
+            1000.0,
+            600.0,
+        );
+        let p = P2::new(123.0, 456.0);
+        let s = c.to_screen(p, 1000.0, 600.0);
+        let q = c.to_world(s, 1000.0, 600.0);
+        assert!((p.x - q.x).abs() < 1e-3 && (p.y - q.y).abs() < 1e-3);
+        let anchor = iced::Point::new(200.0, 100.0);
+        let w0 = c.to_world(anchor, 1000.0, 600.0);
+        c.zoom_at(2.0, anchor, 1000.0, 600.0);
+        let w1 = c.to_world(anchor, 1000.0, 600.0);
+        assert!((w0.x - w1.x).abs() < 1e-6 && (w0.y - w1.y).abs() < 1e-6);
+    }
+
+    #[test]
+    fn hit_test_respects_holes() {
+        use nest_geom::{Contour, Island};
+        let outer = Contour::polygon(&[
+            P2::new(0.0, 0.0),
+            P2::new(100.0, 0.0),
+            P2::new(100.0, 100.0),
+            P2::new(0.0, 100.0),
+        ]);
+        let mut hole = Contour::circle(P2::new(50.0, 50.0), 20.0);
+        hole.orient(false);
+        let g = PartGeometry {
+            islands: vec![Island {
+                outer,
+                holes: vec![hole],
+            }],
+            marks: Vec::new(),
+            texts: Vec::new(),
+        };
+        let ig = ItemGeo::new(&g);
+        assert!(ig.contains(P2::new(10.0, 10.0)));
+        assert!(!ig.contains(P2::new(50.0, 50.0)));
+        assert!(!ig.contains(P2::new(150.0, 50.0)));
     }
 }

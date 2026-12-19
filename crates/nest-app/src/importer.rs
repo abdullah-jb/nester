@@ -1,0 +1,673 @@
+//! Import (PLAN §7.5, S1, S2, S14): files are read in the background, the dialog shows parts, quantities,
+//! problems and the importer's questions; answering a question re-imports that file.
+
+use crate::i18n::Arg;
+use crate::icons;
+use crate::scene::ItemGeo;
+use crate::sheet_canvas::Thumb;
+use crate::theme::{self, Btn};
+use crate::widgets::{
+    Ctx, body, field, icon, mini_button, muted, num_input, pill, section, strong, text_button, tip,
+};
+use iced::widget::{
+    Space, button, canvas, checkbox, column, container, pick_list, row, scrollable, text,
+};
+use iced::{Alignment, Element, Length};
+use nest_dxf::{FileImport, ImportOptions, LayerRule, Mode, Question, Role, Severity};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+/// One file in the import dialog.
+pub struct ImportFile {
+    pub path: PathBuf,
+    pub name: String,
+    data: Arc<Vec<u8>>,
+    pub opts: ImportOptions,
+    pub fi: FileImport,
+    /// Questions of the first import (kept so answered questions stay visible).
+    pub questions: Vec<Question>,
+    pub include: Vec<bool>,
+    pub qty: Vec<u32>,
+    pub qty_buf: Vec<String>,
+    pub geo: Vec<Arc<ItemGeo>>,
+    /// The file could not be read.
+    pub error: Option<String>,
+}
+
+impl ImportFile {
+    /// Reads and imports a file (runs on a background thread).
+    pub fn load(path: &Path, opts: &ImportOptions) -> ImportFile {
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| path.display().to_string());
+        let (data, error) = match std::fs::read(path) {
+            Ok(d) => (d, None),
+            Err(e) => (Vec::new(), Some(e.to_string())),
+        };
+        let mut f = ImportFile {
+            path: path.to_path_buf(),
+            name,
+            data: Arc::new(data),
+            opts: opts.clone(),
+            fi: nest_dxf::import_bytes(&[], "", opts),
+            questions: Vec::new(),
+            include: Vec::new(),
+            qty: Vec::new(),
+            qty_buf: Vec::new(),
+            geo: Vec::new(),
+            error,
+        };
+        f.reimport();
+        f.questions = f.fi.questions.clone();
+        f
+    }
+
+    /// Runs the importer again with the current options.
+    pub fn reimport(&mut self) {
+        // the importer never panics on user input (G9); guard anyway so one file cannot close the app
+        let data = self.data.clone();
+        let (name, opts) = (self.name.clone(), self.opts.clone());
+        let fi = std::panic::catch_unwind(move || nest_dxf::import_bytes(&data, &name, &opts));
+        match fi {
+            Ok(fi) => self.fi = fi,
+            Err(_) => {
+                self.error = Some("internal error while reading this file".into());
+                self.fi.parts.clear();
+            }
+        }
+        self.include = vec![true; self.fi.parts.len()];
+        self.qty = self.fi.parts.iter().map(|p| p.quantity.max(1)).collect();
+        self.qty_buf = self.qty.iter().map(u32::to_string).collect();
+        self.geo = self
+            .fi
+            .parts
+            .iter()
+            .map(|p| Arc::new(ItemGeo::new(&p.geometry)))
+            .collect();
+    }
+
+    fn count(&self, s: Severity) -> usize {
+        self.fi.issues.iter().filter(|i| i.severity == s).count()
+    }
+
+    /// Needs the user's attention: questions, errors, or nothing importable.
+    pub fn needs_attention(&self) -> bool {
+        self.error.is_some()
+            || !self.questions.is_empty()
+            || self.count(Severity::Error) > 0
+            || self.fi.parts.is_empty()
+    }
+
+    /// Pieces that will be imported.
+    pub fn pieces(&self) -> u64 {
+        self.include
+            .iter()
+            .zip(&self.qty)
+            .filter(|(i, _)| **i)
+            .map(|(_, q)| u64::from(*q))
+            .sum()
+    }
+
+    fn parts_included(&self) -> usize {
+        self.include.iter().filter(|i| **i).count()
+    }
+}
+
+/// The open import dialog.
+pub struct ImportSession {
+    pub files: Vec<ImportFile>,
+    pub selected: usize,
+    pub loading: usize,
+    pub only_when_needed: bool,
+}
+
+/// Messages of the dialog.
+#[derive(Debug, Clone)]
+pub enum ImportMsg {
+    Select(usize),
+    Include(usize, bool),
+    IncludeAll(bool),
+    Qty(usize, String),
+    Answer(Answer),
+    LayerRole(String, Role),
+    OnlyWhenNeeded(bool),
+    Remove(usize),
+    Confirm,
+    Cancel,
+}
+
+/// An answer to one of the importer's questions.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Border(bool),
+    Split(bool),
+    OpenPathsAsMarks(bool),
+    QtyFromName(bool),
+    Dedupe(bool),
+}
+
+/// Expands folders into their DXF files (recursive), keeps files, sorted, unique.
+pub fn collect(paths: &[PathBuf]) -> Vec<PathBuf> {
+    fn walk(p: &Path, out: &mut Vec<PathBuf>, depth: u32) {
+        if p.is_dir() {
+            if depth > 8 {
+                return;
+            }
+            if let Ok(rd) = std::fs::read_dir(p) {
+                let mut v: Vec<PathBuf> = rd.filter_map(|e| e.ok().map(|e| e.path())).collect();
+                v.sort();
+                for q in v {
+                    walk(&q, out, depth + 1);
+                }
+            }
+        } else if p.extension().is_some_and(|e| e.eq_ignore_ascii_case("dxf")) {
+            out.push(p.to_path_buf());
+        }
+    }
+    let mut out = Vec::new();
+    for p in paths {
+        walk(p, &mut out, 0);
+    }
+    out.dedup();
+    out
+}
+
+/// Imports files in parallel (call on a background thread).
+pub fn load_all(paths: &[PathBuf], opts: &ImportOptions) -> Vec<ImportFile> {
+    let n = std::thread::available_parallelism()
+        .map_or(2, |n| n.get())
+        .clamp(1, 8);
+    let chunk = paths.len().div_ceil(n).max(1);
+    let mut out: Vec<(usize, ImportFile)> = std::thread::scope(|s| {
+        let handles: Vec<_> = paths
+            .chunks(chunk)
+            .enumerate()
+            .map(|(k, ch)| {
+                s.spawn(move || {
+                    ch.iter()
+                        .enumerate()
+                        .map(|(j, p)| (k * chunk + j, ImportFile::load(p, opts)))
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().unwrap_or_default())
+            .collect()
+    });
+    out.sort_by_key(|(i, _)| *i);
+    out.into_iter().map(|(_, f)| f).collect()
+}
+
+impl ImportSession {
+    /// Handles a dialog message; returns true when the dialog wants to close with `confirm`.
+    pub fn update(&mut self, m: ImportMsg) {
+        match m {
+            ImportMsg::Select(i) => self.selected = i.min(self.files.len().saturating_sub(1)),
+            ImportMsg::Include(p, on) => {
+                if let Some(f) = self.files.get_mut(self.selected)
+                    && let Some(x) = f.include.get_mut(p)
+                {
+                    *x = on;
+                }
+            }
+            ImportMsg::IncludeAll(on) => {
+                if let Some(f) = self.files.get_mut(self.selected) {
+                    f.include.iter_mut().for_each(|x| *x = on);
+                }
+            }
+            ImportMsg::Qty(p, s) => {
+                if let Some(f) = self.files.get_mut(self.selected) {
+                    if let Some(b) = f.qty_buf.get_mut(p) {
+                        *b = s.clone();
+                    }
+                    if let (Ok(q), Some(x)) = (s.trim().parse::<u32>(), f.qty.get_mut(p))
+                        && (1..=1_000_000).contains(&q)
+                    {
+                        *x = q;
+                    }
+                }
+            }
+            ImportMsg::Answer(a) => {
+                if let Some(f) = self.files.get_mut(self.selected) {
+                    let set =
+                        |m: &mut Mode, yes: bool| *m = if yes { Mode::Auto } else { Mode::Off };
+                    match a {
+                        Answer::Border(y) => set(&mut f.opts.sheet_border, y),
+                        Answer::Split(y) => set(&mut f.opts.arranged_file, y),
+                        Answer::OpenPathsAsMarks(y) => set(&mut f.opts.open_paths, y),
+                        Answer::QtyFromName(y) => set(&mut f.opts.qty_from_filename, y),
+                        Answer::Dedupe(y) => set(&mut f.opts.dedupe_in_file, y),
+                    }
+                    f.reimport();
+                }
+            }
+            ImportMsg::LayerRole(layer, role) => {
+                if let Some(f) = self.files.get_mut(self.selected) {
+                    f.opts.layer_rules.retain(|r| r.pattern != layer);
+                    f.opts.layer_rules.insert(0, LayerRule::new(&layer, role));
+                    f.reimport();
+                }
+            }
+            ImportMsg::OnlyWhenNeeded(on) => self.only_when_needed = on,
+            ImportMsg::Remove(i) => {
+                if i < self.files.len() {
+                    self.files.remove(i);
+                }
+                self.selected = self.selected.min(self.files.len().saturating_sub(1));
+            }
+            ImportMsg::Confirm | ImportMsg::Cancel => {}
+        }
+    }
+
+    fn totals(&self) -> (usize, u64) {
+        (
+            self.files.iter().map(ImportFile::parts_included).sum(),
+            self.files.iter().map(ImportFile::pieces).sum(),
+        )
+    }
+
+    /// The dialog.
+    pub fn view<'a>(&'a self, c: Ctx<'a>) -> Element<'a, ImportMsg> {
+        let t = c.t;
+        let (parts, pieces) = self.totals();
+        let header = row![
+            icon(icons::FILE_PLUS, 20.0, t.accent),
+            column![
+                strong(c.tr("import-title"), theme::FONT_XL),
+                muted(
+                    c,
+                    c.i.ta(
+                        "import-summary",
+                        &[
+                            ("files", self.files.len().into()),
+                            ("parts", parts.into()),
+                            ("pieces", pieces.into())
+                        ]
+                    )
+                ),
+            ]
+            .spacing(2),
+        ]
+        .spacing(theme::S3)
+        .align_y(Alignment::Center);
+
+        // file list
+        let mut list = column![].spacing(2);
+        for (i, f) in self.files.iter().enumerate() {
+            let (ic, col) =
+                if f.error.is_some() || f.count(Severity::Error) > 0 || f.fi.parts.is_empty() {
+                    (icons::CIRCLE_X, t.danger)
+                } else if !f.questions.is_empty() || f.count(Severity::Warning) > 0 {
+                    (icons::TRIANGLE_ALERT, t.warning)
+                } else {
+                    (icons::CIRCLE_CHECK, t.success)
+                };
+            let content = row![
+                icon(ic, 14.0, col),
+                column![
+                    text(&f.name).size(theme::FONT_M),
+                    muted(
+                        c,
+                        c.i.ta(
+                            "import-file-line",
+                            &[
+                                ("parts", f.fi.parts.len().into()),
+                                ("pieces", f.pieces().into())
+                            ]
+                        )
+                    ),
+                ]
+                .spacing(1)
+                .width(Length::Fill),
+                mini_button(
+                    c,
+                    icons::X,
+                    ImportMsg::Remove(i),
+                    t.muted,
+                    c.tr("import-remove-file")
+                ),
+            ]
+            .spacing(theme::S2)
+            .align_y(Alignment::Center);
+            list = list.push(tip(
+                c,
+                button(content)
+                    .width(Length::Fill)
+                    .padding([6, 8])
+                    .style(theme::row_button(t, i == self.selected))
+                    .on_press(ImportMsg::Select(i)),
+                f.path.display().to_string(),
+            ));
+        }
+        if self.loading > 0 {
+            list = list.push(muted(
+                c,
+                c.i.ta("import-loading", &[("n", self.loading.into())]),
+            ));
+        }
+        let left = container(scrollable(list).height(Length::Fill))
+            .width(260)
+            .height(Length::Fill)
+            .padding(theme::S2)
+            .style(theme::card(t));
+
+        let detail: Element<'a, ImportMsg> = match self.files.get(self.selected) {
+            Some(f) => self.file_view(c, f),
+            None => container(muted(c, c.tr("import-empty")))
+                .center(Length::Fill)
+                .into(),
+        };
+
+        let footer = row![
+            checkbox(self.only_when_needed)
+                .label(c.tr("import-only-when-needed"))
+                .on_toggle(ImportMsg::OnlyWhenNeeded)
+                .size(16)
+                .text_size(theme::FONT_S),
+            Space::new().width(Length::Fill),
+            text_button(c, c.tr("cancel"), Some(ImportMsg::Cancel), Btn::Secondary),
+            text_button(
+                c,
+                c.i.ta("import-confirm", &[("parts", parts.into())]),
+                (parts > 0 && self.loading == 0).then_some(ImportMsg::Confirm),
+                Btn::Primary
+            ),
+        ]
+        .spacing(theme::S2)
+        .align_y(Alignment::Center);
+
+        column![
+            header,
+            row![
+                left,
+                container(detail).width(Length::Fill).height(Length::Fill)
+            ]
+            .spacing(theme::S3)
+            .height(Length::Fill),
+            footer
+        ]
+        .spacing(theme::S4)
+        .padding(theme::S6)
+        .into()
+    }
+
+    fn file_view<'a>(&'a self, c: Ctx<'a>, f: &'a ImportFile) -> Element<'a, ImportMsg> {
+        let t = c.t;
+        let mut col = column![].spacing(theme::S2);
+        let units = if f.fi.units.assumed {
+            c.i.ta("import-units-assumed", &[("u", f.fi.units.name.into())])
+        } else {
+            c.i.ta("import-units", &[("u", f.fi.units.name.into())])
+        };
+        col = col.push(
+            row![
+                strong(&f.name, theme::FONT_L),
+                Space::new().width(Length::Fill),
+                muted(
+                    c,
+                    format!(
+                        "DXF {}{} · {} · {}",
+                        f.fi.acadver,
+                        if f.fi.binary { " (binary)" } else { "" },
+                        units,
+                        c.i.ta("import-layers", &[("n", f.fi.layers.len().into())])
+                    )
+                ),
+            ]
+            .align_y(Alignment::Center),
+        );
+        if let Some(e) = &f.error {
+            col = col.push(
+                container(body(
+                    c.i.ta("import-read-error", &[("e", e.clone().into())]),
+                ))
+                .padding(theme::S3)
+                .width(Length::Fill)
+                .style(theme::tinted(t, t.danger)),
+            );
+        }
+        // questions
+        for q in &f.questions {
+            if let Some(card) = question_card(c, f, q) {
+                col = col.push(card);
+            }
+        }
+        // parts
+        col = col.push(
+            row![
+                section(c, c.i.ta("import-parts", &[("n", f.fi.parts.len().into())])),
+                Space::new().width(Length::Fill),
+                button(text(c.tr("import-all")).size(theme::FONT_S))
+                    .style(theme::button(t, Btn::Ghost))
+                    .on_press(ImportMsg::IncludeAll(true)),
+                button(text(c.tr("import-none")).size(theme::FONT_S))
+                    .style(theme::button(t, Btn::Ghost))
+                    .on_press(ImportMsg::IncludeAll(false)),
+            ]
+            .align_y(Alignment::End),
+        );
+        if f.fi.parts.is_empty() && f.error.is_none() {
+            col = col.push(
+                container(body(c.tr("import-no-parts")))
+                    .padding(theme::S3)
+                    .width(Length::Fill)
+                    .style(theme::tinted(t, t.warning)),
+            );
+        }
+        let mut grid = column![].spacing(4);
+        for (k, p) in f.fi.parts.iter().enumerate() {
+            let g = f.geo.get(k).cloned();
+            let thumb: Element<'a, ImportMsg> = match g {
+                Some(g) => canvas(Thumb {
+                    color: theme::part_color(k),
+                    bg: t.bg,
+                    geo: g,
+                })
+                .width(48)
+                .height(48)
+                .into(),
+                None => Space::new().width(48).height(48).into(),
+            };
+            let m = nest_dxf::PartMetrics::of(p);
+            let mut info = format!("{:.1} × {:.1} mm", m.width_mm, m.height_mm);
+            let holes: usize = p.geometry.islands.iter().map(|i| i.holes.len()).sum();
+            if holes > 0 {
+                info.push_str(&format!(" · {}", c.i.ta("holes", &[("n", holes.into())])));
+            }
+            if p.geometry.islands.len() > 1 {
+                info.push_str(&format!(" · {}", c.tr("import-block-part")));
+            }
+            let included = f.include.get(k).copied().unwrap_or(true);
+            grid = grid.push(
+                container(
+                    row![
+                        checkbox(included)
+                            .on_toggle(move |on| ImportMsg::Include(k, on))
+                            .size(16),
+                        thumb,
+                        column![body(&p.name), muted(c, info)]
+                            .spacing(2)
+                            .width(Length::Fill),
+                        field(
+                            c,
+                            c.tr("qty"),
+                            num_input(
+                                c,
+                                f.qty_buf.get(k).map_or("", String::as_str),
+                                72.0,
+                                move |s| { ImportMsg::Qty(k, s) }
+                            )
+                        ),
+                    ]
+                    .spacing(theme::S3)
+                    .align_y(Alignment::Center),
+                )
+                .padding([6, 10])
+                .style(move |th| {
+                    if included {
+                        theme::card(t)(th)
+                    } else {
+                        theme::panel(t)(th)
+                    }
+                }),
+            );
+        }
+        col = col.push(grid);
+        // issues
+        if !f.fi.issues.is_empty() {
+            col = col.push(section(
+                c,
+                c.i.ta("import-issues", &[("n", f.fi.issues.len().into())]),
+            ));
+            let report = nest_dxf::ImportReport::new(&f.fi);
+            for is in report.issues.iter().take(200) {
+                let (ic, colr) = match is.severity {
+                    "error" => (icons::CIRCLE_X, t.danger),
+                    "warning" => (icons::TRIANGLE_ALERT, t.warning),
+                    _ => (icons::INFO, t.info),
+                };
+                let mut r = row![
+                    icon(ic, 13.0, colr),
+                    text(is.code).size(theme::FONT_S).color(t.faint).width(56),
+                    text(is.message.clone())
+                        .size(theme::FONT_S)
+                        .width(Length::Fill),
+                ]
+                .spacing(theme::S2)
+                .align_y(Alignment::Center);
+                if is.auto_fixed {
+                    r = r.push(pill(
+                        c.tr("import-fixed"),
+                        theme::with_alpha(t.success, 0.2),
+                        t.success,
+                    ));
+                }
+                col = col.push(r);
+            }
+        }
+        // layers (advanced)
+        if c.advanced && !f.fi.layers.is_empty() {
+            col = col.push(section(c, c.tr("import-layer-table")));
+            let roles = [Role::Cut, Role::Mark, Role::Ignore];
+            for l in &f.fi.layers {
+                let name = l.name.clone();
+                col = col.push(
+                    row![
+                        text(&l.name).size(theme::FONT_S).width(Length::Fill),
+                        muted(c, c.i.ta("import-entities", &[("n", l.entities.into())])),
+                        pick_list(
+                            roles.map(|r| RoleItem(r, c.tr(&format!("role-{}", r.as_str())))), // i18n-ok: key
+                            Some(RoleItem(l.role, c.tr(&format!("role-{}", l.role.as_str())))), // i18n-ok: key
+                            move |r: RoleItem| ImportMsg::LayerRole(name.clone(), r.0)
+                        )
+                        .text_size(theme::FONT_S)
+                        .padding([3, 8])
+                        .style(theme::pick(t))
+                        .menu_style(theme::menu(t)),
+                    ]
+                    .spacing(theme::S3)
+                    .align_y(Alignment::Center),
+                );
+            }
+        }
+        scrollable(col.padding([0.0, theme::S3]))
+            .height(Length::Fill)
+            .into()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct RoleItem(Role, String);
+
+impl std::fmt::Display for RoleItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.1)
+    }
+}
+
+fn question_card<'a>(
+    c: Ctx<'a>,
+    f: &'a ImportFile,
+    q: &Question,
+) -> Option<Element<'a, ImportMsg>> {
+    let t = c.t;
+    let (title, yes_label, no_label, yes_on, mk): (
+        String,
+        String,
+        String,
+        bool,
+        fn(bool) -> Answer,
+    ) = match q {
+        Question::SheetBorder { ambiguous } => (
+            if *ambiguous {
+                c.tr("q-border-ambiguous")
+            } else {
+                c.tr("q-border")
+            },
+            c.tr("q-border-remove"),
+            c.tr("q-border-keep"),
+            f.fi.border_removed,
+            Answer::Border,
+        ),
+        Question::ArrangedFile { candidates } => (
+            c.i.ta("q-arranged", &[("n", (*candidates).into())]),
+            c.tr("q-arranged-split"),
+            c.tr("q-arranged-block"),
+            f.fi.arranged != Some(nest_dxf::ArrangedMode::Block),
+            Answer::Split,
+        ),
+        Question::OpenPaths { count } => (
+            c.i.ta("q-open-paths", &[("n", (*count).into())]),
+            c.tr("q-open-paths-mark"),
+            c.tr("q-open-paths-ignore"),
+            f.opts.open_paths == Mode::Auto,
+            Answer::OpenPathsAsMarks,
+        ),
+        Question::QuantityFromName { quantity } => (
+            c.i.ta("q-qty-name", &[("n", (*quantity).into())]),
+            c.tr("q-qty-name-use"),
+            c.tr("q-qty-name-ignore"),
+            f.opts.qty_from_filename != Mode::Off,
+            Answer::QtyFromName,
+        ),
+        Question::DedupeInFile => (
+            c.tr("q-dedupe"),
+            c.tr("q-dedupe-group"),
+            c.tr("q-dedupe-separate"),
+            f.opts.dedupe_in_file != Mode::Off,
+            Answer::Dedupe,
+        ),
+        Question::TinyContours { .. } => return None,
+    };
+    let kind = |on: bool| if on { Btn::Selected } else { Btn::Secondary };
+    let _: Arg = "".into();
+    Some(
+        container(
+            row![
+                icon(icons::CIRCLE_HELP, 16.0, t.warning),
+                body(title).width(Length::Fill),
+                text_button(
+                    c,
+                    yes_label,
+                    Some(ImportMsg::Answer(mk(true))),
+                    kind(yes_on)
+                ),
+                text_button(
+                    c,
+                    no_label,
+                    Some(ImportMsg::Answer(mk(false))),
+                    kind(!yes_on)
+                ),
+            ]
+            .spacing(theme::S3)
+            .align_y(Alignment::Center),
+        )
+        .padding([8, 12])
+        .width(Length::Fill)
+        .style(theme::tinted(t, t.warning))
+        .into(),
+    )
+}

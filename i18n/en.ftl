@@ -1,0 +1,452 @@
+# Nest — English UI strings (PLAN G12). Arabic lives in ar.ftl; a missing Arabic key falls back to this file.
+# Keys are grouped by screen. Sentence case, short, verbs on buttons (PLAN §11.9).
+
+app-name = Nest
+
+## Common
+cancel = Cancel
+close = Close
+browse = Browse…
+custom = custom
+auto = auto
+unlimited = unlimited
+qty = Qty
+open-folder = Open folder
+from-job = Job default
+holes = { $n ->
+    [one] 1 hole
+   *[other] { $n } holes
+}
+n-parts = { $n ->
+    [one] 1 part
+   *[other] { $n } parts
+}
+
+## Toolbar
+tb-import = Import
+tb-nest = Nest
+tb-stop = Stop
+tb-improve = Improve
+tb-export = Export
+mode-simple = Simple
+mode-advanced = Advanced
+tip-import = Add DXF files (Ctrl+O)
+tip-import-folder = Add a folder of DXF files (Ctrl+Shift+O)
+tip-nest = Nest all parts on sheets (F5)
+tip-stop = Stop and keep the best result (Esc)
+tip-improve = Search again from the current result and keep the better one
+tip-export = Export DXF files for the laser (Ctrl+E)
+tip-undo = Undo (Ctrl+Z)
+tip-redo = Redo (Ctrl+Y)
+tip-language = Switch language
+tip-theme = Light or dark theme
+tip-shortcuts = Keyboard shortcuts (?)
+tip-settings = Settings (Ctrl+,)
+
+## Quick bar
+qb-material = Material
+qb-sheet = Sheet (mm)
+qb-sheet-qty = Sheets available
+qb-rotation = Rotation
+qb-quality = Quality
+qb-spacing = Spacing
+qb-edge = Edge margin
+qb-objective = Goal
+qb-options = Options
+qb-smart = Smart angles
+qb-smart-angles = Smart angles
+qb-compact = Compact last sheet
+qb-pairs = Pair parts
+qb-mirror = Allow mirror
+prov-material = from material
+prov-job = this job
+tip-reset-material = Back to the material's value
+
+rot-none = No rotation
+rot-step90 = Every 90°
+rot-step10 = Every 10° (slower ×9)
+rot-step5 = Every 5° (slower ×18)
+rot-step1 = Every 1° (slower ×90)
+rot-custom = Custom step
+quality-fast = Fast (5 s)
+quality-normal = Normal (30 s)
+quality-deep = Deep (3 min)
+quality-until_stop = Until I stop
+objective-fewest_sheets = Fewest sheets
+objective-best_remnant = Best remnant
+objective-shortest_length = Shortest length
+
+## Parts panel
+parts-title = Parts
+parts-count =
+    { $parts ->
+        [one] { $parts } part
+       *[other] { $parts } parts
+    } · { $pieces ->
+        [one] { $pieces } piece
+       *[other] { $pieces } pieces
+    }
+parts-empty = Drag DXF files or folders here, or click Import.
+parts-search = Search parts
+tip-clear = Remove all parts
+tip-placed = Placed / required
+tip-skip = Keep the part in the list but leave it out of nesting
+tip-duplicate = Duplicate
+tip-remove = Remove
+item-rotation = Rotation
+item-material = Material
+item-priority = Priority
+item-grain = Grain
+item-skip = Leave out
+item-include = Include
+item-facts = Area { $area } mm² · cut { $cut } mm · { $pierces } pierces · { $file }
+grain-none = Free
+grain-0-180 = 0° or 180°
+grain-fixed = Fixed 0°
+
+## Canvas
+cv-sheet = Sheet
+cv-used = used
+cv-remnant = remnant
+cv-angle = Angle
+cv-mirrored = mirrored
+cv-size = Size
+cv-mode-parts = Parts
+cv-mode-sheets = Sheets
+cv-preview = Parts preview
+cv-stale = The parts changed since this result. Press Nest to update it.
+tip-zoom-in = Zoom in (+)
+tip-zoom-out = Zoom out (−)
+tip-fit = Fit everything (F)
+drop-here = Drop to import
+tip-panel-left = Show or hide the parts panel
+tip-panel-right = Show or hide the result panel
+
+## Start screen
+empty-title = Nest DXF parts on sheets
+empty-sub = Import your parts, press Nest, export clean DXF files for the laser.
+empty-files = Import files
+empty-folder = Import a folder
+empty-step1 = Import DXF
+empty-step2 = Nest
+empty-step3 = Export
+empty-recent = Recent
+
+## Result panel
+rp-job = Job
+rp-job-name = Job name
+rp-customer = Customer
+rp-job-line = { $material } · sheet { $sheet } mm · spacing { $spacing } mm · edge { $edge } mm
+rp-nesting = Nesting…
+rp-improving = Improving…
+rp-progress =
+    { $t } s of { $limit } s · { $it ->
+        [one] { $it } iteration
+       *[other] { $it } iterations
+    }
+rp-result = Result
+rp-no-result = No result yet. Press Nest (F5).
+rp-utilization = Material used (net)
+rp-sheets = sheets
+rp-cut = Cut length
+rp-pierces = Pierces
+rp-weight = Parts weight
+rp-last-length = Last sheet length
+rp-run-line =
+    { $t } s · { $it ->
+        [one] { $it } iteration
+       *[other] { $it } iterations
+    } · seed { $seed }
+rp-validation = Exact check
+rp-val-waiting = Runs when nesting finishes.
+rp-val-running = Checking every sheet on the original geometry…
+rp-val-ok = No overlaps. Spacing and margins are respected everywhere.
+rp-val-bad = { $n ->
+    [one] 1 problem found
+   *[other] { $n } problems found
+}
+rp-unplaced = Not placed
+rp-layouts = Sheets
+rp-remnant = Clean remnant { $l } × { $w } mm
+reason-too-large = Larger than the sheet.
+reason-rotation = Fits only at { $angle }°, which the rotation setting does not allow.
+reason-no-sheets = No sheets left.
+reason-search-ended = No room found before the time ran out.
+fix-larger-sheet = Use the next larger sheet
+fix-allow-rotation = Allow any angle for this part
+fix-no-limit = Remove the sheet limit
+fix-deeper = Nest longer (Deep)
+
+## Status bar
+status-ready = Ready
+status-importing = Reading files…
+status-exporting = Exporting…
+status-best =
+    best: { $sheets ->
+        [one] { $sheets } sheet
+       *[other] { $sheets } sheets
+    }, { $util } %
+status-sheets = { $n ->
+    [one] 1 sheet
+   *[other] { $n } sheets
+}
+status-valid = Checked
+status-invalid = Problems
+status-unchecked = Not checked yet
+
+## Toasts
+toast-imported =
+    Added { $parts ->
+        [one] { $parts } part
+       *[other] { $parts } parts
+    } ({ $pieces ->
+        [one] { $pieces } piece
+       *[other] { $pieces } pieces
+    }).
+toast-no-dxf = No DXF files found there.
+toast-nothing-to-nest = There is nothing to nest. Import parts first.
+toast-nest-done =
+    Done: { $sheets ->
+        [one] { $sheets } sheet
+       *[other] { $sheets } sheets
+    }, { $util } % material used.
+toast-improve-none = No better result found. The current one stays.
+toast-nest-failed = Nesting could not start: { $e }
+toast-invalid =
+    The exact check found { $n ->
+        [one] { $n } problem
+       *[other] { $n } problems
+    }. Export is blocked until they are fixed.
+toast-exported =
+    Exported { $n ->
+        [one] { $n } sheet file
+       *[other] { $n } sheet files
+    } to { $folder }.
+toast-export-failed = Export failed: { $e }
+toast-settings-broken = The settings file could not be read ({ $e }). Defaults are used; the old file was kept as settings.broken.json.
+toast-settings-save = Settings could not be saved: { $e }
+
+## Import dialog
+import-title = Import DXF
+import-summary =
+    { $files ->
+        [one] { $files } file
+       *[other] { $files } files
+    } · { $parts ->
+        [one] { $parts } part
+       *[other] { $parts } parts
+    } · { $pieces ->
+        [one] { $pieces } piece
+       *[other] { $pieces } pieces
+    }
+import-file-line =
+    { $parts ->
+        [one] { $parts } part
+       *[other] { $parts } parts
+    } · { $pieces ->
+        [one] { $pieces } piece
+       *[other] { $pieces } pieces
+    }
+import-loading = Reading { $n } more files…
+import-empty = Choose a file on the left.
+import-only-when-needed = Only show this window when a file needs my attention
+import-confirm =
+    Add { $parts ->
+        [one] { $parts } part
+       *[other] { $parts } parts
+    }
+import-units = units: { $u }
+import-units-assumed = units: { $u } (assumed, the file does not say)
+import-layers =
+    { $n ->
+        [one] { $n } layer
+       *[other] { $n } layers
+    }
+import-read-error = The file could not be read: { $e }
+import-parts = Parts ({ $n })
+import-all = All
+import-none = None
+import-no-parts = No closed outline was found in this file. Check the problems below.
+import-block-part = block of several pieces
+import-issues = Problems and fixes ({ $n })
+import-fixed = fixed
+import-layer-table = Layers
+import-entities = { $n } entities
+role-cut = Cut
+role-mark = Mark
+role-ignore = Ignore
+q-border = A sheet border was found around the parts. Remove it?
+q-border-ambiguous = This looks like a sheet border, but it could also be a perforated plate. Remove it?
+q-border-remove = Remove border
+q-border-keep = Keep as a part
+q-arranged =
+    This file holds { $n ->
+        [one] { $n } part
+       *[other] { $n } parts
+    } laid out together. Split them into separate parts?
+q-arranged-split = Split
+q-arranged-block = Keep as one block
+q-open-paths = { $n } open lines sit inside parts. Use them as marking?
+q-open-paths-mark = Marking
+q-open-paths-ignore = Ignore
+q-qty-name = The file name says the quantity is { $n }. Use it?
+q-qty-name-use = Use { $n }
+q-qty-name-ignore = Ignore
+q-dedupe = Identical parts were found. Group them as one part with a quantity?
+q-dedupe-group = Group
+q-dedupe-separate = Keep separate
+
+## Export dialog
+exp-title = Export
+exp-summary = { $n ->
+    [one] 1 sheet layout will be written.
+   *[other] { $n } sheet layouts will be written.
+}
+exp-folder = Folder
+exp-pattern = File names
+exp-example = Example: { $name }
+exp-vars = Variables: {"{"}job{"}"} {"{"}customer{"}"} {"{"}material{"}"} {"{"}thk{"}"} {"{"}n{"}"} {"{"}count{"}"} {"{"}repeat{"}"} {"{"}date{"}"}
+exp-format = Format
+exp-version = DXF version
+exp-version-help = R2000 suits most laser software; use R12 for very old programs.
+exp-contours = Contours
+exp-contours-help = Closed polylines keep each contour in one piece.
+exp-polylines = Closed polylines
+exp-lines-arcs = Lines and arcs
+exp-png = PNG picture of each sheet
+exp-manifest = Parts list (CSV)
+exp-text = Keep text and marking
+exp-border = Sheet outline on its own layer
+exp-border-help = Written on the SHEET layer, not cut.
+exp-open-after = Open the folder afterwards
+exp-block = Block export when the check finds problems
+exp-block-help = Recommended. Turning it off shows a warning badge.
+exp-block-off-warning = Export is allowed even with overlaps. Files may damage parts or the machine.
+exp-invalid =
+    The exact check found { $n ->
+        [one] { $n } problem
+       *[other] { $n } problems
+    } on these sheets.
+exp-override = Export anyway (I know the layout has problems)
+exp-stale = The parts changed after this result. The files will contain the result as it was nested.
+exp-go =
+    Export { $n ->
+        [one] { $n } file
+       *[other] { $n } files
+    }
+
+## Settings
+settings-reset-page = Reset this page
+settings-reset-all = Reset all settings
+tab-general = General
+tab-nesting = Nesting
+tab-import = Import
+tab-export = Export
+tab-view = View
+tab-features = Features
+tab-materials = Materials
+tab-sheets = Sheet sizes
+tab-quickbar = Quick bar
+set-language = Language
+set-theme = Theme
+theme-dark = Dark
+theme-light = Light
+theme-system = System
+set-ui-mode = Interface
+set-ui-mode-help = Simple shows the essentials; Advanced shows every option.
+set-ui-scale = UI scale
+set-ui-scale-help = 0.8 to 2.0, for small or high-resolution screens.
+set-tooltips = Tooltips
+set-file = Settings are saved in { $path }
+set-nest-defaults-help = Defaults for new jobs. The quick bar changes the open job only.
+set-rotation-help = Finer steps fit better but take longer.
+set-quality-help = How long the search runs.
+set-smart-help = Also tries the angles that line slanted parts up with the sheet.
+set-compact-help = Pushes the last sheet's parts to one end so the rest stays a clean remnant.
+set-pairs-help = Pairs identical parts that interlock (L, T shapes) when there are many.
+set-objective-help = What counts as better when the sheet count is equal.
+set-threads = Threads
+set-threads-help = 0 = all cores but one.
+set-this-job = This job
+set-time-limit = Time limit (s)
+set-time-limit-help = 0 = from the quality setting.
+set-seed = Seed
+set-seed-help = Fix it to repeat a run exactly.
+set-pair-min = Pair from quantity
+set-pair-min-help = Only parts with at least this quantity are paired.
+set-mirror-help = Mirroring is allowed in new jobs.
+set-arranged = Arranged files
+set-arranged-help = Files that hold many parts laid out together.
+set-border = Sheet border
+set-border-help = A rectangle around all parts.
+set-open-paths = Open lines inside parts
+set-open-paths-help = Auto = marking, Off = ignored.
+set-qty-name = Quantity from file name
+set-qty-name-help = For example part_x5.dxf means 5 pieces.
+set-dedupe = Identical parts
+set-dedupe-help = Group them as one part with a quantity.
+set-auto-fix = Fix drawing problems
+set-auto-fix-help = Small gaps, duplicates, overlaps.
+set-join-tol = Join tolerance (mm)
+set-join-tol-help = Line ends closer than this are joined.
+set-gap-close = Close gaps up to (mm)
+set-gap-close-help = Larger gaps are reported, never closed silently.
+auto-auto = Auto
+auto-ask = Ask
+auto-off = Off
+view-ids = Part numbers
+view-origin = Machine origin marker
+view-margins = Edge margin line
+view-color = Colours
+view-color-item = One per part
+view-color-mono = Single colour
+feat-help = Switch off what you do not use. A switched-off feature disappears completely; its data is kept.
+feat-mirror = Mirroring
+feat-mirror-help = Allow flipping parts.
+feat-grain = Grain direction
+feat-grain-help = Lock some parts to 0° or 0°/180°.
+feat-marking = Marking and text
+feat-marking-help = Engraving lines and text from the MARK layer.
+feat-png = PNG pictures
+feat-png-help = A picture of each sheet for the operator.
+feat-manifest = Parts list (CSV)
+feat-manifest-help = Which parts are on which sheet.
+feat-live-stats = Live statistics
+feat-live-stats-help = Sheets, utilization and check status in the status bar.
+mat-help = Spacing left empty follows the thickness: max(2 mm, thickness).
+mat-name = Name
+mat-thk = Thickness
+mat-density = kg/m³
+mat-spacing = Spacing
+mat-edge = Edge
+mat-add = Add material
+sheets-help = Length runs along X (the direction sheets fill), width along Y.
+sheets-length = Length (mm)
+sheets-width = Width (mm)
+sheets-default = Default
+sheets-is-default = Default
+sheets-make-default = Make default
+sheets-add = Add size
+quick-help = Choose what the quick bar shows in Simple mode. Advanced mode shows everything.
+qb-spacing-help = Spacing
+
+## Shortcuts
+sc-title = Keyboard shortcuts
+sc-import = Import files
+sc-import-folder = Import a folder
+sc-nest = Nest
+sc-stop = Stop, close a dialog, clear the selection
+sc-export = Export
+sc-undo = Undo
+sc-redo = Redo
+sc-fit = Fit everything
+sc-zoom = Zoom in / out
+sc-sheets = Previous / next sheet
+sc-delete = Remove the selected part
+sc-settings = Settings
+import-remove-file = Remove this file from the import
+item-name = Name
+sc-mode = Switch Simple / Advanced
+sc-help = This list
+sc-mouse-keys = Mouse
+sc-mouse = Drag to pan, wheel to zoom at the cursor, click a part to select it.
