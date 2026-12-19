@@ -65,6 +65,7 @@ pub fn group_parts(
                 rep.instances
                     .extend(p.instances.iter().map(|i| i.then_after(&t)));
                 rep.quantity = rep.instances.len() as u32;
+                rep.candidates.extend(p.candidates.iter().copied());
                 merged_any = true;
                 continue;
             }

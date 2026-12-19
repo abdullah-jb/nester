@@ -1,6 +1,7 @@
 //! `nest-cli`: headless front-end for testing, benchmarking and batch runs (PLAN D13).
 
 mod corpus;
+mod import_cmd;
 
 use clap::{Parser, Subcommand};
 use std::path::PathBuf;
@@ -26,6 +27,18 @@ enum Command {
         #[arg(long, default_value = "testdata/dxf/synthetic")]
         out: PathBuf,
     },
+    /// Import DXF files (or folders of DXF files) and print the import report.
+    Import {
+        /// DXF files or folders.
+        #[arg(required = true)]
+        paths: Vec<PathBuf>,
+        /// Print the reports as JSON.
+        #[arg(long)]
+        json: bool,
+        /// Answer every question automatically (every `Ask` setting becomes `Auto`).
+        #[arg(long)]
+        auto: bool,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -41,6 +54,9 @@ fn main() -> anyhow::Result<()> {
         Command::GenCorpus { out } => {
             let n = corpus::generate(&out)?;
             println!("wrote {n} corpus files to {}", out.display());
+        }
+        Command::Import { paths, json, auto } => {
+            print!("{}", import_cmd::run(&paths, json, auto)?);
         }
     }
     Ok(())

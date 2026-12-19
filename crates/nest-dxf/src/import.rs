@@ -19,7 +19,8 @@ pub enum ArrangedMode {
 }
 
 /// Questions for the import dialog (`Ask` modes and always-ask cases).
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(tag = "question", rename_all = "snake_case")]
 pub enum Question {
     /// Remove the detected sheet border? (provisional answer in the result)
     SheetBorder {
@@ -71,6 +72,8 @@ pub struct ImportedPart {
     pub symmetry: u32,
     /// The mirror image equals the part up to a rotation.
     pub mirror_symmetric: bool,
+    /// Indices of the part candidates (drawing objects) this part was built from.
+    pub candidates: Vec<usize>,
 }
 
 /// Result of importing one file.
@@ -222,8 +225,8 @@ pub fn import_bytes(data: &[u8], file_name: &str, opts: &ImportOptions) -> FileI
         fi.arranged = Some(mode);
         match mode {
             ArrangedMode::Split => {
-                for c in &cands {
-                    parts_out.push(part_from(c, String::new()));
+                for (k, c) in cands.iter().enumerate() {
+                    parts_out.push(part_from(c, k));
                 }
             }
             ArrangedMode::Block => {
@@ -235,14 +238,15 @@ pub fn import_bytes(data: &[u8], file_name: &str, opts: &ImportOptions) -> FileI
                     g.texts.extend(c.geometry.texts.iter().cloned());
                     pend.extend(c.pending_marks.iter().cloned());
                 }
-                let mut p = part_from(&cands[0], String::new());
+                let mut p = part_from(&cands[0], 0);
                 p.geometry = g;
                 p.pending_marks = pend;
+                p.candidates = (0..cands.len()).collect();
                 parts_out.push(p);
             }
         }
     } else if let Some(c) = cands.first() {
-        parts_out.push(part_from(c, String::new()));
+        parts_out.push(part_from(c, 0));
     }
 
     // Stage 13 (part 2): identical parts → quantities (T1.8 fills in the grouping).
@@ -262,6 +266,35 @@ pub fn import_bytes(data: &[u8], file_name: &str, opts: &ImportOptions) -> FileI
             Mode::Off => {}
         }
     }
+
+    // Issues and questions found per candidate now point at the final parts.
+    let mut part_of = vec![None; cands.len()];
+    for (k, p) in parts_out.iter().enumerate() {
+        for &c in &p.candidates {
+            if let Some(slot) = part_of.get_mut(c) {
+                *slot = Some(k);
+            }
+        }
+    }
+    for i in &mut issues {
+        if let Some(c) = i.part {
+            i.part = part_of.get(c).copied().flatten();
+        }
+    }
+    let mut questions = Vec::with_capacity(fi.questions.len());
+    for q in fi.questions.drain(..) {
+        let q = match q {
+            Question::TinyContours { part } => match part_of.get(part).copied().flatten() {
+                Some(part) => Question::TinyContours { part },
+                None => continue,
+            },
+            other => other,
+        };
+        if !questions.contains(&q) {
+            questions.push(q);
+        }
+    }
+    fi.questions = questions;
 
     // Names.
     let n = parts_out.len();
@@ -286,9 +319,9 @@ pub fn import_bytes(data: &[u8], file_name: &str, opts: &ImportOptions) -> FileI
     fi
 }
 
-fn part_from(c: &PartCandidate, name: String) -> ImportedPart {
+fn part_from(c: &PartCandidate, index: usize) -> ImportedPart {
     ImportedPart {
-        name,
+        name: String::new(),
         geometry: c.geometry.clone(),
         quantity: 1,
         instances: vec![Affine2::IDENTITY],
@@ -297,6 +330,7 @@ fn part_from(c: &PartCandidate, name: String) -> ImportedPart {
         mirror_of: None,
         symmetry: 1,
         mirror_symmetric: false,
+        candidates: vec![index],
     }
 }
 

@@ -354,3 +354,47 @@ fn symmetry_of_simple_parts() {
     let fi = import("bulges", &ImportOptions::all_auto());
     assert!(fi.parts[0].mirror_symmetric);
 }
+
+#[test]
+fn every_issue_code_is_triggered_by_the_corpus() {
+    let mut seen = std::collections::BTreeSet::new();
+    for (name, _) in cases() {
+        for opts in [ImportOptions::default(), ImportOptions::all_auto()] {
+            let fi = import(&name, &opts);
+            seen.extend(fi.issues.iter().map(|i| i.code));
+        }
+    }
+    let missing: Vec<&str> = nest_dxf::IssueCode::ALL
+        .iter()
+        .filter(|c| !seen.contains(*c))
+        .map(|c| c.as_str())
+        .collect();
+    assert!(missing.is_empty(), "not triggered: {missing:?}");
+}
+
+#[test]
+fn report_is_consistent_and_serializes() {
+    for (name, _) in cases() {
+        let fi = import(&name, &ImportOptions::default());
+        let r = nest_dxf::ImportReport::new(&fi);
+        assert_eq!(r.parts.len(), fi.parts.len());
+        assert_eq!(r.issues.len(), fi.issues.len());
+        assert_eq!(
+            r.stats.errors + r.stats.warnings + r.stats.infos,
+            r.issues.len()
+        );
+        for i in &r.issues {
+            if let Some(p) = i.part {
+                assert!(p < r.parts.len(), "{name}: issue {} part {p}", i.code);
+            }
+        }
+        for q in &r.questions {
+            if let Question::TinyContours { part } = q {
+                assert!(*part < r.parts.len(), "{name}");
+            }
+        }
+        let json = serde_json::to_string(&r).unwrap();
+        let back: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(back["file"], serde_json::Value::from(format!("{name}.dxf")));
+    }
+}

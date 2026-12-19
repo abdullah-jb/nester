@@ -14,6 +14,7 @@ pub mod issue;
 pub mod options;
 pub mod parts;
 pub mod read;
+pub mod report;
 pub mod structure;
 pub mod tags;
 pub mod text;
@@ -24,6 +25,7 @@ pub use issue::{Issue, IssueCode, Location, Severity};
 pub use options::{ImportOptions, LayerRule, Mode, Role, Units};
 pub use parts::{PartCandidate, Tree};
 pub use read::{Flat, Geom, Item, LayerInfo, Source, UnitsInfo, read, read_guarded};
+pub use report::{ImportReport, IssueReport, PartMetrics, PartReport};
 
 /// Crate version, for diagnostics.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
