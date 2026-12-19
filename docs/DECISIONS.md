@@ -612,3 +612,21 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Restore | `backup::restore(library, backup)`: library closed; the backup is opened read-only and integrity-checked first; the current library is kept as `library-before-restore-<time>.sqlite`; WAL/SHM files removed | A wrong restore can be undone |
 | Maintenance | `backup::on_start`: daily backup + integrity check when the last one is ≥ 7 days old (time in `meta`) | §12 weekly integrity check |
 | Single instance | `InstanceLock::acquire`: OS file lock on `nest.lock` (`File::try_lock`, released by the OS if the app dies); a second launch writes `focus.request`, the running app polls `focus_requested()` and comes to the front | §12; no IPC dependency; file forwarding is v1.x |
+
+---
+
+## ADR-031 — Professional GUI on Iced (T4.1–T4.7, first pass)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (owner asked for a complete professional GUI now; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| T4.0 mockup gate | Skipped for this pass: the owner asked directly for a working professional GUI ("make it pro"); the design system lives in `nest-app/src/theme.rs` (tokens, dark/light, Okabe-Ito part palette) and the owner reviews the real app instead of HTML mockups | Owner request; a running app is a better review object than mockups at this stage |
+| Fonts and icons | Inter Regular/SemiBold (OFL) for Latin, bundled Noto Sans Arabic, Lucide icon font subset (ISC, 29 KB; layout tables removed before subsetting) | Consistent look on every Windows PC; no system font dependency |
+| Text | Fluent (`i18n/en.ftl`, `i18n/ar.ftl`), Arabic falls back to English per key; a test fails when a key used in the code is missing from either file; layout is not mirrored (D4) | PLAN §11.8, D4 |
+| Canvas | `iced::widget::canvas` with a cached sheet layer and an uncached overlay (hover, selection, scale bar, cursor), LOD boxes below 4 px, even-odd fill. Replaces the T0.6 instanced GPU shader | Simpler and works on both wgpu and tiny-skia; the GPU path returns if the 10,000-placement target (T4.2) is missed on the owner's PC |
+| Canvas text | Every canvas label starts with U+200E (left-to-right mark) and has a finite layout width | cosmic-text lays out a right-to-left paragraph with infinite width off-screen (and overflows in debug builds) |
+| State | App-local undo/redo of job snapshots (edits of the same field within 1 s merge), background threads for import, engine run, validation and export; polled every 50 ms only while busy | Keeps the UI responsive now; moves to `nest_core::commands` / `nest_core::tasks` (T3.4/T3.5) in the next pass |
+| Settings | `AppSettings` (typed, serde, unknown keys kept) in `%APPDATA%\Nest\settings.json`, written atomically; a broken file is renamed `settings.broken.json` and defaults are used | Never lose or crash on a settings file; moves to the layered settings (T3.1) in the next pass |
+| Run | Nest freezes a plan (items, names, geometry) so edits during a run do not change it; edits after a result mark it stale (banner); Improve runs again with a new seed and keeps the better result; exact validation runs after every run and gates export | R8, R9, PLAN §11.6 |
+| Not yet done | TSV paste and batch edit (T4.4), settings search/export/import, presets UI and first-run wizard (T4.5), lock/move editing on the canvas, editors for machine profile (T4.8) | Next pass, after the owner's first check |

@@ -1304,7 +1304,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [x] T1.11 · [x] T1.12
 **Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [x] T2.8 · [x] T2.9 · [x] T2.10 · [ ] T2.11 (M1: built, waiting for owner check)
 **Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [x] T3.4 · [x] T3.5 · [x] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
-**Phase 4** — [ ] T4.0 · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate
+**Phase 4** — [ ] T4.0 (skipped at owner request, ADR-031) · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate (T4.1–T4.7 first pass built, waiting for owner check)
 **Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
 **Phase 6** — [ ] T6.1 · [ ] T6.2 · [ ] T6.3 · [ ] T6.4 · [ ] T6.5 · [ ] gate
 **Phase 7** — [ ] T7.1 · [ ] T7.2 · [ ] T7.3 · [ ] T7.4
@@ -1346,6 +1346,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T3.4 · nest_core::commands: Doc {job, solution}, data-only Command enum (item edits, add/remove/move items with result renumbering, job settings, set pose with drag merging, lock, remove placements to unplaced, apply result), History (limit 500, redo cleared, jump_to, i18n labels); property test apply→revert = identity incl. failed applies, undo-all/redo-all; found and fixed a duplicate-target revert bug; ADR-025.
 - 2026-12-19 · T3.5 · nest_core::tasks (TaskManager: spawn returns at once, progress, cooperative cancel, list for the status bar, panics → Failed; EngineRunner: engine on its own thread, Improved ≤4/s with final flush, Progress ≤10/s, Stop delivers the best) and nest_store::actor (one store thread, closure requests with one-shot replies, panics isolated); tests: spawn < 50 ms, cancel < 100 ms, stop < 500 ms debug, queued calls don't block; ADR-026.
 - 2026-12-19 · T3.6 · nest_core::recovery (AppPaths per §12, write_atomic, recovery\\<key>.json.zst with format/version, pending() newer than saved, Autosaver, InstanceLock via File::try_lock + focus.request) and nest_store::backup (daily VACUUM INTO keep 14, backup_now, restore with integrity check and pre-restore copy, weekly integrity on start); killed-process test (child autosaves, gets killed, complete state restored); serde on Job/JobItem; ADR-027.
+- 2026-12-19 · T4.1–T4.7 (first pass) · ⏳ **Waiting for owner check.** New Iced GUI replacing the T0.6 prototype: toolbar, quick bar, parts panel with overrides, canvas (sheets, margins, used length, remnant, hover, selection, scale bar), import dialog with questions and layer roles, settings window (9 pages), live nesting with Stop/Improve/unplaced fixes, exact check gating export, export dialog (DXF/PNG/manifest), English + Arabic. Still open: TSV paste, batch edit, settings search/presets/wizard, canvas editing, T4.8 editors. ADR-031.
 
 ---
 
