@@ -80,6 +80,18 @@ impl Frame {
         self.span(r, c, self.fill == Axis::Y)
     }
 
+    /// The part of `c` within `len` of the start side along the fill axis.
+    pub fn fill_window(&self, c: &IRect, len: Um) -> IRect {
+        let mut r = *c;
+        match (self.fill, self.starts_at_max(self.fill == Axis::X)) {
+            (Axis::X, false) => r.max.x = c.min.x + len,
+            (Axis::X, true) => r.min.x = c.max.x - len,
+            (Axis::Y, false) => r.max.y = c.min.y + len,
+            (Axis::Y, true) => r.min.y = c.max.y - len,
+        }
+        r
+    }
+
     /// Length of `c` along the fill axis.
     pub fn fill_len(&self, c: &IRect) -> Um {
         if self.fill == Axis::X {

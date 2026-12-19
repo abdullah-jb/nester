@@ -364,6 +364,43 @@ impl Problem {
         false
     }
 
+    /// Places one instance on an open sheet (first fit, from `from_sheet`), never opening a new one.
+    pub fn place_on_open(
+        &self,
+        layout: &mut Layout,
+        item: usize,
+        from_sheet: usize,
+        pick: &mut dyn FnMut(usize) -> usize,
+    ) -> bool {
+        if self.never[item].is_some() {
+            return false;
+        }
+        let poses = &self.poses[item];
+        for sh in layout.sheets.iter_mut().skip(from_sheet) {
+            if !self.fits[item][sh.spec] {
+                continue;
+            }
+            let ranked = sh.state.ranked_poses(poses, RANKED);
+            if !ranked.is_empty() {
+                let ch = ranked[pick(ranked.len()).min(ranked.len() - 1)];
+                sh.state
+                    .add(item, Some(ch.pose), &poses[ch.pose], ch.at, false);
+                return true;
+            }
+        }
+        false
+    }
+
+    /// The container of a sheet kind.
+    pub fn container(&self, spec: usize) -> &Container {
+        &self.containers[spec]
+    }
+
+    /// The grid cell size used for new sheets.
+    pub fn cell(&self) -> Um {
+        self.cell
+    }
+
     /// Constructive placement of instances in order around the locked sheets (PLAN §8.5).
     pub fn construct(&self, order: &[usize]) -> Layout {
         self.construct_until(order, &|| false)

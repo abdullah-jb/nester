@@ -103,6 +103,18 @@ pub enum Objective {
     ShortestLength,
 }
 
+/// What to do with the last sheet (`nest.last_sheet`, PLAN §8.7).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum LastSheet {
+    /// Push the parts to the start side so the remnant is one clean rectangle.
+    #[default]
+    Compact,
+    /// Compact, then fill dead zones with filler parts (v2; behaves like `Compact` until then).
+    Fill,
+    /// Keep the sheet as constructed.
+    None,
+}
+
 /// Engine settings for one material group.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NestConfig {
@@ -114,6 +126,8 @@ pub struct NestConfig {
     pub fill_dir: Axis,
     /// Objective.
     pub objective: Objective,
+    /// Last-sheet strategy.
+    pub last_sheet: LastSheet,
     /// Smallest useful remnant (width, length) in µm (`filler.min_remnant_w_mm`, `filler.min_remnant_l_mm`).
     pub min_remnant: (Um, Um),
 }
@@ -125,6 +139,7 @@ impl Default for NestConfig {
             start_corner: Corner::default(),
             fill_dir: Axis::default(),
             objective: Objective::default(),
+            last_sheet: LastSheet::default(),
             min_remnant: (200_000, 300_000),
         }
     }

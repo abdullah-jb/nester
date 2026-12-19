@@ -367,6 +367,29 @@ impl Container {
         self.regions.is_empty()
     }
 
+    /// The free area restricted to a rectangle (closed), e.g. the first `L` µm along the fill axis for
+    /// last-sheet compaction.
+    pub fn restricted(&self, keep: IRect) -> Result<Container, GeomError> {
+        let rect = IPolyHoles {
+            outer: IPoly::new(vec![
+                keep.min,
+                IP::new(keep.max.x, keep.min.y),
+                keep.max,
+                IP::new(keep.min.x, keep.max.y),
+            ]),
+            holes: Vec::new(),
+        };
+        let shapes: Vec<IPolyHoles> = self.regions.iter().map(|b| b.shape.clone()).collect();
+        let cut = ops::intersection(&shapes, std::slice::from_ref(&rect))?;
+        let regions: Vec<Body> = cut.into_iter().map(Body::new).collect();
+        let bbox = regions.iter().fold(IRect::EMPTY, |b, r| b.union(r.bbox));
+        Ok(Container {
+            regions,
+            zones: self.zones.clone(),
+            bbox,
+        })
+    }
+
     /// The free-area pieces (for drawing and tests).
     pub fn regions(&self) -> impl Iterator<Item = &IPolyHoles> {
         self.regions.iter().map(|b| &b.shape)

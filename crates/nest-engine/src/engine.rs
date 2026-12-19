@@ -1,6 +1,7 @@
 //! Run API (PLAN §6.5): nests every material group on a background thread and reports events.
 
-use crate::optimize::{CancelToken, Limits, OptConfig, improve};
+use crate::finish::{eliminate, last_sheet};
+use crate::optimize::{CancelToken, Limits, OptConfig, Rng, improve};
 use crate::problem::{EngineError, GroupRequest, Problem};
 use crate::shapes::ShapeCache;
 use crate::solution::{GroupSolution, Solution};
@@ -192,6 +193,14 @@ pub fn nest(
             });
         });
         iterations += n;
+        // sheet elimination and the last-sheet strategy (PLAN §8.7)
+        let stop = || cancel.is_cancelled();
+        let mut rng = Rng::new(
+            seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)
+                .wrapping_add(g as u64),
+        );
+        let best = eliminate(p, best, &mut rng, &stop);
+        let best = last_sheet(p, best, &mut rng, &stop);
         sols[g] = p.solution(&best);
     }
     Ok(Solution { groups: sols, seed })

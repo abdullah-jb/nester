@@ -445,3 +445,21 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Cancel and time limits | Checked before every placement; an interrupted iteration is dropped, the best complete layout is returned | Measured 1–8 ms from cancel to return (release) |
 | Groups | `nest`/`run` construct every group, send the constructive result as the first `Improved` event, then improve the groups one after another; time is shared in proportion to instance counts | PLAN §8.1 |
 | Gravity budget | Best 4 free candidates per pose, then the best 12 over all poses get gravity (was 16 per pose) | Same corpus result, about 2× faster decoding |
+
+---
+
+## ADR-017 — Sheet elimination and last-sheet compaction (T2.8)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| When | After the improvement loop of each group: elimination, then the last-sheet strategy; both only stop on cancel (not on the time limit) and use bounded, seeded work | PLAN §8.1 pipeline; results stay reproducible |
+| Elimination | Up to 12 attempts per sheet: attempt 1 places the last sheet's parts on earlier sheets (largest first); later attempts also ruin a random region of a random earlier sheet and use randomized placement. Never opens a sheet; skipped when the earlier sheets' free-area bound is too small; repeated while it succeeds | PLAN §8.7 |
+| Compaction | Binary search (≤ 8 steps, stop under 1 mm) on the used length `L`: the container is intersected with the first `L` along the fill axis and the sheet's parts are packed again (largest first, then one shuffled order). The result moves back onto a full-size container | PLAN §8.7; the full container keeps later editing free |
+| Locked sheets | Neither step touches a sheet with locked parts | PLAN §6.5 |
+| `fill` | Behaves like `compact` until the filler (v2) exists | PLAN §9.1 |
+| Safety | Both steps keep the old layout unless the objective improves | Never worse |
+
+### Numbers
+- Test sheet (7 parts spread along 880 mm of a 1000 × 500 sheet): compacted to 351 mm, remnant 647 × 500 mm reported.
