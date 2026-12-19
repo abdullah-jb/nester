@@ -5,3 +5,5 @@ testdata/dxf/real/*
 *.sqlite-wal
 *.sqlite-shm
 /out/
+spikes/*/target/
+spikes/*/Cargo.lock

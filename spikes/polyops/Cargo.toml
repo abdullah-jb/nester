@@ -1,0 +1,13 @@
+# Standalone spike (T0.4), outside the main workspace so its C++ dependency (clipper2)
+# does not slow down normal builds. Run: cargo run --release --manifest-path spikes/polyops/Cargo.toml
+[package]
+name = "spike-polyops"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[workspace]
+
+[dependencies]
+i_overlay = "9.3"
+clipper2 = "0.6"

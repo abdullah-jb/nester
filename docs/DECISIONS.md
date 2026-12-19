@@ -83,3 +83,39 @@ Write our own DXF reader and writer in `nest-dxf` (T1.4, T1.10). Keep `dxf` 0.6 
 ### Action items
 1. [ ] T1.4: tokenizer (ASCII + binary, line numbers), header, layers, blocks, entities, code pages.
 2. [ ] T1.10: writer R12/R2000; round-trip tests read our output with both our reader and the `dxf` crate.
+
+---
+
+## ADR-002 — Polygon boolean operations and offsetting: `i_overlay`
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run) · **Spike:** T0.4, data in `docs/spikes/T0.4-polyops.md`
+
+### Context
+We need integer (µm) polygon offsetting with round joins (collision-shape inflation, PLAN §8.2 step 3), union (self-intersection repair, pair clusters, composites) and difference (containers with forbidden zones, filler free space). Results feed conservative collision shapes, so the error must be bounded and covered by `SAFETY = 5 µm`.
+
+### Options considered (1000 random simple polygons, avg 63 vertices, offset +1 mm, chord error ≤ 1 µm)
+
+| Dimension | `i_overlay` 9.3 (pure Rust, MIT/Apache) | `clipper2` 0.6 (FFI to C++ Clipper2, MIT/Apache + BSL) |
+|---|---|---|
+| Offset time | 315 µs / polygon | **171 µs** / polygon |
+| Offset validity | 0 invalid, 0 not containing the input | 0 invalid, 0 not containing the input |
+| Offset accuracy | max vertex deviation 2.3 µm; max edge inward 1.7 µm | max vertex deviation 2.6 µm; max edge inward 1.9 µm |
+| Union / difference of 1000 pairs | **46 ms / 34 ms** | 58 ms / 47 ms |
+| Union of 1000 polygons at once | **0.95 s** | 2.27 s |
+| Area identity error (relative) | 1.9e-5 | 2.3e-5 |
+| Build | Pure Rust, integer math by default (bit-reproducible across machines) | Needs a C++ compiler (MSVC on Windows), `unsafe` FFI, slower CI builds |
+
+### Trade-off analysis
+Both libraries are correct on this test (identical contour counts and areas). `clipper2` offsets about 1.8× faster, but offsetting happens once per part, angle and spacing and is cached (§8.2 step 7), so 0.3 ms per polygon is not on the hot path. `i_overlay` is faster on booleans (the operations repeated during nesting, part-in-part and filler), is pure Rust (no C++ toolchain, no FFI), and its default integer math keeps results identical across machines, which supports determinism (G8).
+
+### Decision
+Use **`i_overlay` 9.x** in `nest-geom`, with `i32` coordinates in µm at the call boundary (sheets up to ±2,147 m fit; the engine keeps `i64` µm elsewhere) and `MathMode::Integer`.
+
+### Consequences
+- Easier: no C++ toolchain; deterministic results; one dependency for offset + booleans.
+- Offset error up to ~2.6 µm (chord sagitta + integer rounding) is covered by SAFETY; T1.3 property tests must assert "inflated ⊇ original grown by spacing/2" with that tolerance.
+- Booleans snap intersection points to the µm grid: always grow derived collision shapes by ≥ 1 µm when exactness matters.
+- `clipper2` stays as the documented alternative (spike kept in `spikes/polyops`).
+
+### Action items
+1. [ ] T1.3: wrap `i_overlay` behind `nest-geom` functions (`inflate`, `union`, `difference`) so the library can be swapped.
