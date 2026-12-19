@@ -636,3 +636,14 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Panic hook | `install_panic_hook()` logs every panic with thread, `file:line` and a forced backtrace; in debug builds the default hook still prints | One place sees every panic, also on worker threads |
 | Caught panics | Tasks, the engine runner and the store actor already run inside `catch_unwind` (T3.5); `report_task_panic` logs which task failed and queues a `Problem` (at most 100); the UI polls `take_problems()` and shows "Something went wrong… your work is safe" with "Create problem report" | G9; T3.8 "a panic in a worker is logged and reported without closing the app" |
 | Problem report | `problem_report(input, out)`: a zip (`zip` crate, deflate only, pure Rust) with `system.txt` (version, OS, CPU threads, time, problems of this session, the user's note), the newest 3 log files, `settings.json`, and the job's DXF files **only when the user ticks "include DXF files"**; files over 50 MB are skipped | The owner's drawings stay private unless they choose to share them |
+
+## ADR-030 — Headless end-to-end test (T3.9)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Where | `crates/nest-store/tests/e2e.rs` (an integration test of the highest headless crate; `nest-dxf` is a dev-dependency only) | It touches every layer below the UI (importer, library, job, engine runner, validation, store, export) without a GUI dependency, so it runs in the Linux and Windows CI jobs |
+| Scenario | S1 without UI: four synthetic corpus files (12 + 3 × 3 pieces) → library parts and revisions → stored job → library reopened, job rebuilt from the stored revisions → nest through `EngineRunner` (seed 7, 40 iterations, no time limit, 2 threads) → exact validation with zero errors and every piece placed → saved nest version → library reopened, version loaded and validated again → export with the default settings → every written DXF imports again and holds every piece | Each step uses the same public API the GUI uses, so a break anywhere fails CI |
+| Determinism | A second run of the same plan must give an equal `Solution`, and its export byte-identical DXFs | CLAUDE.md "same input + fixed seed + iteration limit ⇒ identical output" |
+| Speed | Iteration limit only (no clock), ~1.5 s in a debug build | Stable on slow CI runners |

@@ -20,6 +20,7 @@ serde_json.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]
+nest-dxf.workspace = true
 tempfile = "3"
 rusqlite.workspace = true
 
