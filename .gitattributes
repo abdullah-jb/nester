@@ -1,3 +1,4 @@
 testdata/dxf/** -text
 *.rs text eol=lf
 samples/** -text
+*.bat text eol=crlf

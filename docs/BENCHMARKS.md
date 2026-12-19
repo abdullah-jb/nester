@@ -61,3 +61,57 @@ Test job `crates/nest-engine/tests/c2f.rs` (34 instances: plates with holes, two
   meant for parts that need it (odd shapes, parts that only fit diagonally); the improvement loop then works
   on the result. To revisit with the quick suite (T2.11): bias toward axis-aligned angles unless an odd angle
   gains clearly.
+
+## 2026-12-19 — T2.11 baseline: `nest-cli bench` (release, 4 threads, 8 logical workers, seed 1)
+
+Instances (details in `.claude/skills/nest-bench/SKILL.md`): ESICUP strip packing (no spacing or margins; length in
+the instance's units; utilization = part area / (strip height × length)); `-bins` = the same parts on square sheets
+(side = strip height, fewest sheets); `corpus-1x` / `corpus-4x` = the synthetic corpus (quantity capped at 3, ×1 or
+×4) on 3000 × 1500 / 2500 × 1250 mm sheets, spacing 2 mm, edge 5 mm, rotation 90° + smart angles. Every layout passes
+the exact validator; results are identical with 1, 3 or 4 threads.
+
+**Quick suite** (200 iterations per instance, CI; baseline `testdata/bench/baseline-quick.json`), 2.7 s in total:
+
+| Instance | Kind | Pieces | Sheets | Length (constructive → final) | Utilization | Time (s) |
+|---|---|---:|---:|---|---:|---:|
+| shapes0 | strip | 43 | 1 | 82.7 → 73.7 | 54.1 % | 0.09 |
+| jakobs1 | strip | 25 | 1 | 14.0 → 13.0 | 75.4 % | 0.15 |
+| fu | strip | 12 | 1 | 43.0 → 36.0 | 79.2 % | 0.05 |
+| dagli | strip | 30 | 1 | 73.7 → 69.0 | 73.3 % | 0.11 |
+| trousers-bins | sheets | 64 | 5 | 590.0 → 560.0 | 55.1 % | 0.17 |
+| corpus-1x | sheets | 50 | 1 | 649.1 → 629.1 | 18.1 % | 0.63 |
+| corpus-4x | sheets | 200 | 2 | 460.2 → 448.2 | 52.0 % | 1.50 |
+
+**Full suite** (2000 iterations per instance), 31 s in total:
+
+| Instance | Kind | Pieces | Sheets | Length (constructive → final) | Utilization | Time (s) |
+|---|---|---:|---:|---|---:|---:|
+| albano | strip | 24 | 1 | 12131.4 → 10724.3 | 81.2 % | 0.57 |
+| dagli | strip | 30 | 1 | 73.7 → 66.2 | 76.4 % | 0.76 |
+| fu | strip | 12 | 1 | 43.0 → 34.0 | 83.8 % | 0.36 |
+| jakobs1 | strip | 25 | 1 | 14.0 → 13.0 | 75.4 % | 1.05 |
+| mao | strip | 20 | 1 | 1965.2 → 1936.9 | 76.1 % | 1.13 |
+| marques | strip | 24 | 1 | 83.7 → 82.4 | 83.9 % | 1.02 |
+| shapes0 | strip | 43 | 1 | 82.7 → 73.0 | 54.6 % | 0.64 |
+| shirts | strip | 99 | 1 | 71.9 → 67.6 | 79.9 % | 2.43 |
+| swim | strip | 48 | 1 | 7871.9 → 7207.5 | 61.4 % | 2.70 |
+| trousers | strip | 64 | 1 | 286.0 → 269.0 | 81.0 % | 1.50 |
+| albano-bins | sheets | 24 | 3 | 2705.0 → 2676.0 | 59.2 % | 0.39 |
+| shirts-bins | sheets | 99 | 2 | 330.0 → 295.1 | 67.5 % | 1.86 |
+| swim-bins | sheets | 48 | 2 | 2623.9 → 1939.7 | 38.5 % | 2.23 |
+| trousers-bins | sheets | 64 | 5 | 590.0 → 560.0 | 55.1 % | 0.94 |
+| corpus-1x | sheets | 50 | 1 | 649.1 → 629.1 | 18.1 % | 3.01 |
+| corpus-4x | sheets | 200 | 2 | 460.2 → 447.4 | 52.0 % | 10.07 |
+
+Notes:
+- T2.7 (improvement loop): every instance improves on the constructive result, e.g. albano 12131 → 10724 (−12 %),
+  fu 43 → 34 (−21 %), swim-bins last sheet 2624 → 1940 mm.
+- T2.8 (sheet elimination): no instance here loses a sheet. On `trousers-bins` (5 sheets, 55 %), a run limited to
+  4 sheets still leaves parts out after 2000 iterations, so the 5th sheet is not removable by this engine yet. The
+  reduction shown in the T2.8 test (880 → 351 mm) is a compaction; sheet removal is covered by unit tests only.
+  Remnants are reported per sheet by `nest-cli nest`.
+- T2.9 (coarse-to-fine) with the improvement loop, synthetic corpus as found (66 pieces, 3000 × 1500 mm, 200
+  iterations): step 90° 719.4 mm in 0.9 s, step 5° 719.1 mm in 6.7 s, step 1° 712.8 mm in 9.8 s. Fine angles now
+  give a slightly better layout but cost ~10× the time.
+- For scale only (not a target): published best strip densities on these instances are much higher (often
+  85–90 %). The quick suite is for regressions; quality work comes later (PLAN §8).

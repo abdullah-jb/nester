@@ -494,3 +494,22 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 
 ### Numbers
 - 31 L-shapes (200 × 200, 100 mm arms) on 1500 × 1000 sheets: last-sheet used length 1232.5 mm with pairs vs 1326.4 mm without (constructive); the paired layout passes the validator with tol 0.
+
+---
+
+## ADR-020 — CLI nesting and benchmarks (T2.11, milestone M1)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| `nest-cli nest` input | Files or folders (not recursive); every import question gets its automatic answer (as `import --auto`); quantity from the file (instances found, or `_x5` style names), `--qty` overrides | No dialog in a CLI; the import report stays available through `nest-cli import` |
+| Defaults | Sheet 3000 × 1500 mm (fills along x), spacing 2 mm, edge 5 mm (PLAN Q5, Q9), rotation step 90° + smart angles, pairs from 10, objective fewest sheets, last sheet compact, quality normal (30 s), seed from the clock (printed) | PLAN §3 and §4.6 defaults; every one is a flag |
+| Output folder | Default: a new `nest-output` folder next to the input (`nest-output (2)`… when it exists), so runs never mix or overwrite; `--out` writes into the given folder and replaces files there | Never delete or mix the owner's files |
+| Output files | One DXF per distinct sheet layout (`export.file_pattern`, CLI default `{job}_S{n}_x{repeat}` because material and thickness are optional here), a PNG per layout (part numbers), `{job}_manifest.csv`, `parts.txt` (number → part), `nest-summary.json` | PLAN §10.2, `features.manifest` on |
+| Validation | Exact validator (tolerance 1 µm) before writing; on errors nothing is written and the command fails, unless `--force` (prints a warning) | `validate.block_export_on_error = true` default, R9 |
+| `nest-quick.bat` | Next to `nest-cli.exe` (in the Windows artifact); drag a folder or files onto it; settings in variables at the top; opens the output folder (`--open`) | M1: the owner runs it without a terminal |
+| Bench instances | 10 ESICUP strip instances (spacing and margins 0; strips under 500 units scaled ×10 so parts have realistic mm sizes; shortest length), `-bins` variants (square sheets of the strip height, fewest sheets), corpus jobs (×1 and ×4) | PLAN §14.3; strips test quality, bins and the corpus test multi-sheet logic with real margins |
+| Bench runs | Iteration-limited (quick 200, full 2000), seed 1, no time limit: identical results on any machine and thread count | Determinism (CLAUDE.md) makes regressions visible |
+| Regressions | Against `testdata/bench/baseline-quick.json`: more unplaced or sheets, length > 0.5 % longer, or > 50 % slower → GitHub warning, never a failure; an invalid or incomplete layout fails CI | PLAN §14.5 "regression = warning" |
+| Full suite | `bench.yml`, manual and nightly | PLAN §15.2 |
