@@ -625,3 +625,14 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Checks | Tests parse both files with `fluent-syntax`; every core key exists in English; Arabic is a subset; every Simple-mode setting has an Arabic label; `cmd-`/`task-`/`reason-` literals in core sources exist | "en.ftl complete; ar.ftl skeleton" |
 | Hard-coded strings | `crates/nest-core/tests/ui_strings.rs` scans `crates/nest-app/src` for literals with words passed to widgets (`text`, `button`, `tooltip`, `title`, …) or `format!` for them; `// i18n-ok: reason` marks non-text literals; runs in `cargo test --workspace` on Linux and Windows CI | §14.5 "hard-coded UI string check" without a separate CI step |
 | Units | `nest_core::units`: `Units { Mm, Inch }`, `fmt_length/size/area/percent/angle/weight/duration`, thin-space thousands, trailing zeros trimmed, inches get two more decimals; `parse_length` accepts `12,5`, `12.5 mm`, `1.2cm`, `1 1/2"`, Arabic-Indic digits | G10: display only, internals stay mm/µm; D4: digits stay Western |
+
+## ADR-029 — Logging, panic handling and problem reports (T3.8)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Logs | `tracing` + `tracing-subscriber` (fmt, no ANSI, thread names) + `tracing-appender` daily rolling `logs\nest.YYYY-MM-DD.log`, 14 files kept, non-blocking writer thread; `init_logging(dir, verbose)` returns a guard that flushes on exit | §6.1, §12 "rolling daily files, kept 14 days"; logging never blocks the UI |
+| Panic hook | `install_panic_hook()` logs every panic with thread, `file:line` and a forced backtrace; in debug builds the default hook still prints | One place sees every panic, also on worker threads |
+| Caught panics | Tasks, the engine runner and the store actor already run inside `catch_unwind` (T3.5); `report_task_panic` logs which task failed and queues a `Problem` (at most 100); the UI polls `take_problems()` and shows "Something went wrong… your work is safe" with "Create problem report" | G9; T3.8 "a panic in a worker is logged and reported without closing the app" |
+| Problem report | `problem_report(input, out)`: a zip (`zip` crate, deflate only, pure Rust) with `system.txt` (version, OS, CPU threads, time, problems of this session, the user's note), the newest 3 log files, `settings.json`, and the job's DXF files **only when the user ticks "include DXF files"**; files over 50 MB are skipped | The owner's drawings stay private unless they choose to share them |
