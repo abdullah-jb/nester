@@ -227,6 +227,18 @@ impl Job {
         u
     }
 
+    /// Copies every job-level field of `other` (settings, name, sheet…) but keeps this job's items and
+    /// id counter (used by the undoable "change job settings" command).
+    pub fn set_settings_from(&mut self, other: &Job) {
+        let items = std::mem::take(&mut self.items);
+        let next = self.next_uid.max(other.next_uid);
+        *self = Job {
+            items,
+            next_uid: next,
+            ..other.clone()
+        };
+    }
+
     /// Material label of an item.
     pub fn item_material<'a>(&'a self, it: &'a JobItem) -> &'a str {
         it.material.as_deref().unwrap_or(&self.material)

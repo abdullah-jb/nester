@@ -2225,6 +2225,7 @@ dependencies = [
  "nest-engine",
  "nest-geom",
  "nest-render",
+ "proptest",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

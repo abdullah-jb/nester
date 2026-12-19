@@ -567,3 +567,18 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Nest versions | `save_nest_version` = new version number, `nest_parts` rows for search, sheet status list sized to the layouts | §12 "Ctrl+S writes a new nest version" |
 | Deletion | Materials and parts are archived, never deleted; built-in presets are read-only | R2, R8 |
 | Integrity | `integrity_check()` = `PRAGMA integrity_check` + FTS5 integrity + `foreign_key_check` | §12 weekly check |
+
+## ADR-025 — Commands and undo (T3.4)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Model | `nest_core::commands::Doc { job, solution }`; `Command` is an enum; `apply` records the replaced values inside the command, `revert` puts them back | Data-only commands are easy to test, compare and show in the history panel; redo = apply again |
+| Commands | Item field edits (name, qty, priority, material, rotation, grain, mirror, skip), add/remove items, move a row, job settings, set pose (move/rotate/mirror), lock/unlock, remove placements (to unplaced, counting sheet repeats), apply nest result | §11.7 list; manual-editing commands of Phase 5 build on `SetPose`/`SetLocked`/`RemovePlacements` |
+| Item ids in results | The solution's item ids are job-table indices (as `Job::plan` makes them): removing or moving rows renumbers the placements and unplaced entries in the same command | Placements never point at the wrong part after a table edit |
+| Errors | A command whose target does not exist returns an error and leaves the document untouched | Never a half-applied change |
+| Drag merging | `SetPose` steps with the same `drag` id and target merge into one entry (first old pose, last new pose) | §11.7 "a drag is merged into one command" |
+| History | Done/undone stacks, limit 500 entries (oldest dropped), redo cleared by a new command, `jump_to(n)` for the history panel, labels as i18n keys (`cmd-…`) | §11.7 |
+| Job settings | `Job::set_settings_from` copies job-level fields and keeps items and the id counter | Undoing settings never reuses item ids |
+| Tests | Property test: random sequences of valid and invalid commands; every apply→revert restores the exact state, failed applies change nothing, undo-all = start, redo-all = end (64 cases × 60 steps in CI; 1,500 cases run once) | T3.4 "Done when" |
