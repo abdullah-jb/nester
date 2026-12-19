@@ -1301,7 +1301,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 > Claude Code ticks tasks here when done, with a one-line note (date, commit, anything notable).
 
 **Phase 0** — [x] T0.1 · [x] T0.2 · [x] T0.3 · [x] T0.4 · [x] T0.5 · [ ] T0.6 · [ ] T0.7
-**Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [x] T1.11 · [ ] T1.12
+**Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [x] T1.11 · [x] T1.12
 **Phase 2** — [ ] T2.1 · [ ] T2.2 · [ ] T2.3 · [ ] T2.4 · [ ] T2.5 · [ ] T2.6 · [ ] T2.7 · [ ] T2.8 · [ ] T2.9 · [ ] T2.10 · [ ] T2.11 (M1)
 **Phase 3** — [ ] T3.1 · [ ] T3.2 · [ ] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
 **Phase 4** — [ ] T4.0 · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate
@@ -1328,6 +1328,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T1.9 · ImportReport (stage 16 metrics + stage 17 report, serde), issue parts/questions remapped to final parts, nest-cli import <paths> [--json] [--auto]; all 20 IMP codes triggered by the corpus (test). Thumbnail metric deferred to T1.11 (render).
 - 2026-12-19 · T1.10 · Own writer: R12 + full R2000 skeleton (ezdxf audit 0 errors on 32 files), polylines or lines/arcs, blocks, text (multi-line → TEXT per line), origin/rotation, sheet border layer, combined, file names, manifest; round trip ≤1 µm for the whole corpus × 8 variants (ADR-009). export.splines=polylines open.
 - 2026-12-19 · T1.11 · nest-render (tiny-skia): sheet PNG with part IDs (own stroke font at the pole of inaccessibility), thumbnails; nest-cli render; images generated for the whole corpus in a test (ADR-010).
+- 2026-12-19 · T1.12 · nest_engine::validate on original geometry: sheet/margin/zones/pairs/guests/quantities, zero-spacing crossing test, sweep-and-prune; 22,500 dense placements in 0.41 s; exported+re-imported layout validates (ADR-011).
 
 ---
 

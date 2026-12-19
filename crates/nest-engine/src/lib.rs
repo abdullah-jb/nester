@@ -4,6 +4,8 @@
 
 #![warn(missing_docs)]
 
+pub mod validate;
+
 /// Crate version, for diagnostics.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 

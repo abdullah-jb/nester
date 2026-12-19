@@ -335,3 +335,22 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Part IDs | Own small stroke font (digits, Latin capitals, `-_./#`), drawn at the centre of the part's largest inscribed circle (pole of inaccessibility), sized to fit it, with a white halo | IDs stay inside the material, readable on a phone (S16); no font file needed in the engine crates |
 | Colours and sizes | `Style` struct with defaults; the app passes values from its theme module | §11.9 rule: visual values come from the theme |
 | CLI | `nest-cli render <files/folders> --out DIR [--width 2000] [--thumb 160]`: drawing PNG + one thumbnail per unique part; same-name inputs get `-2`, `-3`…; a failing file is reported and the rest continue | Batch use |
+
+---
+
+## ADR-011 — Exact validator (T1.12)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Where | `nest_engine::validate`, on original geometry (f64 mm lines/arcs), transforms as `Affine2` (the engine converts its `Pose`) | PLAN §10.1, G1 |
+| Overlap rule | Material against material, for every pair the same way: boundary distance (closed-form segment/arc formulas) + one point-in-material test per island each way; host information is only used to report a guest outside its host's holes | A guest inside a hole needs no special case: it is a pair whose materials don't overlap |
+| Zero spacing / zero margin | Touching allowed; crossing told from touching by sampling the boundary near the contact every 0.05 mm and looking for points deeper than `tol` inside the other part (or outside the sheet) | Distances alone can't tell touching from crossing |
+| Tolerance | A distance passes when ≥ required − tol; an overlap deeper than tol fails | `validate.tolerance_um` (default 1 µm) |
+| Broad phase | Sweep and prune on boxes grown by the spacing (instead of a grid) | Same result as a grid, no cell size to tune for mixed part sizes |
+| Report | `Violation { kind, sheet, placements, zone, location, measured, required }`; warnings for short quantities (with sheet repeats) | PLAN §10.1 |
+
+### Numbers
+- 20 sheets × 1,125 96-gons on a hex grid (every neighbour box overlaps, shapes exactly 5 mm apart): 22,500 placements validated in 0.41 s (release, one core), 2.0 s in a debug build. 20 sheets × 200 slotted plates: 8 ms. PLAN §13 asks < 1 s for 20 sheets.
+- Hand-made cases: spacing (lines and arcs, measured value exact to 1e-9), tolerance (9.9995 mm passes for 10 mm, 9.998 fails), crossing and contained overlaps, zero-spacing touching vs crossing, part-in-part too close and guest outside its host, sheet edge margin / outside / sheet with a hole, forbidden zones (inside, crossing, margin), mirrored parts, non-rigid placements, quantities with repeats; an exported and re-imported layout validates.
