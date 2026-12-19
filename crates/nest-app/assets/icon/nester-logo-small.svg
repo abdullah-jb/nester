@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!-- Nester logo, simplified for 16 to 24 px: the same two parts on a 16-unit
+       (one pixel at 16 px) grid, with less padding and a wider gap. -->
+  <rect x="0" y="0" width="256" height="256" rx="48" fill="#0F172A"/>
+  <path fill="#F97316" d="M32 32H224V96H160V160H96V224H32Z"/>
+  <path fill="#2DD4BF" d="M176 112H224V224H112V176H176Z"/>
+</svg>
