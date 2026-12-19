@@ -349,8 +349,20 @@ impl Problem {
 
     /// Constructive placement of instances in order around the locked sheets (PLAN §8.5).
     pub fn construct(&self, order: &[usize]) -> Layout {
+        self.construct_until(order, &|| false)
+    }
+
+    /// Like [`Problem::construct`], but checks `stop` before each instance; when it returns true the
+    /// remaining instances are reported as [`UnplacedReason::SearchEnded`].
+    pub fn construct_until(&self, order: &[usize], stop: &dyn Fn() -> bool) -> Layout {
         let mut layout = self.locked_layout();
-        for &item in order {
+        for (k, &item) in order.iter().enumerate() {
+            if stop() {
+                layout
+                    .unplaced
+                    .extend(order[k..].iter().map(|&i| (i, UnplacedReason::SearchEnded)));
+                break;
+            }
             self.place_one(&mut layout, item, 0);
         }
         layout

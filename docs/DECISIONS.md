@@ -413,3 +413,19 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Identical sheets | Canonical key = sheet kind + sorted (item, pose, locked); equal keys merge in first-occurrence order with a repeat count | PLAN §8.12 |
 | Groups | `construct_all` runs each `GroupRequest` on its own `Problem`; results keep the group id; the shape cache is shared | PLAN §8.1, S7 |
 | Errors | No sheet kinds, an unknown sheet kind or item in a locked sheet, or a geometry error → `EngineError`, never a panic | CLAUDE.md |
+
+---
+
+## ADR-015 — Objective, statistics and unplaced reasons (T2.6)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Objective | `Cost { shortfall, sheet_cost, last_used, compact }`, compared lexicographically (PLAN §8.10). Shortfall weight per missing instance = 1 + max(priority, 0); sheet cost in thousandths, rounded, so comparisons are exact integers | Priority 0 parts still count; no float ties |
+| Last-sheet metric | Used length of the last sheet's collision boxes along the fill axis, for all three objectives (the strip is a one-sheet case) | Cheap during search; the reported value uses original geometry |
+| Reported used length | Original geometry, from the sheet outline's start side (mm) | What the operator measures |
+| Useful remnant | Beyond used length + spacing, full sheet width; useful when its short side ≥ `min_remnant` width and its long side ≥ `min_remnant` length (defaults 200 × 300 mm), only on plain rectangular sheets | PLAN §8.7, `filler.min_remnant_*` |
+| Weight | Not in the engine: `nest-core` multiplies net area by thickness and density | Engine crates never read material settings |
+| `NeedsForbiddenRotation` | Searched over whole degrees without mirroring, smallest angle first; the angle is part of the reason (UI one-click "allow rotation X") | PLAN §8.11 |
+| `SearchEnded` | `construct_until(order, stop)` marks the rest of the order when the stop check fires (time limit or cancel) | Partial results stay valid |

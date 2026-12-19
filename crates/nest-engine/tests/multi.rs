@@ -1,51 +1,17 @@
 //! T2.5: several sheets, sheet kinds and quantities, material groups, locked placements, identical sheets.
 #![allow(clippy::unwrap_used, clippy::expect_used)]
 
-use nest_engine::angles::{Alignment, AngleRequest, AngleSet, RotationMode};
+mod common;
+use common::{item, rect_geom};
+
+use nest_engine::angles::RotationMode;
 use nest_engine::collide::Margins;
-use nest_engine::model::{ItemSpec, NestConfig, SheetSpec};
+use nest_engine::model::{NestConfig, SheetSpec};
 use nest_engine::problem::{FixedSheet, GroupRequest, Problem, UnplacedReason, construct_all};
-use nest_engine::shapes::{PartShapes, ShapeCache};
+use nest_engine::shapes::ShapeCache;
 use nest_engine::validate::{ValidationParams, ValidationPlacement, ValidationSheet, validate};
-use nest_geom::{Contour, Island, P2, PartGeometry, Pose};
+use nest_geom::Pose;
 use std::sync::Arc;
-
-pub fn rect_geom(w: f64, h: f64, hole: Option<f64>) -> PartGeometry {
-    let outer = Contour::polygon(&[
-        P2::new(-w / 2.0, -h / 2.0),
-        P2::new(w / 2.0, -h / 2.0),
-        P2::new(w / 2.0, h / 2.0),
-        P2::new(-w / 2.0, h / 2.0),
-    ]);
-    let mut isl = Island {
-        outer,
-        holes: hole
-            .map(|r| vec![Contour::circle(P2::new(0.0, 0.0), r)])
-            .unwrap_or_default(),
-    };
-    isl.normalize();
-    PartGeometry {
-        islands: vec![isl],
-        ..PartGeometry::default()
-    }
-}
-
-pub fn item(id: u64, g: PartGeometry, qty: u32, mode: RotationMode) -> ItemSpec {
-    let shapes = Arc::new(PartShapes::new(id, g));
-    let req = AngleRequest {
-        mode,
-        smart: false,
-        ..AngleRequest::default()
-    };
-    ItemSpec {
-        id,
-        angles: AngleSet::resolve(&req, Alignment::of(&shapes)),
-        shapes,
-        qty_min: qty,
-        qty_max: qty,
-        priority: 0,
-    }
-}
 
 fn cfg(spacing: i64, margin: i64) -> NestConfig {
     NestConfig {
