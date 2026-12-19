@@ -513,3 +513,16 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Bench runs | Iteration-limited (quick 200, full 2000), seed 1, no time limit: identical results on any machine and thread count | Determinism (CLAUDE.md) makes regressions visible |
 | Regressions | Against `testdata/bench/baseline-quick.json`: more unplaced or sheets, length > 0.5 % longer, or > 50 % slower → GitHub warning, never a failure; an invalid or incomplete layout fails CI | PLAN §14.5 "regression = warning" |
 | Full suite | `bench.yml`, manual and nightly | PLAN §15.2 |
+
+## ADR-021 — Logo and application icon
+
+**Status:** Accepted (owner approved the logo, 2026-12-19) · **Date:** 2026-12-19 · **Deciders:** Owner, Claude
+
+| Topic | Choice | Why |
+|---|---|---|
+| Logo | Two staircase-shaped parts (laser orange `#F97316`, teal `#2DD4BF`) that fit into each other with a constant kerf gap, on a dark slate rounded square | Shows nesting directly and stays readable at 16 px; an earlier tab-and-hole version read as a camera |
+| Sources | `crates/nest-app/assets/icon/nester-logo.svg` (32 px and up) and `nester-logo-small.svg` (16–24 px, pixel grid, wider gap) | Small sizes need their own drawing to stay sharp |
+| Generated files | `png/nester-<size>.png` (16–1024), `nester.ico` (16, 20, 24, 32, 40, 48, 64, 96, 128, 256; one hand-rendered image per size), `preview.png`; made by `tools/icons/build_icons.py` (resvg + Pillow) and committed | No SVG renderer at build time; the build stays fast and offline |
+| .exe icon | `build.rs` in `nest-app` and `nest-cli` embeds `nester.ico` with `winresource` (MIT), Windows only; the build fails if the resource compiler is missing | A silently icon-less release is worse than a clear error; the Windows SDK comes with the required Build Tools |
+| Brand colours | Logo colours become the project palette in PLAN §11.9 (owner request, 2026-12-19): orange accent, teal secondary, slate chrome, with AA-safe text shades | One visual identity from the icon to the UI |
+| Window icon | `nest-app` decodes the embedded 64 px PNG with `tiny-skia` (already a workspace dependency) and passes it to `window::Settings::icon`; a decode failure falls back to the OS default icon | No new runtime dependency, never panics |

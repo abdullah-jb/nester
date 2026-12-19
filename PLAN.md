@@ -1045,7 +1045,8 @@ Finalized in T4.0 (`docs/design/DESIGN_SYSTEM.md`) and implemented as one `theme
 | **Character** | A professional, calm, compact CAD tool: dense but never cramped; the canvas is the hero, the chrome stays quiet |
 | **Spacing** | 4 px base grid (4, 8, 12, 16, 24, 32). Table row height 28 px. Panel padding 8–12 px |
 | **Typography** | Bundled fonts so every PC looks the same: **Inter** (Latin, tabular figures for numbers) + **Noto Sans Arabic** (Arabic), both under the SIL Open Font License. Sizes 12 / 13 (default) / 14 / 16 / 20 px. Numbers always with units and tabular alignment |
-| **Colour** | Neutral grey scale for chrome; one accent colour (selection, primary buttons); semantic colours: success green, warning amber, error red, info blue. Light and dark themes. Text contrast ≥ 4.5:1 (WCAG AA) |
+| **Brand colours** | From the approved logo (ADR-021): **laser orange `#F97316`** (brand, accent), **teal `#2DD4BF`** (secondary), **dark slate `#0F172A` / `#1E293B`** (dark chrome, logo tile). Where text sits on the accent or the accent is text, use a shade that meets AA: orange `#C2410C` on light, `#FB923C` on dark; teal `#0F766E` on light, `#2DD4BF` on dark. Logo sources: `crates/nest-app/assets/icon/` |
+| **Colour** | Neutral grey scale for chrome (slate family, matching the brand); one accent colour = brand orange (selection, primary buttons); semantic colours: success green, warning amber, error red, info blue. Light and dark themes. Text contrast ≥ 4.5:1 (WCAG AA) |
 | **Part colours** | A 12-colour palette that stays distinguishable for colour-blind users (Okabe–Ito based) and works on light and dark sheets |
 | **Icons** | One icon set only: **Lucide** (ISC license), 16 and 20 px, same stroke width everywhere; every icon button has a tooltip with its shortcut |
 | **States** | Every interactive element has hover, pressed, focused (visible focus ring), and disabled states |
