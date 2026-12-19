@@ -533,3 +533,18 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Typed App settings | The GUI's typed `AppSettings` (settings.json) stays the App-layer editor model; `layers::app_layer()` converts it to sparse overrides | Avoids two competing models; the app keeps its typed fields |
 | Presets | `Preset { id, name, builtin, settings }`; `.nestpreset` files are JSON with a `format` marker and version; spacing keys dropped on import, `builtin` never trusted from a file | §4.5 export/import between PCs |
 | Prompt memory | `PromptMemory` (prompt id → choice) and `decide(mode, prompt, memory)` → Auto / Off / Ask / Remembered | R3, R4; stored in `prompts_memory` (T3.3) |
+
+## ADR-023 — Domain records and default data (T3.2)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Records | `nest_core::model`: `Category`, `LibraryPart`, `PartRevision`, `MaterialRecord`, `SheetSizeRecord`, `MachineProfile`, `JobRecord`, `JobItemRecord`, `NestRecord`, `NestVersion` mirror the §6.6 tables one to one | The store maps rows without logic of its own |
+| IDs | UUID v7 strings for user data; stable `builtin-…` ids for shipped defaults (`builtin-material-steel-3`, `builtin-sheet-3000x1500`, `builtin-preset-fast`, `builtin-machine-laser`) | Seeding is idempotent (INSERT OR IGNORE) and defaults can be found again after edits |
+| Material layer | `MaterialRecord::spacing_layer()` / `apply_spacing_layer()`: the `materials.spacing` column holds only `spacing.*` keys; `spacing.part_mm` stays derived (= max(2, thickness), Q9) unless the user sets it | Q9 values remain "starting values the user tunes" and follow thickness edits |
+| Presets | Built-in Fast (5 s), Normal (30 s), Max quality (deep, smart angles, pairs), Overnight (deep, time limit 8 h, smart angles) | §4.5 examples; Overnight needs a time limit so it ends by morning |
+| Machine profile | One built-in Laser profile with the Q1 export defaults (R2000, closed polylines, CUT/MARK, bottom-left, no border) stored as preset-layer keys | D5: the profile abstraction exists from day one; a router profile later is just another record |
+| Solution blob | `StoredSolution { solution, items: [ItemRef{part_id, rev}], sheets: [SheetRef] }`: the engine `Solution` (now `serde`) plus the meaning of its item and sheet ids; `part_counts()` feeds `nest_parts` | Lossless, and the engine types stay the single definition of a layout |
+| Serde on engine types | `serde` derives on `nest-geom` original geometry and `Pose`, and on the engine solution types | Serialization is not settings, database or UI, so G11 holds; storage format versioning is done by the store (version byte) |
+| Times | ISO-8601 UTC strings computed without a date crate | §6.6; no extra dependency |

@@ -44,7 +44,9 @@ pub struct GroupRequest {
 }
 
 /// Why instances were not placed (PLAN §8.11).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(
+    Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, serde::Serialize, serde::Deserialize,
+)]
 pub enum UnplacedReason {
     /// Does not fit any sheet at any angle.
     TooLargeForAnySheet,

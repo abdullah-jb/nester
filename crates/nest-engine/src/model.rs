@@ -150,7 +150,7 @@ impl Default for NestConfig {
 }
 
 /// A placed instance.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Placement {
     /// Item.
     pub item: ItemId,

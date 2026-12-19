@@ -7,6 +7,7 @@
 pub mod job;
 pub mod layers;
 pub mod library;
+pub mod model;
 pub mod project;
 pub mod settings;
 

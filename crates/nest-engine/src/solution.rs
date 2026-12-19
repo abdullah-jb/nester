@@ -7,7 +7,7 @@ use nest_geom::orig::BBox;
 use nest_geom::{Pose, Um};
 
 /// One sheet layout, cut `repeat` times.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct SheetLayout {
     /// Sheet kind.
     pub spec: SheetSpecId,
@@ -23,7 +23,7 @@ pub struct SheetLayout {
 }
 
 /// Instances of one item that were not placed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Unplaced {
     /// Item.
     pub item: ItemId,
@@ -34,7 +34,7 @@ pub struct Unplaced {
 }
 
 /// Statistics of a group (PLAN §6.5). Areas in mm², lengths in mm.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Stats {
     /// Sheets, counting repeats.
     pub sheet_count: u32,
@@ -61,7 +61,7 @@ pub struct Stats {
 }
 
 /// Result of one material group.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct GroupSolution {
     /// Group id.
     pub group: GroupId,
@@ -74,7 +74,7 @@ pub struct GroupSolution {
 }
 
 /// Result of a run.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Solution {
     /// One entry per material group.
     pub groups: Vec<GroupSolution>,

@@ -5,7 +5,7 @@ use std::f64::consts::{PI, TAU};
 use std::ops::{Add, Sub};
 
 /// Point in millimetres.
-#[derive(Clone, Copy, Debug, PartialEq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct P2 {
     /// x (mm).
     pub x: f64,
@@ -127,7 +127,7 @@ pub fn norm_angle(a: f64) -> f64 {
 }
 
 /// One edge of a contour.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Copy, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Edge {
     /// Straight segment from `a` to `b`.
     Line {
@@ -397,7 +397,7 @@ impl Edge {
 }
 
 /// Closed, continuous chain of edges.
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Contour {
     /// Edges in travel order; each edge ends where the next one starts.
     pub edges: Vec<Edge>,
@@ -525,7 +525,7 @@ impl Contour {
 }
 
 /// One connected piece of material: an outer contour (CCW) and its holes (CW).
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Island {
     /// Outer boundary, CCW.
     pub outer: Contour,
@@ -563,7 +563,7 @@ impl Island {
 }
 
 /// Open or closed marking path (MARK layer).
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct MarkPath {
     /// Edges in order.
     pub edges: Vec<Edge>,
@@ -572,7 +572,7 @@ pub struct MarkPath {
 }
 
 /// Text mark (MARK layer).
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct TextMark {
     /// Insertion point.
     pub pos: P2,
@@ -585,7 +585,7 @@ pub struct TextMark {
 }
 
 /// Complete original geometry of a part.
-#[derive(Clone, Debug, PartialEq, Default)]
+#[derive(Clone, Debug, PartialEq, Default, serde::Serialize, serde::Deserialize)]
 pub struct PartGeometry {
     /// Islands: one for a normal part, several for a block (compound) part.
     pub islands: Vec<Island>,

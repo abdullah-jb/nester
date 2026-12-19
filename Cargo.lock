@@ -2171,6 +2171,7 @@ dependencies = [
  "serde",
  "serde_json",
  "thiserror 2.0.21",
+ "uuid",
 ]
 
 [[package]]
@@ -2194,6 +2195,7 @@ dependencies = [
  "nest-dxf",
  "nest-geom",
  "proptest",
+ "serde",
  "thiserror 2.0.21",
 ]
 
@@ -2203,6 +2205,7 @@ version = "0.1.0"
 dependencies = [
  "i_overlay",
  "proptest",
+ "serde",
  "thiserror 2.0.21",
 ]
 
