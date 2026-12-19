@@ -1301,7 +1301,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 > Claude Code ticks tasks here when done, with a one-line note (date, commit, anything notable).
 
 **Phase 0** — [x] T0.1 · [x] T0.2 · [x] T0.3 · [x] T0.4 · [x] T0.5 · [ ] T0.6 · [ ] T0.7
-**Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [ ] T1.10 · [ ] T1.11 · [ ] T1.12
+**Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [ ] T1.11 · [ ] T1.12
 **Phase 2** — [ ] T2.1 · [ ] T2.2 · [ ] T2.3 · [ ] T2.4 · [ ] T2.5 · [ ] T2.6 · [ ] T2.7 · [ ] T2.8 · [ ] T2.9 · [ ] T2.10 · [ ] T2.11 (M1)
 **Phase 3** — [ ] T3.1 · [ ] T3.2 · [ ] T3.3 · [ ] T3.4 · [ ] T3.5 · [ ] T3.6 · [ ] T3.7 · [ ] T3.8 · [ ] T3.9
 **Phase 4** — [ ] T4.0 · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate
@@ -1326,6 +1326,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T1.7 · Border rule refined (ADR-007: holes, or varied + standard size / ≥50 % fill; ambiguous = standard size or ≥8 equal holes); arranged Split/Block; qty from name; units sanity; bow-tie pieces = one part. Grouping (stage 13) lands in T1.8.
 - 2026-12-19 · T1.8 · nest_geom::shape (exact edge-distance Hausdorff, rect/hull/principal frames), grouping with instance transforms, mirror pairs, symmetry n and mirror symmetry; 2,000 copies grouped in 0.86 s (ADR-008).
 - 2026-12-19 · T1.9 · ImportReport (stage 16 metrics + stage 17 report, serde), issue parts/questions remapped to final parts, nest-cli import <paths> [--json] [--auto]; all 20 IMP codes triggered by the corpus (test). Thumbnail metric deferred to T1.11 (render).
+- 2026-12-19 · T1.10 · Own writer: R12 + full R2000 skeleton (ezdxf audit 0 errors on 32 files), polylines or lines/arcs, blocks, text (multi-line → TEXT per line), origin/rotation, sheet border layer, combined, file names, manifest; round trip ≤1 µm for the whole corpus × 8 variants (ADR-009). export.splines=polylines open.
 
 ---
 

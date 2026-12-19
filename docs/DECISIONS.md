@@ -291,3 +291,33 @@ PLAN §7.3 fixes the method (samples every Δ = max(0.5 mm, perimeter/2000), buc
 ### Numbers
 - 2,000 rotated copies of a 120-vertex part with two holes group into one part in 0.86 s (release, one core): ~0.43 ms per part.
 - Property test: 200 random star polygons, random rotation/translation → always matched; mirrored → matched only with mirror; one vertex moved ≥ 0.2 mm → never matched.
+
+---
+
+## ADR-009 — DXF writer details (T1.10)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+### Context
+PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner's laser check) asks for the complete R2000 structure. Some details are open.
+
+### Decisions
+| Topic | Choice | Why |
+|---|---|---|
+| R2000 structure | HEADER (`$ACADVER`, `$HANDSEED`, `$INSUNITS`=4, `$MEASUREMENT`=1, extents, `$MIRRTEXT`=0), empty CLASSES, all nine tables (VPORT, LTYPE, LAYER, STYLE, VIEW, UCS, APPID, DIMSTYLE, BLOCK_RECORD), `*Model_Space`/`*Paper_Space` blocks, OBJECTS with the root dictionary, ACAD_GROUP, ACAD_LAYOUT (+ two LAYOUT objects), ACAD_MLINESTYLE, ACAD_PLOTSETTINGS, ACAD_PLOTSTYLENAME (+ placeholder); fixed handles for the skeleton, entities from 0x100 | Same skeleton ezdxf writes for a new R2000 drawing, which AutoCAD opens. Checked: ezdxf 1.4.5 strict load + audit → 0 errors, 0 fixes on 32 written files (4 corpus drawings × 8 variants); the `dxf` crate reads every variant |
+| R12 structure | HEADER, LTYPE/LAYER/STYLE tables, BLOCKS (only with parts as blocks), ENTITIES; no handles | Smallest file every R12 reader accepts |
+| Number format | Coordinates rounded to 1e-9 mm, angles and bulges to 1e-12, shortest decimal form | Round trip ≤ 1 µm with room to spare; files stay readable |
+| Line ends | CRLF | What AutoCAD writes on Windows; every reader accepts it |
+| Non-ASCII text | `\U+XXXX` escapes, `$DWGCODEPAGE = ANSI_1252` | Code-page independent; Arabic survives the round trip |
+| Multi-line text | One TEXT per line, 5/3 × height apart (AutoCAD's MTEXT default spacing) | Laser programs understand TEXT; R12 has no MTEXT |
+| Full-turn arcs | Split in two before writing a bulge | A bulge can't express 360° |
+| Lines/arcs mode | Full circles → CIRCLE; arcs written CCW (start/end swapped for CW edges) | DXF ARC rule |
+| Output rotation and origin | Rotate the layout by `export.rotate_output` first, then move the chosen corner of the rotated layout to (0, 0) | All coordinates stay ≥ 0 with the default bottom-left origin, whatever the rotation (the literal "corner first, rotate last" put sheets in negative coordinates) |
+| Parts as blocks | One BLOCK per part used, INSERT with x scale −1 for mirrored placements; warning when a mirrored insert holds text (CAD programs mirror block text) | PLAN §10.2 |
+| Combined file | Sheets side by side, 100 mm apart | PLAN `export.layout = combined` |
+| File names | `expand_pattern` replaces `{var}`, replaces characters Windows forbids, prefixes reserved device names (CON, PRN, AUX, NUL, COM1–9, LPT1–9) with `_`; overwrite policy `ask`/`overwrite`/`rename` (" (2)", " (3)"…) | Windows-safe names |
+| Manifest | CSV with UTF-8 BOM (Excel shows Arabic), CRLF, one row per part per sheet file, only placements the writer writes | `features.manifest` |
+| `export.splines = polylines` | Not yet: imported splines are already arcs and the part model does not remember which arcs came from splines; the writer writes arcs. Revisit when the part model gets edge provenance (T3.x) | Recorded as an open item |
+
+### Numbers
+- Round trip (export → our importer → contours within 1 µm, texts, marks, part counts): every corpus drawing with parts, 8 variants each (R12/R2000 × polylines/lines-arcs × plain/blocks): all pass. Exception: `self_intersecting` in lines/arcs mode (two triangles touching at one vertex become a junction, IMP007, when written as separate lines); it passes as polylines.

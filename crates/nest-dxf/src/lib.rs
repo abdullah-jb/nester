@@ -18,6 +18,7 @@ pub mod report;
 pub mod structure;
 pub mod tags;
 pub mod text;
+pub mod write;
 
 pub use chain::{Chained, CutContour, Mark, OpenChain, chain};
 pub use import::{ArrangedMode, FileImport, ImportedPart, Question, import_bytes};
@@ -26,6 +27,10 @@ pub use options::{ImportOptions, LayerRule, Mode, Role, Units};
 pub use parts::{PartCandidate, Tree};
 pub use read::{Flat, Geom, Item, LayerInfo, Source, UnitsInfo, read, read_guarded};
 pub use report::{ImportReport, IssueReport, PartMetrics, PartReport};
+pub use write::{
+    ContourMode, Corner, DxfVersion, PartOut, Placement, SheetOut, WriteOptions, WriteWarning,
+    Written, write_combined, write_sheet,
+};
 
 /// Crate version, for diagnostics.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
