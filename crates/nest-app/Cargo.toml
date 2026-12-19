@@ -1,6 +1,6 @@
 [package]
 name = "nest-app"
-description = "Nest desktop application (UI). Currently the T0.6 Iced prototype."
+description = "Nest desktop application (UI)."
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -13,9 +13,19 @@ path = "src/main.rs"
 
 [dependencies]
 nest-core.workspace = true
-nest-store.workspace = true
-iced = { version = "0.14", features = ["canvas", "advanced", "advanced-shaping"] }
-bytemuck = { version = "1", features = ["derive"] }
+nest-geom.workspace = true
+nest-dxf.workspace = true
+nest-engine.workspace = true
+nest-render.workspace = true
+iced = { version = "0.14", features = ["canvas", "advanced", "advanced-shaping", "smol"] }
+rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
+directories = "6"
+fluent-bundle = "0.16"
+fluent-syntax = "0.12"
+unic-langid = "0.9"
+
+[dev-dependencies]
+regex.workspace = true
 
 [lints]
 workspace = true

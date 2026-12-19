@@ -1,50 +1,199 @@
-//! Prototype string table (T0.6). The real i18n (Fluent, `en.ftl` / `ar.ftl`) comes with T3.7;
-//! every visible string already goes through `t()` (PLAN G12).
+//! UI strings through Fluent (PLAN G12, T3.7): `i18n/en.ftl` (complete) and `i18n/ar.ftl`.
+//! A key missing in Arabic falls back to English; a key missing everywhere shows the key itself.
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Lang {
-    En,
-    Ar,
+use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
+use nest_core::settings::Language;
+use unic_langid::LanguageIdentifier;
+
+const EN: &str = include_str!("../../../i18n/en.ftl");
+const AR: &str = include_str!("../../../i18n/ar.ftl");
+
+/// The string tables.
+pub struct I18n {
+    en: FluentBundle<FluentResource>,
+    ar: FluentBundle<FluentResource>,
+    /// Current language.
+    pub lang: Language,
 }
 
-impl Lang {
-    pub fn other(self) -> Self {
-        match self {
-            Lang::En => Lang::Ar,
-            Lang::Ar => Lang::En,
+fn bundle(lang: &str, src: &str) -> FluentBundle<FluentResource> {
+    let id: LanguageIdentifier = lang.parse().unwrap_or_default();
+    let mut b = FluentBundle::new(vec![id]);
+    // the isolation marks (U+2068/U+2069) would show up as boxes in some fonts
+    b.set_use_isolating(false);
+    let res = match FluentResource::try_new(src.to_string()) {
+        Ok(r) => r,
+        // keep the entries that parsed; a broken line only loses itself
+        Err((r, _)) => r,
+    };
+    let _ = b.add_resource(res);
+    b
+}
+
+impl I18n {
+    /// Loads both tables.
+    pub fn new(lang: Language) -> I18n {
+        I18n {
+            en: bundle("en", EN),
+            ar: bundle("ar", AR),
+            lang,
         }
+    }
+
+    /// Arabic is active.
+    pub fn rtl(&self) -> bool {
+        self.lang == Language::Ar
+    }
+
+    fn format(&self, key: &str, args: Option<&FluentArgs>) -> String {
+        let order: [&FluentBundle<FluentResource>; 2] = match self.lang {
+            Language::Ar => [&self.ar, &self.en],
+            Language::En => [&self.en, &self.en],
+        };
+        for b in order {
+            if let Some(p) = b.get_message(key).and_then(|m| m.value()) {
+                let mut errors = Vec::new();
+                return b.format_pattern(p, args, &mut errors).into_owned();
+            }
+        }
+        key.to_string()
+    }
+
+    /// A string.
+    pub fn t(&self, key: &str) -> String {
+        self.format(key, None)
+    }
+
+    /// A string with arguments.
+    pub fn ta(&self, key: &str, args: &[(&str, Arg)]) -> String {
+        let mut a = FluentArgs::new();
+        for (k, v) in args {
+            match v {
+                Arg::S(s) => a.set(*k, FluentValue::from(s.clone())),
+                Arg::N(n) => a.set(*k, FluentValue::from(*n)),
+            }
+        }
+        self.format(key, Some(&a))
     }
 }
 
-pub fn t(lang: Lang, key: &str) -> &'static str {
-    let (en, ar) = match key {
-        "app.title" => ("Nest", "Nest"),
-        "app.language" => ("العربية", "English"),
-        "canvas.fit" => ("Fit (F)", "ملاءمة"),
-        "canvas.gpu_on" => ("Renderer: GPU", "الرسم: GPU"),
-        "canvas.gpu_off" => ("Renderer: CPU", "الرسم: CPU"),
-        "canvas.benchmark" => ("Benchmark 5 s", "اختبار سرعة 5 ث"),
-        "panel.library" => ("Library", "المكتبة"),
-        "panel.part_type" => ("Part", "قطعة"),
-        "panel.properties" => ("Properties", "الخصائص"),
-        "stat.placements" => ("Placements", "القطع"),
-        "stat.sheets" => ("Sheets", "الصفائح"),
-        "stat.zoom" => ("Zoom", "التكبير"),
-        "help.canvas" => (
-            "Drag to pan, wheel to zoom.",
-            "اسحب للتحريك، والعجلة للتكبير.",
-        ),
-        "status.ready" => ("Ready", "جاهز"),
-        "status.prototype" => ("UI prototype T0.6", "نموذج الواجهة T0.6"),
-        "table.code" => ("Code", "الرمز"),
-        "table.name" => ("Name", "الاسم"),
-        "table.qty" => ("Qty", "الكمية"),
-        "table.material" => ("Material", "المادة"),
-        "table.rows" => ("rows", "صف"),
-        _ => ("?", "?"),
-    };
-    match lang {
-        Lang::En => en,
-        Lang::Ar => ar,
+/// A Fluent argument.
+pub enum Arg {
+    /// Text.
+    S(String),
+    /// Number (plural rules apply).
+    N(f64),
+}
+
+impl From<&str> for Arg {
+    fn from(s: &str) -> Arg {
+        Arg::S(s.to_string())
+    }
+}
+impl From<String> for Arg {
+    fn from(s: String) -> Arg {
+        Arg::S(s)
+    }
+}
+impl From<usize> for Arg {
+    fn from(n: usize) -> Arg {
+        Arg::N(n as f64)
+    }
+}
+impl From<u32> for Arg {
+    fn from(n: u32) -> Arg {
+        Arg::N(f64::from(n))
+    }
+}
+impl From<u64> for Arg {
+    fn from(n: u64) -> Arg {
+        Arg::N(n as f64)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Every key used in the sources exists in `en.ftl`, and every `ar.ftl` key exists in English.
+    #[test]
+    fn keys_are_complete() {
+        let src_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let i = I18n::new(Language::En);
+        let re = regex::Regex::new(r#"\.(?:t|ta|tr)\(\s*"([a-z0-9_.-]+)""#).unwrap();
+        let mut missing = Vec::new();
+        for f in std::fs::read_dir(&src_dir).unwrap() {
+            let p = f.unwrap().path();
+            if p.extension().is_some_and(|e| e == "rs") && !p.ends_with("i18n.rs") {
+                let s = std::fs::read_to_string(&p).unwrap();
+                for c in re.captures_iter(&s) {
+                    let k = &c[1];
+                    if i.en.get_message(k).is_none() {
+                        missing.push(format!("{}: {k}", p.display()));
+                    }
+                }
+            }
+        }
+        // keys built at run time
+        use nest_core::settings::{AutoMode, ObjectiveChoice, QUICK_KEYS, Rotation};
+        let mut dynamic: Vec<String> = Vec::new();
+        dynamic.extend(Rotation::ALL.iter().map(|r| format!("rot-{}", r.key())));
+        dynamic.extend(
+            nest_core::library::Quality::ALL
+                .iter()
+                .map(|q| format!("quality-{}", q.key())),
+        );
+        dynamic.extend(
+            ObjectiveChoice::ALL
+                .iter()
+                .map(|o| format!("objective-{}", o.key())),
+        );
+        dynamic.extend(AutoMode::ALL.iter().map(|a| format!("auto-{}", a.key())));
+        dynamic.extend(["cut", "mark", "ignore"].map(|r| format!("role-{r}")));
+        dynamic.extend(
+            QUICK_KEYS
+                .iter()
+                .map(|k| format!("qb-{}", k.replace('_', "-"))),
+        );
+        for f in [
+            "mirror",
+            "grain",
+            "marking",
+            "png",
+            "manifest",
+            "live-stats",
+        ] {
+            dynamic.push(format!("feat-{f}"));
+            dynamic.push(format!("feat-{f}-help"));
+        }
+        dynamic.extend(crate::app::Tab::ALL.iter().map(|t| t.key().to_string()));
+        for k in dynamic {
+            if i.en.get_message(&k).is_none() {
+                missing.push(k);
+            }
+        }
+        assert!(missing.is_empty(), "keys missing in en.ftl: {missing:#?}");
+        let ar = FluentResource::try_new(AR.to_string()).expect("ar.ftl parses");
+        for e in ar.entries() {
+            if let fluent_syntax::ast::Entry::Message(m) = e {
+                assert!(
+                    i.en.get_message(m.id.name).is_some(),
+                    "ar.ftl key {} is not in en.ftl",
+                    m.id.name
+                );
+            }
+        }
+        assert!(
+            FluentResource::try_new(EN.to_string()).is_ok(),
+            "en.ftl parses"
+        );
+    }
+
+    #[test]
+    fn arabic_falls_back_and_formats_numbers() {
+        let i = I18n::new(Language::Ar);
+        assert_eq!(i.t("no.such.key"), "no.such.key");
+        let s = i.ta("status-sheets", &[("n", 3usize.into())]);
+        assert!(s.contains('3'));
     }
 }
