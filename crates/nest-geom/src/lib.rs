@@ -11,6 +11,7 @@
 
 pub mod int;
 pub mod orig;
+pub mod polygonize;
 pub mod pose;
 
 pub use int::{IP, IPoly, IPolyHoles, IRect, MilliDeg, Um};
