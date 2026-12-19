@@ -9,6 +9,7 @@
 mod cpu;
 mod gpu;
 mod i18n;
+mod icon;
 mod scene;
 mod table;
 mod theme;
@@ -30,7 +31,11 @@ fn main() -> iced::Result {
         .title(|_: &App| String::from("Nest — UI prototype (T0.6)"))
         .font(include_bytes!("../assets/fonts/NotoSansArabic-Regular.ttf").as_slice())
         .subscription(App::subscription)
-        .window_size(Size::new(1400.0, 900.0))
+        .window(window::Settings {
+            size: Size::new(1400.0, 900.0),
+            icon: icon::window_icon(),
+            ..window::Settings::default()
+        })
         .run()
 }
 
