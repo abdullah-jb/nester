@@ -9,6 +9,7 @@ pub mod chain;
 pub mod curves;
 pub mod issue;
 pub mod options;
+pub mod parts;
 pub mod read;
 pub mod structure;
 pub mod tags;
@@ -17,6 +18,7 @@ pub mod text;
 pub use chain::{Chained, CutContour, Mark, OpenChain, chain};
 pub use issue::{Issue, IssueCode, Location, Severity};
 pub use options::{ImportOptions, LayerRule, Mode, Role, Units};
+pub use parts::{PartCandidate, Tree};
 pub use read::{Flat, Geom, Item, LayerInfo, Source, UnitsInfo, read, read_guarded};
 
 /// Crate version, for diagnostics.
