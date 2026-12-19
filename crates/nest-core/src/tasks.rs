@@ -418,7 +418,11 @@ mod tests {
             t.elapsed() < Duration::from_millis(50),
             "spawn returned at once"
         );
-        std::thread::sleep(Duration::from_millis(30));
+        // wait for the first progress report (sleep granularity is ~15 ms on Windows)
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while tm.list()[0].progress.is_none() && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(5));
+        }
         assert_eq!(tm.running(), 1);
         assert!(tm.list()[0].progress.is_some());
         let c = Instant::now();
