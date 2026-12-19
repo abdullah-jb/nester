@@ -363,3 +363,18 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 ### Numbers
 - 20 sheets × 1,125 96-gons on a hex grid (every neighbour box overlaps, shapes exactly 5 mm apart): 22,500 placements validated in 0.41 s (release, one core), 2.0 s in a debug build. 20 sheets × 200 slotted plates: 8 ms. PLAN §13 asks < 1 s for 20 sheets.
 - Hand-made cases: spacing (lines and arcs, measured value exact to 1e-9), tolerance (9.9995 mm passes for 10 mm, 9.998 fails), crossing and contained overlaps, zero-spacing touching vs crossing, part-in-part too close and guest outside its host, sheet edge margin / outside / sheet with a hole, forbidden zones (inside, crossing, margin), mirrored parts, non-rigid placements, quantities with repeats; an exported and re-imported layout validates.
+
+---
+
+## ADR-012 — Allowed angle sets (T2.3)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Where smart angles come from | Convex hull of the part's conservative outline at angle 0 (`PartShapes::base`): minimum-area rectangle by rotating calipers (ties → smallest angle) and the longest hull edge, dropped when the longest edges point in directions that differ mod 90° | Cheap, exact integer input; same idea as the import signatures (ADR-008) but without sampling |
+| Rounding | Alignment angle = −(edge direction), mod 90°, rounded to 0.001° | PLAN §8.3 |
+| Mirrored poses | The mirrored side gets its own list: an edge at θ is at 180° − θ after the mirror, so its alignment angle is 90° − α (mod 90°). The base angles are shared | A plain "angles × {normal, mirrored}" would align the mirrored part wrongly |
+| Order of rules | mode → (+ smart, only without grain and when the mode is not `none`: "no rotation" stays 0° only) → grain override → symmetry reduction (`a mod 360/n`, circle → {0}) → mirror | PLAN §8.3 pseudo-code |
+| Custom step | Clamped to [0.001°, 360°] | A zero or negative step from a bad setting must not hang or panic |
+| UI label | `AngleSet::smart_added` is true only when smart angles add angles the mode does not already have (after symmetry reduction) | "90° + smart" only when it means something |

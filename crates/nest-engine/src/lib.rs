@@ -4,6 +4,7 @@
 
 #![warn(missing_docs)]
 
+pub mod angles;
 pub mod collide;
 pub mod edges;
 pub mod shapes;
