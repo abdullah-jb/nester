@@ -11,5 +11,8 @@ publish.workspace = true
 nest-geom.workspace = true
 nest-dxf.workspace = true
 
+[dev-dependencies]
+proptest.workspace = true
+
 [lints]
 workspace = true

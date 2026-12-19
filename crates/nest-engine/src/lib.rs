@@ -4,6 +4,7 @@
 
 #![warn(missing_docs)]
 
+pub mod shapes;
 pub mod validate;
 
 /// Crate version, for diagnostics.

@@ -2188,6 +2188,7 @@ version = "0.1.0"
 dependencies = [
  "nest-dxf",
  "nest-geom",
+ "proptest",
 ]
 
 [[package]]
