@@ -91,8 +91,20 @@ impl SheetSpec {
     }
 }
 
+/// What the optimizer minimizes after the shortfall and the sheet cost (`nest.objective`, PLAN §8.10).
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Objective {
+    /// Fewest sheets, then the shortest last sheet.
+    #[default]
+    FewestSheets,
+    /// Fewest sheets, then the largest clean remnant on the last sheet.
+    BestRemnant,
+    /// Shortest used length (strip packing).
+    ShortestLength,
+}
+
 /// Engine settings for one material group.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct NestConfig {
     /// Spacing and margins.
     pub margins: Margins,
@@ -100,6 +112,22 @@ pub struct NestConfig {
     pub start_corner: Corner,
     /// Fill direction.
     pub fill_dir: Axis,
+    /// Objective.
+    pub objective: Objective,
+    /// Smallest useful remnant (width, length) in µm (`filler.min_remnant_w_mm`, `filler.min_remnant_l_mm`).
+    pub min_remnant: (Um, Um),
+}
+
+impl Default for NestConfig {
+    fn default() -> Self {
+        NestConfig {
+            margins: Margins::default(),
+            start_corner: Corner::default(),
+            fill_dir: Axis::default(),
+            objective: Objective::default(),
+            min_remnant: (200_000, 300_000),
+        }
+    }
 }
 
 /// A placed instance.

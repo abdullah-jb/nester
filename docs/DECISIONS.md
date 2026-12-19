@@ -397,3 +397,19 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 
 ### Numbers
 - Synthetic corpus (60 instances of 40 parts, step 90° + smart angles): all placed on one 3000 × 1500 sheet in 0.33 s (release); used length 694 mm; the layout passes the exact validator (tol 0); a second run is identical.
+
+---
+
+## ADR-014 — Several sheets, sheet kinds, groups and locked placements (T2.5)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Opening order | Sheet kinds sorted by priority (descending), then cost (ascending), then request order; a new sheet is the first kind with quantity left on which the instance fits | PLAN §8.5 "cheapest spec with qty left, by priority" (remnants first via priority) |
+| First fit | Open sheets are tried in opening order; a sheet is skipped when its free-area bound (container area − placed shape areas) is below the smallest pose's area, or when the item never fits that kind | Cheap skip of full sheets |
+| Fit table | `fits[item][kind]` is computed once on empty sheets (start corner + a 6 × 6 grid, no gravity) | Items that fit no kind get their reason once (`TooLargeForAnySheet` or `NeedsForbiddenRotation`, searched over whole degrees) |
+| Locked placements | `FixedSheet { spec, placements: (item, pose) }`: those sheets are opened first with locked placements (any pose, even one outside the allowed angles); they count toward the item's quantity and are never moved | PLAN §6.5 `fixed` |
+| Identical sheets | Canonical key = sheet kind + sorted (item, pose, locked); equal keys merge in first-occurrence order with a repeat count | PLAN §8.12 |
+| Groups | `construct_all` runs each `GroupRequest` on its own `Problem`; results keep the group id; the shape cache is shared | PLAN §8.1, S7 |
+| Errors | No sheet kinds, an unknown sheet kind or item in a locked sheet, or a geometry error → `EngineError`, never a panic | CLAUDE.md |

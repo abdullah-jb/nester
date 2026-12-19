@@ -147,8 +147,8 @@ pub struct Placed {
     pub key: PlacementKey,
     /// Item index (caller's numbering).
     pub item: usize,
-    /// Index into the item's pose list.
-    pub pose: usize,
+    /// Index into the item's pose list (`None` for a locked pose outside the list).
+    pub pose: Option<usize>,
     /// Rotation.
     pub angle: MilliDeg,
     /// Mirrored.
@@ -170,6 +170,8 @@ pub struct SheetState {
     pub used: Um,
     /// Start corner and fill axis.
     pub frame: Frame,
+    /// Container area minus the placed shapes' areas (µm², an upper bound of the free area).
+    pub free_area: i128,
     next_key: PlacementKey,
 }
 
@@ -187,11 +189,13 @@ pub struct Choice {
 impl SheetState {
     /// An empty sheet.
     pub fn new(index: LayoutIndex, frame: Frame) -> SheetState {
+        let free_area = index.container().regions().map(|r| r.area2()).sum::<i128>() / 2;
         SheetState {
             index,
             placed: Vec::new(),
             used: 0,
             frame,
+            free_area,
             next_key: 0,
         }
     }
@@ -204,7 +208,7 @@ impl SheetState {
     pub fn add(
         &mut self,
         item: usize,
-        pose: usize,
+        pose: Option<usize>,
         ps: &PoseShape,
         at: IP,
         locked: bool,
@@ -212,6 +216,7 @@ impl SheetState {
         let key = self.next_key;
         self.next_key += 1;
         self.index.insert(key, ps.shape.clone(), at);
+        self.free_area -= ps.shape.area2 / 2;
         let c = self.container();
         let bb = ps.shape.bbox.offset(at.x, at.y);
         self.used = self.used.max(self.frame.fill_span(&bb, &c).1);
@@ -231,6 +236,9 @@ impl SheetState {
     pub fn remove(&mut self, key: PlacementKey) -> Option<Placed> {
         let i = self.placed.iter().position(|p| p.key == key)?;
         let p = self.placed.remove(i);
+        if let Some((s, _)) = self.index.get(key) {
+            self.free_area += s.area2 / 2;
+        }
         self.index.remove(key);
         self.recompute_used();
         Some(p)
@@ -276,9 +284,14 @@ impl SheetState {
                 out.push(f.offset_for(&s.bbox, &c, fnear, cfar + 1));
             }
         }
-        // coarse grid over the used region (holes left behind)
-        if self.used > 0 {
-            let (fl, cl) = (self.used, f.cross_len(&c));
+        // coarse grid over the used region (holes left behind), or the whole sheet while it is empty
+        {
+            let fl = if self.placed.is_empty() {
+                f.fill_len(&c)
+            } else {
+                self.used
+            };
+            let cl = f.cross_len(&c);
             for i in 0..GRID_SAMPLES {
                 for j in 0..GRID_SAMPLES {
                     out.push(f.offset_for(
@@ -309,9 +322,24 @@ impl SheetState {
         cur
     }
 
+    /// True when some candidate position is free for some pose (no gravity, no scoring).
+    pub fn fits_somewhere(&self, poses: &[PoseShape]) -> bool {
+        let mut cands = Vec::new();
+        poses.iter().any(|ps| {
+            self.candidates(&ps.shape, &mut cands);
+            cands
+                .iter()
+                .any(|&at| !self.index.collides(&ps.shape, at, &[]))
+        })
+    }
+
     /// The best pose for one instance among `poses`, or `None` when nothing fits.
     pub fn best_pose(&self, poses: &[PoseShape]) -> Option<Choice> {
         let mut best: Option<Choice> = None;
+        let smallest = poses.iter().map(|p| p.shape.area2 / 2).min().unwrap_or(0);
+        if smallest > self.free_area {
+            return None;
+        }
         let mut cands = Vec::new();
         let mut free: Vec<(Score, usize, IP)> = Vec::new();
         for (pi, ps) in poses.iter().enumerate() {
@@ -390,7 +418,7 @@ pub fn fill_sheet(sheet: &mut SheetState, poses: &[Vec<PoseShape>], order: &[usi
     for &item in order {
         match sheet.best_pose(&poses[item]) {
             Some(ch) => {
-                sheet.add(item, ch.pose, &poses[item][ch.pose], ch.at, false);
+                sheet.add(item, Some(ch.pose), &poses[item][ch.pose], ch.at, false);
             }
             None => left.push(item),
         }

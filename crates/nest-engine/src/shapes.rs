@@ -227,6 +227,15 @@ pub struct ShapeCache {
     inner: Mutex<Lru>,
 }
 
+impl std::fmt::Debug for ShapeCache {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ShapeCache")
+            .field("max_bytes", &self.max_bytes)
+            .field("stats", &self.stats())
+            .finish()
+    }
+}
+
 /// Cache counters.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CacheStats {
@@ -300,6 +309,11 @@ impl ShapeCache {
             }
         }
         Ok(shape)
+    }
+
+    /// Largest size in bytes.
+    pub fn max_bytes(&self) -> usize {
+        self.max_bytes
     }
 
     /// Counters.

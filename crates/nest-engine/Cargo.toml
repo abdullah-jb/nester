@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 nest-geom.workspace = true
 nest-dxf.workspace = true
+thiserror.workspace = true
 
 [dev-dependencies]
 proptest.workspace = true

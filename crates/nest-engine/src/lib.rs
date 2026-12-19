@@ -9,7 +9,9 @@ pub mod collide;
 pub mod edges;
 pub mod model;
 pub mod place;
+pub mod problem;
 pub mod shapes;
+pub mod solution;
 pub mod validate;
 
 /// Crate version, for diagnostics.
