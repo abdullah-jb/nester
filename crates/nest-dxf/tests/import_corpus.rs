@@ -46,7 +46,7 @@ fn import(name: &str, opts: &ImportOptions) -> nest_dxf::FileImport {
     import_bytes(&data, &format!("{name}.dxf"), opts)
 }
 
-/// Checks every expectation; `check_unique` once duplicate grouping exists (T1.8).
+/// Checks every expectation (`check_unique`: also the number of unique parts).
 fn check_all(check_unique: bool) -> Vec<String> {
     let opts = ImportOptions::all_auto();
     let mut failures = Vec::new();
@@ -137,8 +137,8 @@ fn check_all(check_unique: bool) -> Vec<String> {
 }
 
 #[test]
-fn corpus_expectations_without_grouping() {
-    let f = check_all(false);
+fn corpus_expectations() {
+    let f = check_all(true);
     assert!(f.is_empty(), "\n{}", f.join("\n"));
 }
 
@@ -250,4 +250,107 @@ fn repaired_bow_tie_is_one_part_with_two_islands() {
     assert_eq!(fi.parts[0].geometry.islands.len(), 2);
     let a = fi.parts[0].geometry.net_area();
     assert!(a > 0.0, "{a}");
+}
+
+#[test]
+fn rotated_copies_are_grouped_with_instance_transforms() {
+    let fi = import("arranged_with_border", &ImportOptions::all_auto());
+    assert_eq!(fi.parts.len(), 3);
+    let mut q: Vec<u32> = fi.parts.iter().map(|p| p.quantity).collect();
+    q.sort_unstable();
+    assert_eq!(q, vec![2, 4, 6]);
+    // Every instance transform is a rigid motion that puts a copy of the outline somewhere else; the
+    // instances do not overlap each other.
+    for p in &fi.parts {
+        assert_eq!(p.instances.len() as u32, p.quantity);
+        let mut centres = Vec::new();
+        for t in &p.instances {
+            assert!(t.is_similarity(1e-9) && !t.is_mirror());
+            let (sx, _) = t.scale_factors();
+            assert!((sx - 1.0).abs() < 1e-9);
+            centres.push(t.apply(p.geometry.centroid()));
+        }
+        for i in 0..centres.len() {
+            for j in i + 1..centres.len() {
+                assert!(centres[i].dist(centres[j]) > 1.0);
+            }
+        }
+    }
+    let washer = fi.parts.iter().find(|p| p.quantity == 2).unwrap();
+    assert_eq!(washer.symmetry, 0);
+}
+
+#[test]
+fn minsert_cells_are_one_part() {
+    let fi = import("minsert", &ImportOptions::all_auto());
+    assert_eq!(fi.parts.len(), 1);
+    assert_eq!(fi.parts[0].quantity, 6);
+}
+
+#[test]
+fn mirror_copies_are_linked_not_merged() {
+    let fi = import("blocks_nested_mirrored", &ImportOptions::all_auto());
+    assert_eq!(fi.parts.len(), 3);
+    let linked: Vec<(usize, usize)> = fi
+        .parts
+        .iter()
+        .enumerate()
+        .filter_map(|(i, p)| p.mirror_of.map(|j| (i, j)))
+        .collect();
+    assert_eq!(linked.len(), 2, "{linked:?}");
+    let (i, j) = linked[0];
+    assert_eq!(fi.parts[j].mirror_of, Some(i));
+    assert!(!fi.parts[i].mirror_symmetric);
+}
+
+#[test]
+fn dedupe_modes() {
+    let off = ImportOptions {
+        dedupe_in_file: nest_dxf::Mode::Off,
+        ..ImportOptions::all_auto()
+    };
+    let fi = import("arranged_with_border", &off);
+    assert_eq!(fi.parts.len(), 12);
+    assert!(!fi.questions.contains(&Question::DedupeInFile));
+    // identical copies are not each other's mirror images
+    assert!(fi.parts.iter().all(|p| p.mirror_of.is_none()));
+    let ask = ImportOptions {
+        dedupe_in_file: nest_dxf::Mode::Ask,
+        ..ImportOptions::all_auto()
+    };
+    let fi = import("arranged_with_border", &ask);
+    assert_eq!(fi.parts.len(), 3);
+    assert!(fi.questions.contains(&Question::DedupeInFile));
+}
+
+#[test]
+fn upright_orientation_keeps_instances_in_place() {
+    let base = import("arranged_with_border", &ImportOptions::all_auto());
+    let up = import(
+        "arranged_with_border",
+        &ImportOptions {
+            auto_orient_split: true,
+            ..ImportOptions::all_auto()
+        },
+    );
+    assert_eq!(base.parts.len(), up.parts.len());
+    for (a, b) in base.parts.iter().zip(&up.parts) {
+        for (ta, tb) in a.instances.iter().zip(&b.instances) {
+            let pa = ta.apply(a.geometry.centroid());
+            let pb = tb.apply(b.geometry.centroid());
+            assert!(pa.dist(pb) < 1e-6);
+        }
+    }
+}
+
+#[test]
+fn symmetry_of_simple_parts() {
+    let fi = import("simple_rect", &ImportOptions::all_auto());
+    assert_eq!(fi.parts[0].symmetry, 2);
+    assert!(fi.parts[0].mirror_symmetric);
+    // holes at x = 40 and 160 and a centred slot: still symmetric under 180°
+    let fi = import("plate_with_holes", &ImportOptions::all_auto());
+    assert_eq!(fi.parts[0].symmetry, 2);
+    let fi = import("bulges", &ImportOptions::all_auto());
+    assert!(fi.parts[0].mirror_symmetric);
 }

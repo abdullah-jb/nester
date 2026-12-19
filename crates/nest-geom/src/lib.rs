@@ -15,6 +15,7 @@ pub mod ops;
 pub mod orig;
 pub mod polygonize;
 pub mod pose;
+pub mod shape;
 pub mod surrogate;
 
 pub use int::{Circle, IP, IPoly, IPolyHoles, IRect, Location, MilliDeg, Um};

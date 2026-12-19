@@ -264,3 +264,30 @@ PLAN §7.4 calls a top-level rectangle with ≥ 2 children a border when the chi
 ### Consequences
 - A non-standard border holding only hole-free parts of one shape (fewer than 8) is not detected; the user sees one part with holes and can still remove it in the import dialog.
 - Thresholds live as constants in `border.rs` (`BORDER_FILL`, `PERFORATED_MIN_HOLES`) and can become settings if real files need it.
+
+---
+
+## ADR-008 — Shape signatures, duplicates and symmetry (T1.8)
+
+**Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
+
+### Context
+PLAN §7.3 fixes the method (samples every Δ = max(0.5 mm, perimeter/2000), bucket key, alignment by the minimum-area rectangle and the longest hull edge, symmetric Hausdorff ≤ `import.match_tolerance_mm`). Some details are left open.
+
+### Decisions
+| Topic | Choice | Why |
+|---|---|---|
+| Where | `nest_geom::shape::Shape` (pure geometry, tolerance passed in); grouping in `nest_dxf::group` | Engine crates stay free of settings |
+| Distance | From each sample to the other shape's **true** edges (lines and arcs), not to its samples; a grid over the samples finds candidate edges (search radius Δ/2 + tol; every edge is sampled at both ends) | Sample-to-sample distance is up to Δ/2 = 0.25 mm even for identical parts, far above 0.05 mm |
+| Alignment candidates | All minimum-area-rectangle orientations within 0.01 % of the minimum (up to 8, × 4 quarter turns), the longest hull edge when unique, and the principal axes (× 2) | Ties (squares, hexagons, near-circles) can't pick the wrong frame; candidates only steer, the distance check decides, so a false match is impossible |
+| Bucket key | Hole count equal; net area, perimeter and sorted hole areas within a slack derived from the tolerance (net area ±(2·tol·perimeter + 1 mm² + 0.1 %)) | Same idea as "neighbouring buckets", but robust for large parts whose fitted curves differ slightly |
+| Marking | Parts group only when their marks (count, total length) and texts (same strings) agree | Different engraving is a different product |
+| Mirror pairs | Linked both ways via `mirror_of`, never merged; a mirror-symmetric part is never linked | A rectangle is its own mirror image |
+| Rotational symmetry | Largest n ∈ {12, 8, 6, 5, 4, 3, 2} mapping the shape onto itself within tol; n = 0 when every contour is a full circle centred on the centroid (disk, washer); otherwise 1 | PLAN §7.3; a washer is as free as a disk |
+| Mirror symmetry | The mirror image matches the shape under one of the candidate rotations (this covers the rectangle and principal axes of §7.3) | One code path with duplicate matching |
+| `dedupe_in_file` | Auto → group; Ask → group + `DedupeInFile` question when something was grouped; Off → every instance its own part | PLAN §3 setting |
+| `auto_orient_split` | The representative is rotated about its centroid so the min-area rectangle is axis-aligned; instance transforms are corrected so nothing moves in the drawing | PLAN §7.3 canonical orientation |
+
+### Numbers
+- 2,000 rotated copies of a 120-vertex part with two holes group into one part in 0.86 s (release, one core): ~0.43 ms per part.
+- Property test: 200 random star polygons, random rotation/translation → always matched; mirrored → matched only with mirror; one vertex moved ≥ 0.2 mm → never matched.

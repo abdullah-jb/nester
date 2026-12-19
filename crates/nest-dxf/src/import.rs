@@ -67,6 +67,10 @@ pub struct ImportedPart {
     pub pending_marks: Vec<MarkPath>,
     /// Index of the part that is this part's mirror image (linked, never merged).
     pub mirror_of: Option<usize>,
+    /// Rotational symmetry order n (0 = circle: any angle is equivalent; 1 = none).
+    pub symmetry: u32,
+    /// The mirror image equals the part up to a rotation.
+    pub mirror_symmetric: bool,
 }
 
 /// Result of importing one file.
@@ -291,6 +295,8 @@ fn part_from(c: &PartCandidate, name: String) -> ImportedPart {
         layer: c.layer.clone(),
         pending_marks: c.pending_marks.clone(),
         mirror_of: None,
+        symmetry: 1,
+        mirror_symmetric: false,
     }
 }
 
