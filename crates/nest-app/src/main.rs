@@ -8,13 +8,13 @@ mod dialogs;
 mod i18n;
 mod icons;
 mod importer;
-mod library_db;
 mod library_ui;
 mod library_view;
 mod persist;
 mod scene;
 mod sheet_canvas;
 mod theme;
+mod tsv;
 mod view;
 mod widgets;
 

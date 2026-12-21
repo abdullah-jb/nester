@@ -32,7 +32,8 @@ fn bucket(s: &Shape) -> i64 {
 }
 
 fn slack(s: &Shape, tol: f64) -> i64 {
-    (tol * 2.0 * s.perimeter + 1.0 + 1e-3 * s.net_area).ceil() as i64 + 1
+    // `as i64` saturates; absurd coordinates (damaged files) must not overflow here.
+    ((tol * 2.0 * s.perimeter + 1.0 + 1e-3 * s.net_area).ceil() as i64).saturating_add(1)
 }
 
 /// Groups identical parts per `import.dedupe_in_file`, links mirror pairs, computes symmetry.
@@ -51,7 +52,7 @@ pub fn group_parts(
         if opts.dedupe_in_file != Mode::Off {
             let (b, d) = (bucket(&s), slack(&s, tol));
             let mut cands: Vec<usize> = by_area
-                .range(b - d..=b + d)
+                .range(b.saturating_sub(d)..=b.saturating_add(d))
                 .flat_map(|(_, v)| v.iter().copied())
                 .filter(|&r| same_marking(&out[r].geometry, &p.geometry))
                 .collect();
@@ -95,7 +96,7 @@ pub fn group_parts(
         }
         let (b, d) = (bucket(&shapes[i]), slack(&shapes[i], tol));
         let mut cands: Vec<usize> = by_area
-            .range(b - d..=b + d)
+            .range(b.saturating_sub(d)..=b.saturating_add(d))
             .flat_map(|(_, v)| v.iter().copied())
             .filter(|&j| j > i && out[j].mirror_of.is_none() && !out[j].mirror_symmetric)
             .collect();

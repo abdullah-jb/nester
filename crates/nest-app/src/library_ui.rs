@@ -4,15 +4,17 @@
 //! Every database request runs on the store thread; its answer comes back as a [`Reply`] through the
 //! app's background channel, so the window never waits.
 
-use crate::app::{App, Bg, CanvasMode, Message, RunCtx, ToastKind};
+use crate::app::{App, CanvasMode, Message, RunCtx, ToastKind};
 use crate::importer::{Dest, ImportFile, ImportSession, Match};
 use crate::persist;
 use crate::scene::ItemGeo;
 use iced::Task;
 use iced::keyboard::{self, Key, key::Named};
+use nest_core::commands::{Command, ItemEdit};
 use nest_core::library_ops::{JobAdd, RenameInput, RenameRule, add_to_job, parse_quick_add};
 use nest_core::model::{Category, Id, ItemRef, LibraryPart, NestStatus, PartRevision, SheetStatus};
 use nest_core::project::{Job, JobItem};
+use nest_core::recovery::AppPaths;
 use nest_core::settings::{AppSettings, AutoMode, LibraryDoubleClick, LibrarySort, LibraryView};
 use nest_engine::engine::Summary;
 use nest_geom::PartGeometry;
@@ -23,6 +25,7 @@ use nest_store::{Store, StoreError};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
 
 /// Cards loaded at a time.
 pub const PAGE: usize = 60;
@@ -171,11 +174,9 @@ pub enum LibMsg {
     DialogOk,
     Reorder(Id, bool),
     MoveSelected(Option<Id>),
-    MoveCategory(Id, Option<Id>),
     MergeCategory(Id, Id),
     RemoveTag(String),
     Archive(bool),
-    Filler(bool),
     Duplicate,
     ReplaceDrawing,
     DrawingPicked(Id, Option<PathBuf>),
@@ -210,6 +211,19 @@ pub enum LibMsg {
     SettingsExport(Option<PathBuf>),
     PickSettingsImport,
     SettingsImport(Option<PathBuf>),
+}
+
+/// Where the store thread sends its answers.
+pub struct Inbox {
+    tx: Sender<Reply>,
+    rx: Receiver<Reply>,
+}
+
+impl Default for Inbox {
+    fn default() -> Self {
+        let (tx, rx) = channel();
+        Inbox { tx, rx }
+    }
 }
 
 /// State of the library screen and the open nest.
@@ -250,6 +264,17 @@ pub struct LibraryState {
     pub sheet_status: Vec<SheetStatus>,
     pub modifiers: keyboard::Modifiers,
     generation: u64,
+    inbox: Inbox,
+    /// Requests not answered yet.
+    pub waiting: usize,
+}
+
+impl LibraryState {
+    /// The job no longer belongs to a saved nest.
+    pub fn forget_open_nest(&mut self) {
+        self.open_nest = None;
+        self.sheet_status.clear();
+    }
 }
 
 fn sort_of(s: LibrarySort) -> PartSort {
@@ -295,14 +320,52 @@ impl App {
             self.toast(ToastKind::Error, m, None);
             return;
         };
-        let tx = self.bg_tx.clone();
-        self.pending += 1;
-        // the receiver is dropped on purpose: the reply travels through the app channel
+        let tx = self.lib.inbox.tx.clone();
+        self.lib.waiting += 1;
+        // the receiver is dropped on purpose: the reply travels through the inbox
         let _ = store.call(move |s| {
             let reply = f(s).unwrap_or_else(|e| Reply::Error(e.to_string()));
-            let _ = tx.send(Bg::Library(reply));
+            let _ = tx.send(reply);
             Ok(())
         });
+    }
+
+    /// Handles the answers that have arrived.
+    pub(crate) fn poll_library(&mut self) {
+        while let Ok(reply) = self.lib.inbox.rx.try_recv() {
+            self.lib.waiting = self.lib.waiting.saturating_sub(1);
+            self.library_reply(reply);
+        }
+    }
+
+    /// Takes over the job as `after` has it (items added or with a new quantity), as one undo step.
+    fn apply_job_additions(&mut self, after: &Job) {
+        let mut commands = Vec::new();
+        let mut items = Vec::new();
+        for it in &after.items {
+            match self.doc.job.items.iter().find(|i| i.uid == it.uid) {
+                Some(old) if old.qty != it.qty => commands.push(Command::SetItem {
+                    uid: it.uid,
+                    edit: ItemEdit::Qty(it.qty),
+                    old: None,
+                }),
+                Some(_) => {}
+                None => {
+                    let mut it = it.clone();
+                    it.uid = self.doc.job.next_uid();
+                    items.push(it);
+                }
+            }
+        }
+        if !items.is_empty() {
+            commands.push(Command::AddItems { items });
+        }
+        if !commands.is_empty() {
+            self.fit_pending = true;
+            self.canvas_mode = CanvasMode::Parts;
+            self.exec(Command::Batch { commands });
+            self.rebuild_scene();
+        }
     }
 
     /// A change that only needs a refresh afterwards.
@@ -490,9 +553,8 @@ impl App {
         }
         let ctx = r.ctx.clone();
         let sol = r.solution.clone();
-        let mut job = ctx.job.clone();
-        job.name = self.job.name.clone();
-        job.customer = self.job.customer.clone();
+        // the layout's item numbers are the rows the job has now
+        let job = self.doc.job.clone();
         let open = self.lib.open_nest.clone().filter(|_| !new);
         let name = open
             .as_ref()
@@ -565,15 +627,12 @@ impl App {
         self.load_job(job);
         let ctx = Arc::new(RunCtx {
             plan,
-            uids: self.job.items.iter().map(|i| i.uid).collect(),
-            names: self.job.items.iter().map(|i| i.name.clone()).collect(),
+            uids: self.doc.job.items.iter().map(|i| i.uid).collect(),
+            names: self.doc.job.items.iter().map(|i| i.name.clone()).collect(),
             geo: self.geo.clone(),
-            job: self.job.clone(),
+            job: self.doc.job.clone(),
         });
-        self.canvas_mode = CanvasMode::Sheets;
-        self.fit_pending = true;
-        self.set_solution(ctx, Arc::new(solution), true, 0, 0.0);
-        self.start_validation();
+        self.show_layout(ctx, solution);
         // a repeated order is a new nest; the original stays as it was
         self.lib.open_nest = (repeat <= 1).then(|| OpenNest {
             job_id: nest.job_id,
@@ -594,19 +653,34 @@ impl App {
         }
     }
 
-    /// Replaces the open job (undoable); the result is cleared.
+    /// Replaces the open job (one undo step); the result is cleared.
     fn load_job(&mut self, job: Job) {
-        self.checkpoint(None);
-        self.job = job;
-        self.job.repair_uid_counter();
+        let uids = self.doc.job.items.iter().map(|i| i.uid).collect();
+        self.selected = None;
         self.bufs.clear();
         self.thumbs.clear();
-        self.selected = None;
-        self.result = None;
-        self.stale = false;
         self.canvas_mode = CanvasMode::Parts;
         self.fit_pending = true;
-        self.job_changed();
+        self.exec(Command::Batch {
+            commands: vec![
+                Command::RemoveItems {
+                    uids,
+                    old_items: Vec::new(),
+                    old_solution: None,
+                },
+                Command::ApplyResult {
+                    solution: None,
+                    run: 0,
+                    old: None,
+                },
+                Command::SetJob {
+                    job: Box::new(job.clone()),
+                    old: None,
+                },
+                Command::AddItems { items: job.items },
+            ],
+        });
+        self.doc.job.repair_uid_counter();
         self.rebuild_scene();
     }
 
@@ -641,14 +715,11 @@ impl App {
                 }
             }
             Reply::ForJob(parts) => {
-                if parts.is_empty() {
-                    return;
-                }
-                self.checkpoint(None);
+                let mut after = self.doc.job.clone();
                 let mut pieces = 0u64;
                 for f in &parts {
                     let added = add_to_job(
-                        &mut self.job,
+                        &mut after,
                         &JobAdd {
                             part: ItemRef {
                                 part_id: f.part.id.clone(),
@@ -665,12 +736,11 @@ impl App {
                         pieces += u64::from(f.qty);
                     }
                 }
-                self.fit_pending = true;
-                self.canvas_mode = CanvasMode::Parts;
-                self.job_changed();
-                self.rebuild_scene();
-                let m = self.i18n.ta("lib-added-to-job", &[("n", pieces.into())]);
-                self.toast(ToastKind::Success, m, None);
+                self.apply_job_additions(&after);
+                if pieces > 0 {
+                    let m = self.i18n.ta("lib-added-to-job", &[("n", pieces.into())]);
+                    self.toast(ToastKind::Success, m, None);
+                }
             }
             Reply::Opened(o, repeat) => self.show_nest(*o, repeat),
             Reply::Remaining(s) => {
@@ -689,7 +759,7 @@ impl App {
                 // job lines now know their library part
                 if let Some(r) = &self.result {
                     for (uid, part) in r.ctx.uids.clone().iter().zip(&saved.parts) {
-                        if let Some(it) = self.job.items.iter_mut().find(|i| i.uid == *uid) {
+                        if let Some(it) = self.doc.job.items.iter_mut().find(|i| i.uid == *uid) {
                             it.part = Some(part.clone());
                         }
                     }
@@ -975,9 +1045,6 @@ impl App {
                 category: Some(c),
                 ..BatchEdit::default()
             }),
-            L::MoveCategory(id, parent) => {
-                self.change(None, move |s| s.move_category(&id, parent.as_deref()));
-            }
             L::MergeCategory(from, into) => {
                 self.lib.category = Some(into.clone());
                 self.change(None, move |s| s.merge_category(&from, &into).map(|_| ()));
@@ -988,10 +1055,6 @@ impl App {
             }
             L::Archive(on) => self.batch(BatchEdit {
                 archived: Some(on),
-                ..BatchEdit::default()
-            }),
-            L::Filler(on) => self.batch(BatchEdit {
-                filler: Some(on),
                 ..BatchEdit::default()
             }),
             L::Duplicate => {
@@ -1180,7 +1243,7 @@ impl App {
                 Ok(Reply::Done(Some(("lib-backup-done", 1))))
             }),
             L::PickRestore => {
-                let dir = crate::library_db::paths().map(|p| p.backups());
+                let dir = AppPaths::standard().map(|p| p.backups());
                 let mut d = rfd::AsyncFileDialog::new().add_filter("SQLite", &["sqlite"]);
                 if let Some(dir) = dir {
                     d = d.set_directory(dir);
@@ -1563,9 +1626,7 @@ impl App {
     /// added to the open job as well.
     pub(crate) fn import_confirmed(&mut self, session: &ImportSession) {
         let to_job = session.dest == Dest::Job;
-        if to_job {
-            self.checkpoint(None);
-        }
+        let mut after = self.doc.job.clone();
         let tags = clean_tags(&session.tags.split([',', '،']).collect::<Vec<_>>());
         let mut new = Vec::new();
         let (mut added, mut pieces, mut linked) = (0usize, 0u64, 0usize);
@@ -1591,7 +1652,7 @@ impl App {
                     linked += 1;
                     if to_job
                         && add_to_job(
-                            &mut self.job,
+                            &mut after,
                             &JobAdd {
                                 part: ItemRef {
                                     part_id: m.id.clone(),
@@ -1624,7 +1685,7 @@ impl App {
                 rev.source_name = Some(f.name.clone());
                 rev.source_blob = Some(f.data().to_vec());
                 if to_job {
-                    let uid = self.job.next_uid();
+                    let uid = after.next_uid();
                     if let Some(mut it) = JobItem::new(
                         uid,
                         &name,
@@ -1640,7 +1701,7 @@ impl App {
                         });
                         added += 1;
                         pieces += u64::from(qty);
-                        self.job.items.push(it);
+                        after.items.push(it);
                     } else {
                         continue;
                     }
@@ -1657,14 +1718,7 @@ impl App {
             }
         }
         if to_job {
-            self.canvas_mode = if self.result.is_some() && !self.stale {
-                self.canvas_mode
-            } else {
-                CanvasMode::Parts
-            };
-            self.fit_pending = true;
-            self.job_changed();
-            self.rebuild_scene();
+            self.apply_job_additions(&after);
             let m = self.i18n.ta(
                 "toast-imported",
                 &[("parts", added.into()), ("pieces", pieces.into())],
@@ -1773,4 +1827,108 @@ fn export_parts(
         n += 1;
     }
     Ok(n)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::importer::ImportMsg;
+    use nest_store::actor::StoreActor;
+    use std::time::{Duration, Instant};
+
+    fn wait(app: &mut App, done: impl Fn(&App) -> bool) {
+        let t = Instant::now();
+        loop {
+            let _ = app.update(Message::Tick);
+            if !app.busy() && app.lib.waiting == 0 && done(app) {
+                return;
+            }
+            assert!(t.elapsed() < Duration::from_secs(60), "timed out");
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    fn lib(app: &mut App, m: LibMsg) {
+        let _ = app.update(Message::Library(m));
+        wait(app, |_| true);
+    }
+
+    fn import(app: &mut App, path: &std::path::Path) {
+        let _ = app.update(Message::Dropped(path.to_path_buf()));
+        wait(app, |a| a.import.as_ref().is_none_or(|s| s.loading == 0));
+        if app.import.is_some() {
+            let _ = app.update(Message::Import(ImportMsg::Confirm));
+        }
+        wait(app, |a| a.import.is_none());
+    }
+
+    /// S18 and S3: files into the library, quick add, save, reopen, undo.
+    #[test]
+    fn library_flows_through_the_app() {
+        let dir = tempfile::tempdir().unwrap();
+        let folder = dir.path().join("parts");
+        std::fs::create_dir_all(folder.join("doors")).unwrap();
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/dxf/synthetic/plate_with_holes.dxf");
+        std::fs::copy(corpus, folder.join("doors/plate.dxf")).unwrap();
+
+        let (mut app, _) = App::new();
+        let (actor, _) = StoreActor::start(Some(dir.path().join("library.sqlite"))).unwrap();
+        app.store = Some(actor.handle());
+        app.settings = AppSettings::default();
+
+        // into the library only: the job stays empty, the subfolder becomes a category
+        lib(&mut app, LibMsg::Open(LibTab::Parts));
+        import(&mut app, &folder);
+        wait(&mut app, |a| a.lib.page.total == 1);
+        assert!(app.doc.job.items.is_empty());
+        assert_eq!(app.lib.categories[0].name, "doors");
+        // the same file again is linked, not duplicated
+        import(&mut app, &folder);
+        lib(&mut app, LibMsg::Open(LibTab::Parts));
+        assert_eq!(app.lib.page.total, 1);
+
+        // quick add twice: one line with the summed quantity, one undo step each
+        let _ = app.update(Message::Library(LibMsg::Quick));
+        lib(&mut app, LibMsg::QuickText("plate x3".into()));
+        lib(&mut app, LibMsg::QuickAdd);
+        lib(&mut app, LibMsg::QuickText("pla".into()));
+        lib(&mut app, LibMsg::QuickAdd);
+        assert_eq!(app.doc.job.items.len(), 1);
+        assert_eq!(app.doc.job.items[0].qty, 4);
+        let _ = app.update(Message::Undo);
+        assert_eq!(app.doc.job.items[0].qty, 3);
+        lib(&mut app, LibMsg::Close);
+        lib(&mut app, LibMsg::Close);
+
+        // nest, save, clear, open again
+        app.doc.job.quality = nest_core::library::Quality::Fast;
+        app.doc.job.time_limit_s = 1;
+        let _ = app.update(Message::Nest);
+        wait(&mut app, |a| {
+            a.run.is_none() && a.result.as_ref().is_some_and(|r| r.reports.is_some())
+        });
+        let _ = app.update(Message::Save);
+        wait(&mut app, |a| a.lib.open_nest.is_some());
+        let saved = app.lib.open_nest.clone().unwrap();
+        let solution = app.doc.solution.clone().unwrap();
+        let _ = app.update(Message::ClearJob);
+        assert!(app.doc.job.items.is_empty() && app.lib.open_nest.is_none());
+
+        lib(&mut app, LibMsg::Open(LibTab::Nests));
+        assert_eq!(app.lib.nests.len(), 1);
+        lib(&mut app, LibMsg::OpenNest(saved.nest_id.clone()));
+        wait(&mut app, |a| {
+            a.result.as_ref().is_some_and(|r| r.reports.is_some())
+        });
+        assert!(!app.lib.open);
+        assert_eq!(app.doc.solution.as_ref(), Some(&solution));
+        assert_eq!(app.doc.job.items[0].qty, 3);
+        assert_eq!(app.result.as_ref().and_then(|r| r.valid()), Some(true));
+        assert_eq!(app.lib.open_nest, Some(saved.clone()));
+
+        // mark the only sheet as cut: nothing is left
+        lib(&mut app, LibMsg::MarkSheet(0, true));
+        lib(&mut app, LibMsg::Remaining(saved.nest_id));
+    }
 }

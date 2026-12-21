@@ -657,7 +657,7 @@ impl App {
 
         // the open job: a place to drop parts
         let mut items = column![].spacing(2);
-        for it in &self.job.items {
+        for it in &self.doc.job.items {
             items = items.push(
                 row![
                     text(&it.name).size(theme::FONT_S).width(Length::Fill),
@@ -666,7 +666,7 @@ impl App {
                 .spacing(theme::S2),
             );
         }
-        if self.job.items.is_empty() {
+        if self.doc.job.items.is_empty() {
             items = items.push(muted(c, c.tr("lib-drop-here")));
         }
         let job_box = container(column![section(c, c.tr("lib-in-job")), items].spacing(theme::S1))
