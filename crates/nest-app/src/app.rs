@@ -2,6 +2,7 @@
 
 use crate::i18n::I18n;
 use crate::importer::{ImportFile, ImportMsg, ImportSession};
+use crate::library_ui::{LibMsg, LibraryState, Reply};
 use crate::persist;
 use crate::scene::{Camera, ItemGeo, Scene};
 use crate::sheet_canvas::{CanvasCache, CanvasMsg};
@@ -138,6 +139,11 @@ pub enum Message {
     DropHover(bool),
     OpenRecent(String),
     Import(ImportMsg),
+    // library
+    Library(LibMsg),
+    Save,
+    QuickMove(usize),
+    Modifiers(keyboard::Modifiers),
     // job table
     SelectItem(Option<u64>),
     QtyStep(u64, i64),
@@ -216,9 +222,10 @@ pub enum Message {
 
 /// Background results.
 pub enum Bg {
-    Imported(Vec<ImportFile>),
+    Imported(Vec<ImportFile>, Vec<(String, String)>),
     Validated(u64, Vec<ValidationReport>),
     Exported(Result<Vec<PathBuf>, String>, PathBuf),
+    Library(Reply),
 }
 
 /// The nesting run in progress.
@@ -290,6 +297,11 @@ pub enum ToastKind {
 
 pub struct App {
     pub settings: AppSettings,
+    /// The library database (`None` when it could not be opened).
+    pub store: Option<nest_store::actor::StoreHandle>,
+    /// Owns the store thread.
+    _library: Option<crate::library_db::Library>,
+    pub lib: LibraryState,
     pub i18n: I18n,
     pub tokens: Tokens,
     pub job: Job,
@@ -317,7 +329,7 @@ pub struct App {
     pub toasts: Vec<Toast>,
     toast_id: u64,
     pub drop_hover: bool,
-    bg_tx: Sender<Bg>,
+    pub(crate) bg_tx: Sender<Bg>,
     bg_rx: Receiver<Bg>,
     pub pending: usize,
     pub validating: bool,
@@ -333,7 +345,14 @@ impl App {
         let tokens = tokens_for(&settings);
         let (bg_tx, bg_rx) = channel();
         let job = Job::new(&settings);
+        let (library, library_error) = match crate::library_db::open() {
+            Ok(l) => (Some(l), None),
+            Err(e) => (None, Some(e)),
+        };
         let mut app = App {
+            store: library.as_ref().map(|l| l.handle.clone()),
+            _library: library,
+            lib: LibraryState::default(),
             i18n: I18n::new(settings.general.language),
             tokens,
             job,
@@ -373,6 +392,10 @@ impl App {
             let msg = app.i18n.ta("toast-settings-broken", &[("e", p.into())]);
             app.toast(ToastKind::Warning, msg, None);
         }
+        if let Some(e) = library_error {
+            let msg = app.i18n.ta("toast-library-open", &[("e", e.into())]);
+            app.toast(ToastKind::Error, msg, None);
+        }
         // files given on the command line (PLAN §11.8)
         let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
         if !args.is_empty() {
@@ -397,7 +420,7 @@ impl App {
         self.i18n.t(k)
     }
 
-    fn save_settings(&mut self) {
+    pub(crate) fn save_settings(&mut self) {
         if let Err(e) = persist::save(&self.settings) {
             let m = self.i18n.ta("toast-settings-save", &[("e", e.into())]);
             self.toast(ToastKind::Error, m, None);
@@ -426,7 +449,7 @@ impl App {
     // ---------- job editing with undo ----------
 
     /// Snapshot before a change; edits of the same field within a second merge into one step.
-    fn checkpoint(&mut self, field: Option<Field>) {
+    pub(crate) fn checkpoint(&mut self, field: Option<Field>) {
         let now = Instant::now();
         if let (Some(f), Some((lf, at))) = (&field, &self.last_edit)
             && f == lf
@@ -443,7 +466,7 @@ impl App {
         self.last_edit = field.map(|f| (f, now));
     }
 
-    fn job_changed(&mut self) {
+    pub(crate) fn job_changed(&mut self) {
         if self.result.is_some() {
             self.stale = true;
         }
@@ -527,7 +550,7 @@ impl App {
 
     // ---------- import ----------
 
-    fn start_import(&mut self, paths: Vec<PathBuf>) {
+    pub(crate) fn start_import(&mut self, paths: Vec<PathBuf>) {
         let files = crate::importer::collect(&paths);
         if files.is_empty() {
             let m = self.tr("toast-no-dxf");
@@ -538,7 +561,12 @@ impl App {
             self.settings.push_recent(&p.display().to_string());
         }
         self.save_settings();
-        if self.job_dir.is_none() {
+        let dest = if self.lib.open {
+            crate::importer::Dest::Library
+        } else {
+            crate::importer::Dest::Job
+        };
+        if dest == crate::importer::Dest::Job && self.job_dir.is_none() {
             self.job_dir = files[0].parent().map(PathBuf::from);
             let name = paths
                 .first()
@@ -560,6 +588,10 @@ impl App {
         let tx = self.bg_tx.clone();
         self.pending += 1;
         let n = files.len();
+        let lookup = self.store.clone();
+        let link = self.link_known_shapes();
+        let category = self.lib.category.clone().filter(|_| self.lib.open);
+        let folder_mode = self.settings.library.folders_as_categories;
         match &mut self.import {
             Some(s) => s.loading += n,
             None => {
@@ -568,12 +600,23 @@ impl App {
                     selected: 0,
                     loading: n,
                     only_when_needed: self.settings.import.dialog_only_when_needed,
+                    dest,
+                    category,
+                    categories: Vec::new(),
+                    tags: String::new(),
+                    folder_categories: folder_mode != AutoMode::Off,
                 })
             }
         }
         std::thread::spawn(move || {
-            let out = crate::importer::load_all(&files, &opts);
-            let _ = tx.send(Bg::Imported(out));
+            let mut out = crate::importer::load_all(&files, &opts);
+            for f in &mut out {
+                f.folders = crate::library_ui::subfolders(&paths, &f.path);
+            }
+            let categories = lookup.map_or_else(Vec::new, |store| {
+                crate::library_ui::match_library(&store, &mut out, link)
+            });
+            let _ = tx.send(Bg::Imported(out, categories));
         });
     }
 
@@ -585,49 +628,12 @@ impl App {
             self.settings.import.dialog_only_when_needed = s.only_when_needed;
             self.save_settings();
         }
-        self.checkpoint(None);
-        let mut added = 0usize;
-        let mut pieces = 0u64;
-        for f in &s.files {
-            for (k, p) in f.fi.parts.iter().enumerate() {
-                if !f.include.get(k).copied().unwrap_or(true) {
-                    continue;
-                }
-                let qty = f.qty.get(k).copied().unwrap_or(1);
-                let uid = self.job.next_uid();
-                if let Some(it) = JobItem::new(
-                    uid,
-                    &p.name,
-                    &f.name,
-                    &p.geometry,
-                    qty,
-                    p.symmetry,
-                    p.mirror_symmetric,
-                ) {
-                    added += 1;
-                    pieces += u64::from(qty);
-                    self.job.items.push(it);
-                }
-            }
-        }
-        self.canvas_mode = if self.result.is_some() && !self.stale {
-            self.canvas_mode
-        } else {
-            CanvasMode::Parts
-        };
-        self.fit_pending = true;
-        self.job_changed();
-        self.rebuild_scene();
-        let m = self.i18n.ta(
-            "toast-imported",
-            &[("parts", added.into()), ("pieces", pieces.into())],
-        );
-        self.toast(ToastKind::Success, m, None);
+        self.import_confirmed(&s);
     }
 
     // ---------- nesting ----------
 
-    fn start_nest(&mut self, improve: bool) {
+    pub(crate) fn start_nest(&mut self, improve: bool) {
         if self.run.is_some() {
             return;
         }
@@ -701,7 +707,7 @@ impl App {
             || ((sa.unplaced, sa.sheets) == (sb.unplaced, sb.sheets) && la < lb - 1e-6)
     }
 
-    fn set_solution(
+    pub(crate) fn set_solution(
         &mut self,
         ctx: Arc<RunCtx>,
         sol: Arc<Solution>,
@@ -816,7 +822,7 @@ impl App {
         }
     }
 
-    fn start_validation(&mut self) {
+    pub(crate) fn start_validation(&mut self) {
         let Some(r) = &self.result else {
             return;
         };
@@ -836,13 +842,20 @@ impl App {
         while let Ok(ev) = self.bg_rx.try_recv() {
             self.pending = self.pending.saturating_sub(1);
             match ev {
-                Bg::Imported(files) => {
+                Bg::Imported(files, categories) => {
                     let n = files.len();
+                    let ask = self.settings.import.dedupe_library == AutoMode::Ask;
                     let auto = if let Some(s) = &mut self.import {
+                        s.categories = categories;
                         s.loading = s.loading.saturating_sub(n);
                         s.files.extend(files);
                         s.loading == 0
                             && s.only_when_needed
+                            && s.dest == crate::importer::Dest::Job
+                            && !(ask
+                                && s.files
+                                    .iter()
+                                    .any(|f| f.matches.iter().any(Option::is_some)))
                             && !s.files.iter().any(ImportFile::needs_attention)
                     } else {
                         false
@@ -864,6 +877,7 @@ impl App {
                         }
                     }
                 }
+                Bg::Library(reply) => self.library_reply(reply),
                 Bg::Exported(res, folder) => {
                     self.exporting = false;
                     match res {
@@ -982,6 +996,14 @@ impl App {
                     }
                 }
             },
+            Message::Library(m) => return self.library_update(m),
+            Message::Save => self.save_nest(false),
+            Message::QuickMove(i) => {
+                if let Some(q) = &mut self.lib.quick {
+                    q.selected = i.min(q.rows.rows.len().saturating_sub(1));
+                }
+            }
+            Message::Modifiers(m) => self.lib.modifiers = m,
             Message::SelectItem(u) => {
                 self.selected = if self.selected == u { None } else { u };
             }
@@ -1042,6 +1064,8 @@ impl App {
             Message::ClearJob => {
                 self.checkpoint(None);
                 self.job.items.clear();
+                self.lib.open_nest = None;
+                self.lib.sheet_status.clear();
                 self.result = None;
                 self.stale = false;
                 self.canvas_mode = CanvasMode::Parts;
@@ -1413,6 +1437,15 @@ impl App {
         Task::none()
     }
 
+    /// Replaces every setting (settings import).
+    pub(crate) fn apply_settings(&mut self, s: AppSettings) {
+        self.settings = s;
+        self.bufs.clear();
+        self.i18n.lang = self.settings.general.language;
+        self.tokens = tokens_for(&self.settings);
+        self.settings_changed();
+    }
+
     fn settings_changed(&mut self) {
         self.save_settings();
         if self.canvas_mode == CanvasMode::Parts {
@@ -1649,6 +1682,13 @@ impl App {
     }
 
     fn on_key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Message> {
+        if let Some(m) = self.library_key(&key, mods) {
+            return self.update(m);
+        }
+        // the library screen covers the job: its shortcuts must not reach the job behind it
+        if self.lib.open && self.import.is_none() {
+            return Task::none();
+        }
         let ctrl = mods.command();
         let msg = match key.as_ref() {
             Key::Named(Named::Escape) => {
@@ -1710,12 +1750,22 @@ impl App {
             iced::Event::Window(iced::window::Event::Resized(sz)) => {
                 Some(Message::WindowResized(sz))
             }
+            iced::Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => {
+                Some(Message::Modifiers(m))
+            }
             iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                 // keys typed into a text field stay there, except the global shortcuts
                 let global = modifiers.command()
                     || matches!(
                         key.as_ref(),
-                        Key::Named(Named::Escape | Named::F5 | Named::PageDown | Named::PageUp)
+                        Key::Named(
+                            Named::Escape
+                                | Named::F5
+                                | Named::PageDown
+                                | Named::PageUp
+                                | Named::ArrowUp
+                                | Named::ArrowDown
+                        )
                     );
                 (status == iced::event::Status::Ignored || global)
                     .then_some(Message::Key(key, modifiers))

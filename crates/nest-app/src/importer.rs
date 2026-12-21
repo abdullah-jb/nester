@@ -32,6 +32,34 @@ pub struct ImportFile {
     pub geo: Vec<Arc<ItemGeo>>,
     /// The file could not be read.
     pub error: Option<String>,
+    /// Names, editable before saving.
+    pub names: Vec<String>,
+    /// The library part with the same shape, per part.
+    pub matches: Vec<Option<Match>>,
+    /// Use the library part instead of a new one.
+    pub link: Vec<bool>,
+    /// Subfolders between the dropped folder and the file.
+    pub folders: Vec<String>,
+}
+
+/// A library part that already has this shape.
+#[derive(Clone)]
+pub struct Match {
+    pub id: String,
+    pub rev: u32,
+    pub name: String,
+    pub geometry: nest_geom::PartGeometry,
+    pub symmetry: u32,
+    pub mirror_symmetric: bool,
+}
+
+/// Where the imported parts go.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Dest {
+    /// Into the library and the open job.
+    Job,
+    /// Into the library only.
+    Library,
 }
 
 impl ImportFile {
@@ -57,6 +85,10 @@ impl ImportFile {
             qty_buf: Vec::new(),
             geo: Vec::new(),
             error,
+            names: Vec::new(),
+            matches: Vec::new(),
+            link: Vec::new(),
+            folders: Vec::new(),
         };
         f.reimport();
         f.questions = f.fi.questions.clone();
@@ -79,12 +111,20 @@ impl ImportFile {
         self.include = vec![true; self.fi.parts.len()];
         self.qty = self.fi.parts.iter().map(|p| p.quantity.max(1)).collect();
         self.qty_buf = self.qty.iter().map(u32::to_string).collect();
+        self.names = self.fi.parts.iter().map(|p| p.name.clone()).collect();
+        self.matches = self.fi.parts.iter().map(|_| None).collect();
+        self.link = vec![false; self.fi.parts.len()];
         self.geo = self
             .fi
             .parts
             .iter()
             .map(|p| Arc::new(ItemGeo::new(&p.geometry)))
             .collect();
+    }
+
+    /// The file's bytes (kept with the library revision).
+    pub fn data(&self) -> &[u8] {
+        &self.data
     }
 
     fn count(&self, s: Severity) -> usize {
@@ -120,6 +160,15 @@ pub struct ImportSession {
     pub selected: usize,
     pub loading: usize,
     pub only_when_needed: bool,
+    pub dest: Dest,
+    /// Category for every new part.
+    pub category: Option<String>,
+    /// Category list: (id, path).
+    pub categories: Vec<(String, String)>,
+    /// Tags for every new part, comma separated.
+    pub tags: String,
+    /// One category per subfolder.
+    pub folder_categories: bool,
 }
 
 /// Messages of the dialog.
@@ -135,6 +184,11 @@ pub enum ImportMsg {
     Remove(usize),
     Confirm,
     Cancel,
+    Name(usize, String),
+    Link(usize, bool),
+    Category(Option<String>),
+    Tags(String),
+    FolderCategories(bool),
 }
 
 /// An answer to one of the importer's questions.
@@ -258,6 +312,27 @@ impl ImportSession {
                 }
                 self.selected = self.selected.min(self.files.len().saturating_sub(1));
             }
+            ImportMsg::Name(p, s) => {
+                if let Some(n) = self
+                    .files
+                    .get_mut(self.selected)
+                    .and_then(|f| f.names.get_mut(p))
+                {
+                    *n = s;
+                }
+            }
+            ImportMsg::Link(p, on) => {
+                if let Some(l) = self
+                    .files
+                    .get_mut(self.selected)
+                    .and_then(|f| f.link.get_mut(p))
+                {
+                    *l = on;
+                }
+            }
+            ImportMsg::Category(c) => self.category = c,
+            ImportMsg::Tags(t) => self.tags = t,
+            ImportMsg::FolderCategories(on) => self.folder_categories = on,
             ImportMsg::Confirm | ImportMsg::Cancel => {}
         }
     }
@@ -379,8 +454,43 @@ impl ImportSession {
         .spacing(theme::S2)
         .align_y(Alignment::Center);
 
+        let mut cats = vec![CategoryItem(None, c.tr("lib-uncategorized"))];
+        cats.extend(
+            self.categories
+                .iter()
+                .map(|(id, path)| CategoryItem(Some(id.clone()), path.clone())),
+        );
+        let current = cats.iter().find(|x| x.0 == self.category).cloned();
+        let mut batch = row![
+            muted(c, c.tr("lib-category")),
+            pick_list(cats, current, |x: CategoryItem| ImportMsg::Category(x.0))
+                .text_size(theme::FONT_S)
+                .padding([4, 8])
+                .style(theme::pick(t))
+                .menu_style(theme::menu(t)),
+            muted(c, c.tr("lib-tags")),
+            iced::widget::text_input(&c.tr("lib-tags-hint"), &self.tags)
+                .on_input(ImportMsg::Tags)
+                .size(theme::FONT_S)
+                .padding([4, 8])
+                .width(220)
+                .style(theme::input(t)),
+        ]
+        .spacing(theme::S2)
+        .align_y(Alignment::Center);
+        if self.files.iter().any(|f| !f.folders.is_empty()) {
+            batch = batch.push(
+                checkbox(self.folder_categories)
+                    .label(c.tr("lib-folder-categories"))
+                    .on_toggle(ImportMsg::FolderCategories)
+                    .size(16)
+                    .text_size(theme::FONT_S),
+            );
+        }
+
         column![
             header,
+            batch,
             row![
                 left,
                 container(detail).width(Length::Fill).height(Length::Fill)
@@ -488,9 +598,29 @@ impl ImportSession {
                             .on_toggle(move |on| ImportMsg::Include(k, on))
                             .size(16),
                         thumb,
-                        column![body(&p.name), muted(c, info)]
-                            .spacing(2)
-                            .width(Length::Fill),
+                        column![
+                            iced::widget::text_input("", f.names.get(k).map_or("", String::as_str))
+                                .on_input(move |s| ImportMsg::Name(k, s))
+                                .size(theme::FONT_M)
+                                .padding([3, 6])
+                                .style(theme::input(t)),
+                            muted(c, info),
+                            match f.matches.get(k).and_then(Option::as_ref) {
+                                Some(m) => Element::from(
+                                    checkbox(f.link.get(k).copied().unwrap_or(false))
+                                        .label(c.i.ta(
+                                            "lib-link-existing",
+                                            &[("name", m.name.clone().into())]
+                                        ))
+                                        .on_toggle(move |on| ImportMsg::Link(k, on))
+                                        .size(14)
+                                        .text_size(theme::FONT_S)
+                                ),
+                                None => Space::new().into(),
+                            }
+                        ]
+                        .spacing(2)
+                        .width(Length::Fill),
                         field(
                             c,
                             c.tr("qty"),
@@ -576,6 +706,15 @@ impl ImportSession {
         scrollable(col.padding([0.0, theme::S3]))
             .height(Length::Fill)
             .into()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct CategoryItem(Option<String>, String);
+
+impl std::fmt::Display for CategoryItem {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.1)
     }
 }
 

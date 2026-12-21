@@ -106,7 +106,15 @@ impl App {
         .height(Length::Fill)
         .style(theme::app_bg(t));
 
-        let mut layers: Vec<Element<'_, Message>> = vec![base.into()];
+        let base: Element<'_, Message> = if self.lib.open {
+            crate::library_view::layered(self.library_screen(c), self.library_dialog(c))
+        } else {
+            base.into()
+        };
+        let mut layers: Vec<Element<'_, Message>> = vec![base];
+        if let Some(q) = self.quick_box(c) {
+            layers.push(q);
+        }
         if let Some(s) = &self.import {
             layers.push(modal(
                 c,
@@ -179,6 +187,20 @@ impl App {
                 icons::FOLDER_OPEN,
                 Some(Message::PickFolder),
                 c.tr("tip-import-folder")
+            ),
+            icon_button(
+                c,
+                icons::PACKAGE,
+                Some(Message::Library(crate::library_ui::LibMsg::Open(
+                    crate::library_ui::LibTab::Parts
+                ))),
+                c.tr("lib-tip-open")
+            ),
+            icon_button(
+                c,
+                icons::SAVE,
+                can_export.then_some(Message::Save),
+                c.tr("lib-tip-save")
             ),
             Space::new().width(theme::S2),
             nest_btn,

@@ -8,6 +8,8 @@ use unic_langid::LanguageIdentifier;
 
 const EN: &str = include_str!("../../../i18n/en.ftl");
 const AR: &str = include_str!("../../../i18n/ar.ftl");
+const LIB_EN: &str = include_str!("../../../i18n/library-en.ftl");
+const LIB_AR: &str = include_str!("../../../i18n/library-ar.ftl");
 
 /// The string tables.
 pub struct I18n {
@@ -38,8 +40,8 @@ impl I18n {
     /// Loads both tables.
     pub fn new(lang: Language) -> I18n {
         I18n {
-            en: bundle("en", &[EN, nest_core::i18n::CORE_EN]),
-            ar: bundle("ar", &[AR, nest_core::i18n::CORE_AR]),
+            en: bundle("en", &[EN, LIB_EN, nest_core::i18n::CORE_EN]),
+            ar: bundle("ar", &[AR, LIB_AR, nest_core::i18n::CORE_AR]),
             lang,
         }
     }

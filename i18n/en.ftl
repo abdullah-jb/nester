@@ -450,3 +450,4 @@ sc-mode = Switch Simple / Advanced
 sc-help = This list
 sc-mouse-keys = Mouse
 sc-mouse = Drag to pan, wheel to zoom at the cursor, click a part to select it.
+toast-library-open = The library could not be opened: { $e }
