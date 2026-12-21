@@ -416,7 +416,7 @@ impl SheetState {
             return ranked;
         }
         let mut cands = Vec::new();
-        let mut free: Vec<(Score, usize, IP)> = Vec::new();
+        let mut scored: Vec<(Score, IP)> = Vec::new();
         let mut pool: Vec<(Score, usize, IP)> = Vec::new();
         let c = self.container();
         for (pi, ps) in poses.iter().enumerate() {
@@ -429,14 +429,19 @@ impl SheetState {
                 continue;
             }
             self.candidates(s, &mut cands);
-            free.clear();
-            for &at in &cands {
-                if !self.index.collides(s, at, &[]) {
-                    free.push((self.score(s, at), pi, at));
-                }
-            }
-            free.sort_unstable();
-            pool.extend(free.iter().take(GRAVITY_PER_POSE));
+            // Score every candidate first (cheap), then run the collision test in score order and stop
+            // after the first GRAVITY_PER_POSE free ones. `(score, at)` is a total order (candidates are
+            // distinct), so this keeps exactly the same candidates, in the same order, as testing all of
+            // them and sorting the free ones.
+            scored.clear();
+            scored.extend(cands.iter().map(|&at| (self.score(s, at), at)));
+            scored.sort_unstable();
+            let free = scored
+                .iter()
+                .filter(|&&(_, at)| !self.index.collides(s, at, &[]))
+                .take(GRAVITY_PER_POSE)
+                .map(|&(score, at)| (score, pi, at));
+            pool.extend(free);
         }
         pool.sort_unstable();
         for &(_, pi, at) in pool.iter().take(GRAVITY_CANDIDATES) {
