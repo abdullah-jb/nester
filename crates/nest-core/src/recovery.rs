@@ -219,6 +219,7 @@ impl Recovery {
             Doc {
                 job,
                 solution: f.solution,
+                run: 0,
             },
             info,
         ))
@@ -424,6 +425,7 @@ mod tests {
                 .push(JobItem::new(uid, &format!("p{i}"), "a.dxf", &g, 2 + i, 2, true).unwrap());
         }
         Doc {
+            run: 0,
             job,
             solution: None,
         }

@@ -394,6 +394,7 @@ cmd-move-part = Move part
 cmd-lock = Lock
 cmd-unlock = Unlock
 cmd-remove-parts = Remove from sheet
+cmd-batch = Edit several parts
 cmd-apply-result = Apply nest result
 task-import = Importing files
 task-export = Exporting

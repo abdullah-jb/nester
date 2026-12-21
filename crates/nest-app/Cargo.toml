@@ -17,6 +17,8 @@ nest-geom.workspace = true
 nest-dxf.workspace = true
 nest-engine.workspace = true
 nest-render.workspace = true
+nest-store.workspace = true
+crossbeam-channel.workspace = true
 iced = { version = "0.14", features = ["canvas", "advanced", "advanced-shaping", "smol"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 directories = "6"
