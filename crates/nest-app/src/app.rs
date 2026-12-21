@@ -1,0 +1,1793 @@
+//! Application state, messages and update logic.
+
+use crate::i18n::I18n;
+use crate::importer::{ImportFile, ImportMsg, ImportSession};
+use crate::persist;
+use crate::scene::{Camera, ItemGeo, Scene};
+use crate::sheet_canvas::{CanvasCache, CanvasMsg};
+use crate::theme::{self, Tokens};
+use iced::keyboard::{self, Key, key::Named};
+use iced::{Size, Subscription, Task};
+use nest_core::library::{Material, Quality, SheetSize};
+use nest_core::project::{ExportOptions, GrainChoice, Job, JobItem, NestPlan, placed_counts};
+use nest_core::settings::{
+    AppSettings, AutoMode, Language, ObjectiveChoice, Rotation, ThemeChoice, UiMode,
+};
+use nest_engine::engine::{EngineEvent, Summary};
+use nest_engine::optimize::CancelToken;
+use nest_engine::problem::UnplacedReason;
+use nest_engine::solution::Solution;
+use nest_engine::validate::ValidationReport;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::time::{Duration, Instant};
+
+/// Numeric and text fields that keep what the user typed until it parses.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Field {
+    ItemQty(u64),
+    ItemPriority(u64),
+    ItemName(u64),
+    SheetLen,
+    SheetWid,
+    SheetQty,
+    CustomDeg,
+    Spacing,
+    Edge,
+    TimeLimit,
+    Seed,
+    PairMin,
+    Threads,
+    JobName,
+    Customer,
+    Filter,
+    MatName(usize),
+    MatThk(usize),
+    MatDensity(usize),
+    MatSpacing(usize),
+    MatEdge(usize),
+    SizeLen(usize),
+    SizeWid(usize),
+    JoinTol,
+    GapClose,
+    UiScale,
+    ExportFolder,
+    ExportPattern,
+}
+
+/// Settings window pages.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tab {
+    General,
+    Nesting,
+    Import,
+    Export,
+    View,
+    Features,
+    Materials,
+    Sheets,
+    QuickBar,
+}
+
+impl Tab {
+    pub const ALL: [Tab; 9] = [
+        Tab::General,
+        Tab::Nesting,
+        Tab::Import,
+        Tab::Export,
+        Tab::View,
+        Tab::Features,
+        Tab::Materials,
+        Tab::Sheets,
+        Tab::QuickBar,
+    ];
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Tab::General => "tab-general",
+            Tab::Nesting => "tab-nesting",
+            Tab::Import => "tab-import",
+            Tab::Export => "tab-export",
+            Tab::View => "tab-view",
+            Tab::Features => "tab-features",
+            Tab::Materials => "tab-materials",
+            Tab::Sheets => "tab-sheets",
+            Tab::QuickBar => "tab-quickbar",
+        }
+    }
+}
+
+/// Modal dialogs.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Modal {
+    Settings(Tab),
+    Export,
+    Shortcuts,
+}
+
+/// What the canvas shows.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CanvasMode {
+    Parts,
+    Sheets,
+}
+
+/// Fixes offered next to unplaced parts (PLAN §8.11).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Fix {
+    LargerSheet,
+    AllowRotation(u64),
+    RemoveSheetLimit,
+    Deeper,
+}
+
+/// Setting a value through a field accessor (keeps the message list short).
+pub type BoolRef = fn(&mut AppSettings) -> &mut bool;
+pub type AutoRef = fn(&mut AppSettings) -> &mut AutoMode;
+pub type JobBoolRef = fn(&mut Job) -> &mut bool;
+
+#[derive(Debug, Clone)]
+pub enum Message {
+    // files
+    PickFiles,
+    PickFolder,
+    Picked(Vec<PathBuf>),
+    Dropped(PathBuf),
+    DropHover(bool),
+    OpenRecent(String),
+    Import(ImportMsg),
+    // job table
+    SelectItem(Option<u64>),
+    QtyStep(u64, i64),
+    RemoveItem(u64),
+    DuplicateItem(u64),
+    SkipItem(u64, bool),
+    ItemRotation(u64, Option<Rotation>),
+    ItemMaterial(u64, Option<String>),
+    ItemGrain(u64, GrainChoice),
+    ClearJob,
+    // fields
+    Edit(Field, String),
+    // quick bar / job settings
+    Material(String),
+    Sheet(SheetSize),
+    Rotation(Rotation),
+    Quality(Quality),
+    Objective(ObjectiveChoice),
+    JobBool(JobBoolRef, bool),
+    ResetSpacing,
+    ResetEdge,
+    // run
+    Nest,
+    Stop,
+    Improve,
+    Tick,
+    ApplyFix(Fix),
+    // canvas
+    Canvas(CanvasMsg),
+    CanvasMode(CanvasMode),
+    FitAll,
+    ShowSheet(usize),
+    StepSheet(i32),
+    ZoomBy(f64),
+    ShowProblem(usize, usize),
+    // dialogs
+    Open(Modal),
+    CloseModal,
+    BrowseExportFolder,
+    ExportFolderPicked(Option<PathBuf>),
+    ExportOverride(bool),
+    DoExport,
+    OpenFolder(PathBuf),
+    DismissToast(u64),
+    // settings
+    SetBool(BoolRef, bool),
+    SetAuto(AutoRef, AutoMode),
+    SetUiMode(UiMode),
+    SetLang(Language),
+    SetTheme(ThemeChoice),
+    SetDefaultRotation(Rotation),
+    SetDefaultQuality(Quality),
+    SetDefaultObjective(ObjectiveChoice),
+    SetDxfVersion(nest_core::settings::DxfVersionChoice),
+    SetContours(nest_core::settings::ContoursChoice),
+    SetColorBy(nest_core::settings::ColorBy),
+    SetDefaultMaterial(String),
+    SetDefaultSheet(SheetSize),
+    AddMaterial,
+    RemoveMaterial(usize),
+    AddSheetSize,
+    RemoveSheetSize(usize),
+    PinQuick(String, bool),
+    ResetPage(Tab),
+    ResetAll,
+    // general
+    ToggleMode,
+    ToggleLang,
+    ToggleTheme,
+    TogglePanel(bool),
+    Undo,
+    Redo,
+    Key(keyboard::Key, keyboard::Modifiers),
+    WindowResized(Size),
+}
+
+/// Background results.
+pub enum Bg {
+    Imported(Vec<ImportFile>),
+    Validated(u64, Vec<ValidationReport>),
+    Exported(Result<Vec<PathBuf>, String>, PathBuf),
+}
+
+/// The nesting run in progress.
+pub struct Running {
+    rx: Receiver<EngineEvent>,
+    pub cancel: CancelToken,
+    pub started: Instant,
+    pub limit: Option<Duration>,
+    pub iterations: u64,
+    pub best: Option<Summary>,
+    /// Improve: the result to beat.
+    pub base: Option<Arc<Solution>>,
+    pub improve: bool,
+    last_scene: Instant,
+    pending: Option<Arc<Solution>>,
+    ctx: Arc<RunCtx>,
+}
+
+/// Frozen inputs of a run (R8): plan, item ids, names and outlines at the time Nest was pressed.
+pub struct RunCtx {
+    pub plan: NestPlan,
+    pub uids: Vec<u64>,
+    pub names: Vec<String>,
+    pub geo: Vec<Arc<ItemGeo>>,
+    pub job: Job,
+}
+
+/// A nesting result.
+pub struct NestResult {
+    pub ctx: Arc<RunCtx>,
+    pub solution: Arc<Solution>,
+    pub reports: Option<Vec<ValidationReport>>,
+    pub placed: Vec<u64>,
+    pub seconds: f64,
+    pub iterations: u64,
+    pub finished: bool,
+    pub weight: f64,
+    pub generation: u64,
+}
+
+impl NestResult {
+    pub fn valid(&self) -> Option<bool> {
+        self.reports
+            .as_ref()
+            .map(|r| r.iter().all(ValidationReport::is_valid))
+    }
+
+    pub fn errors(&self) -> usize {
+        self.reports
+            .as_ref()
+            .map_or(0, |r| r.iter().map(|x| x.errors.len()).sum())
+    }
+}
+
+pub struct Toast {
+    pub id: u64,
+    pub kind: ToastKind,
+    pub text: String,
+    pub folder: Option<PathBuf>,
+    pub until: Instant,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ToastKind {
+    Success,
+    Warning,
+    Error,
+}
+
+pub struct App {
+    pub settings: AppSettings,
+    pub i18n: I18n,
+    pub tokens: Tokens,
+    pub job: Job,
+    pub job_dir: Option<PathBuf>,
+    undo: Vec<Job>,
+    redo: Vec<Job>,
+    last_edit: Option<(Field, Instant)>,
+    pub geo: Vec<Arc<ItemGeo>>,
+    pub bufs: HashMap<Field, String>,
+    pub selected: Option<u64>,
+    pub result: Option<NestResult>,
+    pub stale: bool,
+    pub run: Option<Running>,
+    pub scene: Arc<Scene>,
+    pub scene_gen: u64,
+    pub canvas_mode: CanvasMode,
+    pub camera: Camera,
+    pub canvas_size: Size,
+    pub canvas_cache: CanvasCache,
+    pub thumbs: HashMap<u64, Arc<ItemGeo>>,
+    pub import: Option<ImportSession>,
+    pub modal: Option<Modal>,
+    pub export_override: bool,
+    pub exporting: bool,
+    pub toasts: Vec<Toast>,
+    toast_id: u64,
+    pub drop_hover: bool,
+    bg_tx: Sender<Bg>,
+    bg_rx: Receiver<Bg>,
+    pub pending: usize,
+    pub validating: bool,
+    pub window: Size,
+    pub fit_pending: bool,
+}
+
+const SCENE_INTERVAL: Duration = Duration::from_millis(250);
+
+impl App {
+    pub fn new() -> (App, Task<Message>) {
+        let (settings, problem) = persist::load();
+        let tokens = tokens_for(&settings);
+        let (bg_tx, bg_rx) = channel();
+        let job = Job::new(&settings);
+        let mut app = App {
+            i18n: I18n::new(settings.general.language),
+            tokens,
+            job,
+            job_dir: None,
+            undo: Vec::new(),
+            redo: Vec::new(),
+            last_edit: None,
+            geo: Vec::new(),
+            bufs: HashMap::new(),
+            selected: None,
+            result: None,
+            stale: false,
+            run: None,
+            scene: Arc::new(Scene::default()),
+            scene_gen: 1,
+            canvas_mode: CanvasMode::Parts,
+            camera: Camera::default(),
+            canvas_size: Size::new(900.0, 600.0),
+            canvas_cache: CanvasCache::default(),
+            thumbs: HashMap::new(),
+            import: None,
+            modal: None,
+            export_override: false,
+            exporting: false,
+            toasts: Vec::new(),
+            toast_id: 0,
+            drop_hover: false,
+            bg_tx,
+            bg_rx,
+            pending: 0,
+            validating: false,
+            window: Size::new(settings.layout.window.0, settings.layout.window.1),
+            fit_pending: true,
+            settings,
+        };
+        if let Some(p) = problem {
+            let msg = app.i18n.ta("toast-settings-broken", &[("e", p.into())]);
+            app.toast(ToastKind::Warning, msg, None);
+        }
+        // files given on the command line (PLAN §11.8)
+        let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+        if !args.is_empty() {
+            app.start_import(args);
+        }
+        (app, Task::none())
+    }
+
+    pub fn title(&self) -> String {
+        let mut t = String::from("Nest"); // i18n-ok: product name
+        if !self.job.items.is_empty() {
+            t.push_str(&format!(" — {}", self.job.name));
+        }
+        t
+    }
+
+    pub fn advanced(&self) -> bool {
+        self.settings.general.ui_mode == UiMode::Advanced
+    }
+
+    pub fn tr(&self, k: &str) -> String {
+        self.i18n.t(k)
+    }
+
+    fn save_settings(&mut self) {
+        if let Err(e) = persist::save(&self.settings) {
+            let m = self.i18n.ta("toast-settings-save", &[("e", e.into())]);
+            self.toast(ToastKind::Error, m, None);
+        }
+    }
+
+    pub fn toast(&mut self, kind: ToastKind, text: String, folder: Option<PathBuf>) {
+        self.toast_id += 1;
+        let secs = match kind {
+            ToastKind::Error => 10,
+            ToastKind::Warning => 7,
+            _ => 4,
+        };
+        self.toasts.push(Toast {
+            id: self.toast_id,
+            kind,
+            text,
+            folder,
+            until: Instant::now() + Duration::from_secs(secs),
+        });
+        if self.toasts.len() > 4 {
+            self.toasts.remove(0);
+        }
+    }
+
+    // ---------- job editing with undo ----------
+
+    /// Snapshot before a change; edits of the same field within a second merge into one step.
+    fn checkpoint(&mut self, field: Option<Field>) {
+        let now = Instant::now();
+        if let (Some(f), Some((lf, at))) = (&field, &self.last_edit)
+            && f == lf
+            && now.duration_since(*at) < Duration::from_secs(1)
+        {
+            self.last_edit = Some((f.clone(), now));
+            return;
+        }
+        self.undo.push(self.job.clone());
+        if self.undo.len() > 200 {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+        self.last_edit = field.map(|f| (f, now));
+    }
+
+    fn job_changed(&mut self) {
+        if self.result.is_some() {
+            self.stale = true;
+        }
+        self.sync_geo();
+        if self.canvas_mode == CanvasMode::Parts {
+            self.rebuild_scene();
+        }
+    }
+
+    fn sync_geo(&mut self) {
+        let mut v = Vec::with_capacity(self.job.items.len());
+        for it in &self.job.items {
+            let g = self
+                .thumbs
+                .entry(it.uid)
+                .or_insert_with(|| Arc::new(ItemGeo::new(&it.geometry)))
+                .clone();
+            v.push(g);
+        }
+        let live: std::collections::HashSet<u64> = self.job.items.iter().map(|i| i.uid).collect();
+        self.thumbs.retain(|k, _| live.contains(k));
+        self.geo = v;
+    }
+
+    pub fn rebuild_scene(&mut self) {
+        let scene = match (self.canvas_mode, &self.result) {
+            (CanvasMode::Sheets, Some(r)) => {
+                Scene::from_solution(&r.solution, &r.ctx.plan, &r.ctx.geo)
+            }
+            _ => Scene::preview(&self.job, &self.geo),
+        };
+        self.scene = Arc::new(scene);
+        self.scene_gen += 1;
+        if self.fit_pending {
+            self.fit_all();
+        }
+    }
+
+    pub fn fit_all(&mut self) {
+        self.camera = Camera::fit(
+            self.scene.bounds,
+            self.canvas_size.width,
+            self.canvas_size.height,
+        );
+        self.fit_pending = false;
+    }
+
+    fn item_mut(&mut self, uid: u64) -> Option<&mut JobItem> {
+        self.job.items.iter_mut().find(|i| i.uid == uid)
+    }
+
+    /// Item names / outlines / selection as the canvas sees them.
+    pub fn canvas_names(&self) -> Vec<String> {
+        match (self.canvas_mode, &self.result) {
+            (CanvasMode::Sheets, Some(r)) => r.ctx.names.clone(),
+            _ => self.job.items.iter().map(|i| i.name.clone()).collect(),
+        }
+    }
+
+    pub fn canvas_geo(&self) -> &[Arc<ItemGeo>] {
+        match (self.canvas_mode, &self.result) {
+            (CanvasMode::Sheets, Some(r)) => &r.ctx.geo,
+            _ => &self.geo,
+        }
+    }
+
+    pub fn canvas_selected(&self) -> Option<usize> {
+        let uid = self.selected?;
+        match (self.canvas_mode, &self.result) {
+            (CanvasMode::Sheets, Some(r)) => r.ctx.uids.iter().position(|u| *u == uid),
+            _ => self.job.items.iter().position(|i| i.uid == uid),
+        }
+    }
+
+    fn canvas_uid(&self, item: usize) -> Option<u64> {
+        match (self.canvas_mode, &self.result) {
+            (CanvasMode::Sheets, Some(r)) => r.ctx.uids.get(item).copied(),
+            _ => self.job.items.get(item).map(|i| i.uid),
+        }
+    }
+
+    // ---------- import ----------
+
+    fn start_import(&mut self, paths: Vec<PathBuf>) {
+        let files = crate::importer::collect(&paths);
+        if files.is_empty() {
+            let m = self.tr("toast-no-dxf");
+            self.toast(ToastKind::Warning, m, None);
+            return;
+        }
+        for p in &paths {
+            self.settings.push_recent(&p.display().to_string());
+        }
+        self.save_settings();
+        if self.job_dir.is_none() {
+            self.job_dir = files[0].parent().map(PathBuf::from);
+            let name = paths
+                .first()
+                .and_then(|p| {
+                    if p.is_dir() {
+                        p.file_name()
+                    } else {
+                        p.file_stem()
+                    }
+                })
+                .map(|s| s.to_string_lossy().to_string());
+            if self.job.items.is_empty()
+                && let Some(n) = name
+            {
+                self.job.name = n;
+            }
+        }
+        let opts = self.settings.import_options();
+        let tx = self.bg_tx.clone();
+        self.pending += 1;
+        let n = files.len();
+        match &mut self.import {
+            Some(s) => s.loading += n,
+            None => {
+                self.import = Some(ImportSession {
+                    files: Vec::new(),
+                    selected: 0,
+                    loading: n,
+                    only_when_needed: self.settings.import.dialog_only_when_needed,
+                })
+            }
+        }
+        std::thread::spawn(move || {
+            let out = crate::importer::load_all(&files, &opts);
+            let _ = tx.send(Bg::Imported(out));
+        });
+    }
+
+    fn confirm_import(&mut self) {
+        let Some(s) = self.import.take() else {
+            return;
+        };
+        if self.settings.import.dialog_only_when_needed != s.only_when_needed {
+            self.settings.import.dialog_only_when_needed = s.only_when_needed;
+            self.save_settings();
+        }
+        self.checkpoint(None);
+        let mut added = 0usize;
+        let mut pieces = 0u64;
+        for f in &s.files {
+            for (k, p) in f.fi.parts.iter().enumerate() {
+                if !f.include.get(k).copied().unwrap_or(true) {
+                    continue;
+                }
+                let qty = f.qty.get(k).copied().unwrap_or(1);
+                let uid = self.job.next_uid();
+                if let Some(it) = JobItem::new(
+                    uid,
+                    &p.name,
+                    &f.name,
+                    &p.geometry,
+                    qty,
+                    p.symmetry,
+                    p.mirror_symmetric,
+                ) {
+                    added += 1;
+                    pieces += u64::from(qty);
+                    self.job.items.push(it);
+                }
+            }
+        }
+        self.canvas_mode = if self.result.is_some() && !self.stale {
+            self.canvas_mode
+        } else {
+            CanvasMode::Parts
+        };
+        self.fit_pending = true;
+        self.job_changed();
+        self.rebuild_scene();
+        let m = self.i18n.ta(
+            "toast-imported",
+            &[("parts", added.into()), ("pieces", pieces.into())],
+        );
+        self.toast(ToastKind::Success, m, None);
+    }
+
+    // ---------- nesting ----------
+
+    fn start_nest(&mut self, improve: bool) {
+        if self.run.is_some() {
+            return;
+        }
+        if self.job.items.iter().all(|i| i.skip) {
+            let m = self.tr("toast-nothing-to-nest");
+            self.toast(ToastKind::Warning, m, None);
+            return;
+        }
+        let (ctx, base) = if improve {
+            match &self.result {
+                Some(r) => (r.ctx.clone(), Some(r.solution.clone())),
+                None => return,
+            }
+        } else {
+            let plan = self.job.plan(&self.settings);
+            (
+                Arc::new(RunCtx {
+                    plan,
+                    uids: self.job.items.iter().map(|i| i.uid).collect(),
+                    names: self.job.items.iter().map(|i| i.name.clone()).collect(),
+                    geo: self.geo.clone(),
+                    job: self.job.clone(),
+                }),
+                None,
+            )
+        };
+        let mut opts = ctx.plan.opts;
+        if improve {
+            // continue from where we were: a new seed, the same time budget again
+            opts.seed = Some(
+                base.as_ref()
+                    .map_or(1, |b| b.seed.wrapping_add(0x9E37_79B9)),
+            );
+        }
+        let cancel = CancelToken::new();
+        let rx = nest_engine::engine::run(ctx.plan.requests(), opts, cancel.clone());
+        self.run = Some(Running {
+            rx,
+            cancel,
+            started: Instant::now(),
+            limit: opts.limits.time,
+            iterations: 0,
+            best: None,
+            base,
+            improve,
+            last_scene: Instant::now() - SCENE_INTERVAL,
+            pending: None,
+            ctx,
+        });
+        if !improve {
+            self.stale = false;
+            self.canvas_mode = CanvasMode::Sheets;
+            self.fit_pending = true;
+        }
+    }
+
+    fn better(a: &Solution, b: &Solution) -> bool {
+        let sa = Summary::of(a);
+        let sb = Summary::of(b);
+        let la: f64 = a
+            .groups
+            .iter()
+            .map(|g| g.stats.last_sheet_used_length)
+            .sum();
+        let lb: f64 = b
+            .groups
+            .iter()
+            .map(|g| g.stats.last_sheet_used_length)
+            .sum();
+        (sa.unplaced, sa.sheets) < (sb.unplaced, sb.sheets)
+            || ((sa.unplaced, sa.sheets) == (sb.unplaced, sb.sheets) && la < lb - 1e-6)
+    }
+
+    fn set_solution(
+        &mut self,
+        ctx: Arc<RunCtx>,
+        sol: Arc<Solution>,
+        finished: bool,
+        iterations: u64,
+        seconds: f64,
+    ) {
+        let placed = placed_counts(&sol, ctx.uids.len());
+        let weight = ctx.plan.weight_kg(&sol);
+        let generation = self.result.as_ref().map_or(1, |r| r.generation + 1);
+        self.result = Some(NestResult {
+            ctx,
+            solution: sol,
+            reports: None,
+            placed,
+            seconds,
+            iterations,
+            finished,
+            weight,
+            generation,
+        });
+        if self.canvas_mode == CanvasMode::Sheets {
+            self.rebuild_scene();
+        }
+    }
+
+    fn poll_run(&mut self) {
+        let Some(run) = &mut self.run else {
+            return;
+        };
+        let mut finished: Option<Option<Arc<Solution>>> = None;
+        let mut failed: Option<String> = None;
+        loop {
+            match run.rx.try_recv() {
+                Ok(EngineEvent::Progress {
+                    iterations, best, ..
+                }) => {
+                    run.iterations = iterations;
+                    if best.is_some() {
+                        run.best = best;
+                    }
+                }
+                Ok(EngineEvent::Improved(s)) => {
+                    run.best = Some(Summary::of(&s));
+                    let beats = run.base.as_ref().is_none_or(|b| Self::better(&s, b));
+                    if beats {
+                        run.pending = Some(s);
+                    }
+                }
+                Ok(EngineEvent::Finished(mut sols)) => {
+                    finished = Some((!sols.is_empty()).then(|| sols.swap_remove(0)));
+                    break;
+                }
+                Ok(EngineEvent::Failed(e)) => {
+                    failed = Some(e.to_string());
+                    break;
+                }
+                Err(TryRecvError::Empty) => break,
+                Err(TryRecvError::Disconnected) => {
+                    finished = Some(None);
+                    break;
+                }
+            }
+        }
+        let seconds = run.started.elapsed().as_secs_f64();
+        let iterations = run.iterations;
+        let ctx = run.ctx.clone();
+        // live result, at most 4 times a second (PLAN §6.7)
+        let live = if run.last_scene.elapsed() >= SCENE_INTERVAL || finished.is_some() {
+            run.last_scene = Instant::now();
+            run.pending.take()
+        } else {
+            None
+        };
+        if let Some(s) = live {
+            self.set_solution(ctx.clone(), s, false, iterations, seconds);
+        }
+        if let Some(e) = failed {
+            self.run = None;
+            let m = self.i18n.ta("toast-nest-failed", &[("e", e.into())]);
+            self.toast(ToastKind::Error, m, None);
+            return;
+        }
+        if let Some(fin) = finished {
+            let run = self.run.take();
+            let base = run.as_ref().and_then(|r| r.base.clone());
+            let improve = run.as_ref().is_some_and(|r| r.improve);
+            let best = match (fin, base) {
+                (Some(s), Some(b)) => Some(if Self::better(&s, &b) { s } else { b }),
+                (Some(s), None) => Some(s),
+                (None, b) => b,
+            };
+            if let Some(s) = best {
+                let prev = self.result.as_ref().map(|r| r.solution.clone());
+                let unchanged = improve && prev.as_ref().is_some_and(|p| Arc::ptr_eq(p, &s));
+                self.set_solution(ctx.clone(), s.clone(), true, iterations, seconds);
+                self.start_validation();
+                let sum = Summary::of(&s);
+                let m = if unchanged {
+                    self.tr("toast-improve-none")
+                } else {
+                    self.i18n.ta(
+                        "toast-nest-done",
+                        &[
+                            ("sheets", sum.sheets.into()),
+                            ("util", format!("{:.1}", sum.utilization_net * 100.0).into()),
+                        ],
+                    )
+                };
+                self.toast(ToastKind::Success, m, None);
+            }
+        }
+    }
+
+    fn start_validation(&mut self) {
+        let Some(r) = &self.result else {
+            return;
+        };
+        let ctx = r.ctx.clone();
+        let sol = r.solution.clone();
+        let generation = r.generation;
+        let tx = self.bg_tx.clone();
+        self.pending += 1;
+        self.validating = true;
+        std::thread::spawn(move || {
+            let reports = ctx.plan.validate(&sol);
+            let _ = tx.send(Bg::Validated(generation, reports));
+        });
+    }
+
+    fn poll_bg(&mut self) {
+        while let Ok(ev) = self.bg_rx.try_recv() {
+            self.pending = self.pending.saturating_sub(1);
+            match ev {
+                Bg::Imported(files) => {
+                    let n = files.len();
+                    let auto = if let Some(s) = &mut self.import {
+                        s.loading = s.loading.saturating_sub(n);
+                        s.files.extend(files);
+                        s.loading == 0
+                            && s.only_when_needed
+                            && !s.files.iter().any(ImportFile::needs_attention)
+                    } else {
+                        false
+                    };
+                    if auto {
+                        self.confirm_import();
+                    }
+                }
+                Bg::Validated(generation, reports) => {
+                    self.validating = false;
+                    if let Some(r) = &mut self.result
+                        && r.generation == generation
+                    {
+                        let errors: usize = reports.iter().map(|x| x.errors.len()).sum();
+                        r.reports = Some(reports);
+                        if errors > 0 {
+                            let m = self.i18n.ta("toast-invalid", &[("n", errors.into())]);
+                            self.toast(ToastKind::Error, m, None);
+                        }
+                    }
+                }
+                Bg::Exported(res, folder) => {
+                    self.exporting = false;
+                    match res {
+                        Ok(files) => {
+                            let n = files
+                                .iter()
+                                .filter(|f| f.extension().is_some_and(|e| e == "dxf"))
+                                .count();
+                            let m = self.i18n.ta(
+                                "toast-exported",
+                                &[
+                                    ("n", n.into()),
+                                    ("folder", folder.display().to_string().into()),
+                                ],
+                            );
+                            self.toast(ToastKind::Success, m, Some(folder.clone()));
+                            self.modal = None;
+                            if self.settings.export.open_folder_after {
+                                open_folder(&folder);
+                            }
+                        }
+                        Err(e) => {
+                            let m = self.i18n.ta("toast-export-failed", &[("e", e.into())]);
+                            self.toast(ToastKind::Error, m, None);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    pub fn export_folder(&self) -> PathBuf {
+        if let Some(b) = self.bufs.get(&Field::ExportFolder) {
+            return PathBuf::from(b);
+        }
+        if !self.settings.export.folder.is_empty() {
+            return PathBuf::from(&self.settings.export.folder);
+        }
+        self.job_dir
+            .clone()
+            .unwrap_or_else(|| std::env::current_dir().unwrap_or_default())
+            .join("nest-output")
+    }
+
+    fn do_export(&mut self) {
+        let Some(r) = &self.result else {
+            return;
+        };
+        let Some(reports) = r.reports.clone() else {
+            return;
+        };
+        let folder = self.export_folder();
+        let mut o = ExportOptions::from_settings(&self.settings, folder.clone());
+        if let Some(p) = self.bufs.get(&Field::ExportPattern) {
+            o.pattern = p.clone();
+        }
+        let block = self.settings.export.block_on_error && !self.export_override;
+        let ctx = r.ctx.clone();
+        let sol = r.solution.clone();
+        let tx = self.bg_tx.clone();
+        let mut job = ctx.job.clone();
+        job.name = self.job.name.clone();
+        job.customer = self.job.customer.clone();
+        self.exporting = true;
+        self.pending += 1;
+        self.settings.export.folder = folder.display().to_string();
+        self.save_settings();
+        std::thread::spawn(move || {
+            let res = nest_core::project::export(&job, &ctx.plan, &sol, &reports, block, &o)
+                .map_err(|e| e.to_string());
+            let _ = tx.send(Bg::Exported(res, folder));
+        });
+    }
+
+    // ---------- update ----------
+
+    pub fn update(&mut self, m: Message) -> Task<Message> {
+        match m {
+            Message::PickFiles => {
+                return Task::perform(
+                    rfd::AsyncFileDialog::new()
+                        .add_filter("DXF", &["dxf", "DXF"])
+                        .pick_files(),
+                    |r| {
+                        Message::Picked(
+                            r.unwrap_or_default()
+                                .into_iter()
+                                .map(|h| h.path().to_path_buf())
+                                .collect(),
+                        )
+                    },
+                );
+            }
+            Message::PickFolder => {
+                return Task::perform(rfd::AsyncFileDialog::new().pick_folder(), |r| {
+                    Message::Picked(r.map(|h| h.path().to_path_buf()).into_iter().collect())
+                });
+            }
+            Message::Picked(paths) => {
+                if !paths.is_empty() {
+                    self.start_import(paths);
+                }
+            }
+            Message::Dropped(p) => {
+                self.drop_hover = false;
+                self.start_import(vec![p]);
+            }
+            Message::DropHover(on) => self.drop_hover = on,
+            Message::OpenRecent(p) => self.start_import(vec![PathBuf::from(p)]),
+            Message::Import(im) => match im {
+                ImportMsg::Confirm => self.confirm_import(),
+                ImportMsg::Cancel => self.import = None,
+                other => {
+                    if let Some(s) = &mut self.import {
+                        s.update(other);
+                    }
+                }
+            },
+            Message::SelectItem(u) => {
+                self.selected = if self.selected == u { None } else { u };
+            }
+            Message::QtyStep(uid, d) => {
+                self.checkpoint(Some(Field::ItemQty(uid)));
+                if let Some(it) = self.item_mut(uid) {
+                    it.qty = (i64::from(it.qty) + d).clamp(1, 1_000_000) as u32;
+                }
+                self.bufs.remove(&Field::ItemQty(uid));
+                self.job_changed();
+            }
+            Message::RemoveItem(uid) => {
+                self.checkpoint(None);
+                self.job.items.retain(|i| i.uid != uid);
+                if self.selected == Some(uid) {
+                    self.selected = None;
+                }
+                self.job_changed();
+            }
+            Message::DuplicateItem(uid) => {
+                self.checkpoint(None);
+                if let Some(pos) = self.job.items.iter().position(|i| i.uid == uid) {
+                    let mut c = self.job.items[pos].clone();
+                    c.uid = self.job.next_uid();
+                    c.name = format!("{} (2)", c.name);
+                    self.job.items.insert(pos + 1, c);
+                }
+                self.job_changed();
+            }
+            Message::SkipItem(uid, skip) => {
+                self.checkpoint(None);
+                if let Some(it) = self.item_mut(uid) {
+                    it.skip = skip;
+                }
+                self.job_changed();
+            }
+            Message::ItemRotation(uid, r) => {
+                self.checkpoint(None);
+                if let Some(it) = self.item_mut(uid) {
+                    it.rotation = r;
+                }
+                self.job_changed();
+            }
+            Message::ItemMaterial(uid, mat) => {
+                self.checkpoint(None);
+                if let Some(it) = self.item_mut(uid) {
+                    it.material = mat;
+                }
+                self.job_changed();
+            }
+            Message::ItemGrain(uid, g) => {
+                self.checkpoint(None);
+                if let Some(it) = self.item_mut(uid) {
+                    it.grain = g;
+                }
+                self.job_changed();
+            }
+            Message::ClearJob => {
+                self.checkpoint(None);
+                self.job.items.clear();
+                self.result = None;
+                self.stale = false;
+                self.canvas_mode = CanvasMode::Parts;
+                self.job_dir = None;
+                self.job_changed();
+            }
+            Message::Edit(field, s) => self.edit(field, s),
+            Message::Material(label) => {
+                self.checkpoint(None);
+                self.job.material = label;
+                self.job_changed();
+            }
+            Message::Sheet(sz) => {
+                self.checkpoint(None);
+                self.job.sheet = sz;
+                self.bufs.remove(&Field::SheetLen);
+                self.bufs.remove(&Field::SheetWid);
+                self.job_changed();
+            }
+            Message::Rotation(r) => {
+                self.checkpoint(None);
+                self.job.rotation = r;
+                self.job_changed();
+            }
+            Message::Quality(q) => {
+                self.checkpoint(None);
+                self.job.quality = q;
+            }
+            Message::Objective(o) => {
+                self.checkpoint(None);
+                self.job.objective = o;
+                self.job_changed();
+            }
+            Message::JobBool(f, v) => {
+                self.checkpoint(None);
+                *f(&mut self.job) = v;
+                self.job_changed();
+            }
+            Message::ResetSpacing => {
+                self.checkpoint(None);
+                self.job.spacing = None;
+                self.bufs.remove(&Field::Spacing);
+                self.job_changed();
+            }
+            Message::ResetEdge => {
+                self.checkpoint(None);
+                self.job.edge = None;
+                self.bufs.remove(&Field::Edge);
+                self.job_changed();
+            }
+            Message::Nest => self.start_nest(false),
+            Message::Improve => self.start_nest(true),
+            Message::Stop => {
+                if let Some(r) = &self.run {
+                    r.cancel.cancel();
+                }
+            }
+            Message::Tick => {
+                self.poll_run();
+                self.poll_bg();
+                let now = Instant::now();
+                self.toasts.retain(|t| t.until > now);
+            }
+            Message::ApplyFix(fix) => self.apply_fix(fix),
+            Message::Canvas(cm) => match cm {
+                CanvasMsg::Pan(dx, dy) => self.camera.pan(dx, dy),
+                CanvasMsg::Zoom(f, p) => {
+                    self.camera
+                        .zoom_at(f, p, self.canvas_size.width, self.canvas_size.height);
+                }
+                CanvasMsg::Resized(sz) => {
+                    let first = self.canvas_size != sz;
+                    self.canvas_size = sz;
+                    if first {
+                        self.fit_all();
+                    }
+                }
+                CanvasMsg::Click(hit) => {
+                    let uid = hit
+                        .and_then(|i| self.scene.parts.get(i).map(|p| p.item))
+                        .and_then(|item| self.canvas_uid(item));
+                    self.selected = uid;
+                }
+            },
+            Message::CanvasMode(mode) => {
+                self.canvas_mode = mode;
+                self.fit_pending = true;
+                self.rebuild_scene();
+            }
+            Message::FitAll => self.fit_all(),
+            Message::ShowSheet(i) => {
+                if let Some(sh) = self.scene.sheets.get(i) {
+                    self.camera = Camera::fit(
+                        sh.rect().grow(sh.size.1 * 0.05),
+                        self.canvas_size.width,
+                        self.canvas_size.height,
+                    );
+                }
+            }
+            Message::StepSheet(d) => {
+                let n = self.scene.sheets.len();
+                if n > 0 {
+                    let cur = self.scene.sheet_at(self.camera.center).unwrap_or(0) as i64;
+                    let next = (cur + i64::from(d)).rem_euclid(n as i64) as usize;
+                    return self.update(Message::ShowSheet(next));
+                }
+            }
+            Message::ZoomBy(f) => {
+                let c =
+                    iced::Point::new(self.canvas_size.width / 2.0, self.canvas_size.height / 2.0);
+                self.camera
+                    .zoom_at(f, c, self.canvas_size.width, self.canvas_size.height);
+            }
+            Message::ShowProblem(sheet, k) => {
+                // zoom to a validation problem
+                if let Some(r) = &self.result
+                    && let Some(reports) = &r.reports
+                {
+                    let mut flat = 0usize;
+                    let mut target = None;
+                    for (gi, rep) in reports.iter().enumerate() {
+                        let n_sheets = r.solution.groups.get(gi).map_or(0, |g| g.sheets.len());
+                        if let Some(v) = rep.errors.get(k).filter(|v| flat + v.sheet == sheet) {
+                            target = v.location.map(|p| (flat + v.sheet, p));
+                        }
+                        flat += n_sheets;
+                    }
+                    if let Some((si, p)) = target
+                        && let Some(sh) = self.scene.sheets.get(si)
+                    {
+                        self.camera.center =
+                            nest_geom::P2::new(sh.origin.x + p.x, sh.origin.y + p.y);
+                        self.camera.zoom =
+                            (self.canvas_size.width as f64 / 200.0).max(self.camera.zoom);
+                    }
+                }
+            }
+            Message::Open(m) => {
+                if m == Modal::Export {
+                    self.export_override = false;
+                    self.bufs.remove(&Field::ExportFolder);
+                    self.bufs.remove(&Field::ExportPattern);
+                }
+                self.modal = Some(m);
+            }
+            Message::CloseModal => {
+                self.modal = None;
+            }
+            Message::BrowseExportFolder => {
+                return Task::perform(rfd::AsyncFileDialog::new().pick_folder(), |r| {
+                    Message::ExportFolderPicked(r.map(|h| h.path().to_path_buf()))
+                });
+            }
+            Message::ExportFolderPicked(p) => {
+                if let Some(p) = p {
+                    self.bufs
+                        .insert(Field::ExportFolder, p.display().to_string());
+                }
+            }
+            Message::ExportOverride(on) => self.export_override = on,
+            Message::DoExport => self.do_export(),
+            Message::OpenFolder(p) => open_folder(&p),
+            Message::DismissToast(id) => self.toasts.retain(|t| t.id != id),
+            Message::SetBool(f, v) => {
+                *f(&mut self.settings) = v;
+                self.settings_changed();
+            }
+            Message::SetAuto(f, v) => {
+                *f(&mut self.settings) = v;
+                self.settings_changed();
+            }
+            Message::SetUiMode(m) => {
+                self.settings.general.ui_mode = m;
+                self.settings_changed();
+            }
+            Message::SetLang(l) => {
+                self.settings.general.language = l;
+                self.i18n.lang = l;
+                self.settings_changed();
+            }
+            Message::SetTheme(th) => {
+                self.settings.general.theme = th;
+                self.tokens = tokens_for(&self.settings);
+                self.settings_changed();
+            }
+            Message::SetDefaultRotation(r) => {
+                self.settings.nest.rotation = r;
+                self.settings_changed();
+            }
+            Message::SetDefaultQuality(q) => {
+                self.settings.nest.quality = q;
+                self.settings_changed();
+            }
+            Message::SetDefaultObjective(o) => {
+                self.settings.nest.objective = o;
+                self.settings_changed();
+            }
+            Message::SetDxfVersion(v) => {
+                self.settings.export.dxf_version = v;
+                self.settings_changed();
+            }
+            Message::SetContours(v) => {
+                self.settings.export.contours = v;
+                self.settings_changed();
+            }
+            Message::SetColorBy(v) => {
+                self.settings.view.color_by = v;
+                self.settings_changed();
+            }
+            Message::SetDefaultMaterial(l) => {
+                self.settings.default_material = l;
+                self.settings_changed();
+            }
+            Message::SetDefaultSheet(s) => {
+                self.settings.default_sheet = s;
+                self.settings_changed();
+            }
+            Message::AddMaterial => {
+                let mut m = Material::default();
+                let mut k = 1;
+                while self
+                    .settings
+                    .materials
+                    .iter()
+                    .any(|x| x.label() == m.label())
+                {
+                    k += 1;
+                    m.thickness_mm = f64::from(k);
+                }
+                self.settings.materials.push(m);
+                self.bufs.retain(|f, _| {
+                    !matches!(
+                        f,
+                        Field::MatName(_)
+                            | Field::MatThk(_)
+                            | Field::MatDensity(_)
+                            | Field::MatSpacing(_)
+                            | Field::MatEdge(_)
+                    )
+                });
+                self.settings_changed();
+            }
+            Message::RemoveMaterial(i) => {
+                if self.settings.materials.len() > 1 && i < self.settings.materials.len() {
+                    self.settings.materials.remove(i);
+                    self.bufs.retain(|f, _| {
+                        !matches!(
+                            f,
+                            Field::MatName(_)
+                                | Field::MatThk(_)
+                                | Field::MatDensity(_)
+                                | Field::MatSpacing(_)
+                                | Field::MatEdge(_)
+                        )
+                    });
+                    self.settings.sanitize();
+                    self.settings_changed();
+                }
+            }
+            Message::AddSheetSize => {
+                self.settings.sheet_sizes.push(SheetSize {
+                    length_mm: 3000.0,
+                    width_mm: 1500.0,
+                });
+                self.settings_changed();
+            }
+            Message::RemoveSheetSize(i) => {
+                if self.settings.sheet_sizes.len() > 1 && i < self.settings.sheet_sizes.len() {
+                    self.settings.sheet_sizes.remove(i);
+                    self.bufs
+                        .retain(|f, _| !matches!(f, Field::SizeLen(_) | Field::SizeWid(_)));
+                    self.settings_changed();
+                }
+            }
+            Message::PinQuick(k, on) => {
+                self.settings.quick_bar.retain(|x| *x != k);
+                if on {
+                    self.settings.quick_bar.push(k);
+                }
+                self.settings_changed();
+            }
+            Message::ResetPage(tab) => {
+                let d = AppSettings::default();
+                let s = &mut self.settings;
+                match tab {
+                    Tab::General => s.general = d.general,
+                    Tab::Nesting => s.nest = d.nest,
+                    Tab::Import => s.import = d.import,
+                    Tab::Export => s.export = d.export,
+                    Tab::View => s.view = d.view,
+                    Tab::Features => s.features = d.features,
+                    Tab::Materials => {
+                        s.materials = d.materials;
+                        s.default_material = d.default_material;
+                    }
+                    Tab::Sheets => {
+                        s.sheet_sizes = d.sheet_sizes;
+                        s.default_sheet = d.default_sheet;
+                    }
+                    Tab::QuickBar => s.quick_bar = d.quick_bar,
+                }
+                self.bufs.clear();
+                self.i18n.lang = self.settings.general.language;
+                self.tokens = tokens_for(&self.settings);
+                self.settings_changed();
+            }
+            Message::ResetAll => {
+                let recent = std::mem::take(&mut self.settings.recent);
+                self.settings = AppSettings::default();
+                self.settings.recent = recent;
+                self.bufs.clear();
+                self.i18n.lang = self.settings.general.language;
+                self.tokens = tokens_for(&self.settings);
+                self.settings_changed();
+            }
+            Message::ToggleMode => {
+                self.settings.general.ui_mode = match self.settings.general.ui_mode {
+                    UiMode::Simple => UiMode::Advanced,
+                    UiMode::Advanced => UiMode::Simple,
+                };
+                self.settings_changed();
+            }
+            Message::ToggleLang => {
+                let l = match self.settings.general.language {
+                    Language::En => Language::Ar,
+                    Language::Ar => Language::En,
+                };
+                return self.update(Message::SetLang(l));
+            }
+            Message::ToggleTheme => {
+                let th = if self.tokens.dark {
+                    ThemeChoice::Light
+                } else {
+                    ThemeChoice::Dark
+                };
+                return self.update(Message::SetTheme(th));
+            }
+            Message::TogglePanel(left) => {
+                let l = &mut self.settings.layout;
+                if left {
+                    l.parts_panel = !l.parts_panel;
+                } else {
+                    l.properties_panel = !l.properties_panel;
+                }
+                self.save_settings();
+            }
+            Message::Undo => {
+                if let Some(prev) = self.undo.pop() {
+                    self.redo.push(std::mem::replace(&mut self.job, prev));
+                    self.bufs.clear();
+                    self.last_edit = None;
+                    self.job_changed();
+                }
+            }
+            Message::Redo => {
+                if let Some(next) = self.redo.pop() {
+                    self.undo.push(std::mem::replace(&mut self.job, next));
+                    self.bufs.clear();
+                    self.last_edit = None;
+                    self.job_changed();
+                }
+            }
+            Message::Key(key, mods) => return self.on_key(key, mods),
+            Message::WindowResized(sz) => {
+                self.window = sz;
+                self.settings.layout.window = (sz.width, sz.height);
+            }
+        }
+        Task::none()
+    }
+
+    fn settings_changed(&mut self) {
+        self.save_settings();
+        if self.canvas_mode == CanvasMode::Parts {
+            self.rebuild_scene();
+        }
+        self.scene_gen += 1;
+    }
+
+    pub fn can_undo(&self) -> bool {
+        !self.undo.is_empty()
+    }
+
+    pub fn can_redo(&self) -> bool {
+        !self.redo.is_empty()
+    }
+
+    fn apply_fix(&mut self, fix: Fix) {
+        self.checkpoint(None);
+        match fix {
+            Fix::LargerSheet => {
+                let cur = self.job.sheet.length_mm * self.job.sheet.width_mm;
+                if let Some(s) = self
+                    .settings
+                    .sheet_sizes
+                    .iter()
+                    .filter(|s| s.length_mm * s.width_mm > cur)
+                    .min_by(|a, b| {
+                        (a.length_mm * a.width_mm).total_cmp(&(b.length_mm * b.width_mm))
+                    })
+                {
+                    self.job.sheet = *s;
+                }
+            }
+            Fix::AllowRotation(uid) => {
+                if let Some(it) = self.item_mut(uid) {
+                    it.rotation = Some(Rotation::Step1);
+                }
+            }
+            Fix::RemoveSheetLimit => self.job.sheet_qty = None,
+            Fix::Deeper => self.job.quality = Quality::Deep,
+        }
+        self.job_changed();
+        self.start_nest(false);
+    }
+
+    fn edit(&mut self, field: Field, s: String) {
+        let num = |s: &str| {
+            s.trim()
+                .replace(',', ".")
+                .parse::<f64>()
+                .ok()
+                .filter(|v| v.is_finite())
+        };
+        let v = num(&s);
+        self.bufs.insert(field.clone(), s.clone());
+        let mut job_change = false;
+        let mut settings_change = false;
+        match &field {
+            Field::ItemQty(uid) => {
+                if let Some(q) = v.filter(|q| *q >= 1.0 && *q <= 1e6) {
+                    self.checkpoint(Some(field.clone()));
+                    if let Some(it) = self.item_mut(*uid) {
+                        it.qty = q as u32;
+                    }
+                    job_change = true;
+                }
+            }
+            Field::ItemPriority(uid) => {
+                if let Some(p) = v.filter(|p| p.abs() <= 1000.0) {
+                    self.checkpoint(Some(field.clone()));
+                    if let Some(it) = self.item_mut(*uid) {
+                        it.priority = p as i32;
+                    }
+                    job_change = true;
+                }
+            }
+            Field::ItemName(uid) => {
+                let name = s.trim();
+                if !name.is_empty() {
+                    self.checkpoint(Some(field.clone()));
+                    if let Some(it) = self.item_mut(*uid) {
+                        it.name = name.to_string();
+                    }
+                    job_change = true;
+                }
+            }
+            Field::SheetLen | Field::SheetWid => {
+                if let Some(x) = v.filter(|x| *x >= 10.0 && *x <= 100_000.0) {
+                    self.checkpoint(Some(field.clone()));
+                    if field == Field::SheetLen {
+                        self.job.sheet.length_mm = x;
+                    } else {
+                        self.job.sheet.width_mm = x;
+                    }
+                    job_change = true;
+                }
+            }
+            Field::SheetQty => {
+                self.checkpoint(Some(field.clone()));
+                self.job.sheet_qty = v.filter(|q| *q >= 1.0).map(|q| q.min(1e6) as u32);
+                job_change = true;
+            }
+            Field::CustomDeg => {
+                if let Some(d) = v.filter(|d| *d >= 0.001 && *d <= 360.0) {
+                    self.checkpoint(Some(field.clone()));
+                    self.job.rotation_custom_deg = d;
+                    job_change = true;
+                }
+            }
+            Field::Spacing => {
+                if let Some(d) = v.filter(|d| *d >= 0.0 && *d <= 1000.0) {
+                    self.checkpoint(Some(field.clone()));
+                    self.job.spacing = Some(d);
+                    job_change = true;
+                }
+            }
+            Field::Edge => {
+                if let Some(d) = v.filter(|d| *d >= 0.0 && *d <= 1000.0) {
+                    self.checkpoint(Some(field.clone()));
+                    self.job.edge = Some(d);
+                    job_change = true;
+                }
+            }
+            Field::TimeLimit => {
+                self.checkpoint(Some(field.clone()));
+                self.job.time_limit_s = v
+                    .filter(|t| *t >= 0.0)
+                    .map_or(0, |t| t.min(86_400.0) as u32);
+            }
+            Field::Seed => {
+                self.checkpoint(Some(field.clone()));
+                self.job.seed = s.trim().parse::<u64>().ok();
+            }
+            Field::PairMin => {
+                if let Some(q) = v.filter(|q| *q >= 2.0 && *q <= 1e6) {
+                    self.checkpoint(Some(field.clone()));
+                    self.job.pair_min_qty = q as u32;
+                    job_change = true;
+                }
+            }
+            Field::Threads => {
+                if let Some(n) = v.filter(|n| *n >= 0.0 && *n <= 256.0) {
+                    self.settings.nest.threads = n as u32;
+                    settings_change = true;
+                }
+            }
+            Field::JobName => self.job.name = s.clone(),
+            Field::Customer => self.job.customer = s.clone(),
+            Field::Filter => {}
+            Field::MatName(i) => {
+                if !s.trim().is_empty()
+                    && let Some(m) = self.settings.materials.get_mut(*i)
+                {
+                    m.name = s.trim().to_string();
+                    settings_change = true;
+                }
+            }
+            Field::MatThk(i) => {
+                if let (Some(x), Some(m)) = (
+                    v.filter(|x| *x > 0.0 && *x <= 500.0),
+                    self.settings.materials.get_mut(*i),
+                ) {
+                    m.thickness_mm = x;
+                    settings_change = true;
+                }
+            }
+            Field::MatDensity(i) => {
+                if let (Some(x), Some(m)) =
+                    (v.filter(|x| *x > 0.0), self.settings.materials.get_mut(*i))
+                {
+                    m.density_kg_m3 = x;
+                    settings_change = true;
+                }
+            }
+            Field::MatSpacing(i) => {
+                if let Some(m) = self.settings.materials.get_mut(*i) {
+                    m.spacing_mm = v.filter(|x| *x >= 0.0);
+                    settings_change = true;
+                }
+            }
+            Field::MatEdge(i) => {
+                if let (Some(x), Some(m)) =
+                    (v.filter(|x| *x >= 0.0), self.settings.materials.get_mut(*i))
+                {
+                    m.edge_mm = x;
+                    settings_change = true;
+                }
+            }
+            Field::SizeLen(i) | Field::SizeWid(i) => {
+                if let (Some(x), Some(sz)) = (
+                    v.filter(|x| *x >= 10.0 && *x <= 100_000.0),
+                    self.settings.sheet_sizes.get_mut(*i),
+                ) {
+                    if matches!(field, Field::SizeLen(_)) {
+                        sz.length_mm = x;
+                    } else {
+                        sz.width_mm = x;
+                    }
+                    settings_change = true;
+                }
+            }
+            Field::JoinTol => {
+                if let Some(x) = v.filter(|x| *x > 0.0 && *x <= 1.0) {
+                    self.settings.import.join_tolerance_mm = x;
+                    settings_change = true;
+                }
+            }
+            Field::GapClose => {
+                if let Some(x) = v.filter(|x| *x >= 0.0 && *x <= 10.0) {
+                    self.settings.import.gap_close_max_mm = x;
+                    settings_change = true;
+                }
+            }
+            Field::UiScale => {
+                if let Some(x) = v.filter(|x| (0.8..=2.0).contains(x)) {
+                    self.settings.general.ui_scale = x;
+                    settings_change = true;
+                }
+            }
+            Field::ExportFolder => {}
+            Field::ExportPattern => {
+                if !s.trim().is_empty() {
+                    self.settings.export.file_pattern = s.clone();
+                    settings_change = true;
+                }
+            }
+        }
+        if job_change {
+            self.job_changed();
+        }
+        if settings_change {
+            self.save_settings();
+        }
+    }
+
+    fn on_key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Message> {
+        let ctrl = mods.command();
+        let msg = match key.as_ref() {
+            Key::Named(Named::Escape) => {
+                if self.import.is_some() {
+                    Some(Message::Import(ImportMsg::Cancel))
+                } else if self.modal.is_some() {
+                    Some(Message::CloseModal)
+                } else if self.run.is_some() {
+                    Some(Message::Stop)
+                } else {
+                    self.selected.take();
+                    None
+                }
+            }
+            Key::Named(Named::F5) => Some(Message::Nest),
+            Key::Named(Named::PageDown) => Some(Message::StepSheet(1)),
+            Key::Named(Named::PageUp) => Some(Message::StepSheet(-1)),
+            Key::Named(Named::Delete) => self.selected.map(Message::RemoveItem),
+            Key::Character(c) if ctrl => match c.to_lowercase().as_str() {
+                "o" if mods.shift() => Some(Message::PickFolder),
+                "o" => Some(Message::PickFiles),
+                "e" => self
+                    .result
+                    .is_some()
+                    .then_some(Message::Open(Modal::Export)),
+                "z" if mods.shift() => Some(Message::Redo),
+                "z" => Some(Message::Undo),
+                "y" => Some(Message::Redo),
+                "," => Some(Message::Open(Modal::Settings(Tab::General))),
+                "m" => Some(Message::ToggleMode),
+                _ => None,
+            },
+            Key::Character(c) if !ctrl && self.modal.is_none() && self.import.is_none() => {
+                match c.to_lowercase().as_str() {
+                    "f" => Some(Message::FitAll),
+                    "+" | "=" => Some(Message::ZoomBy(1.25)),
+                    "-" => Some(Message::ZoomBy(0.8)),
+                    "?" => Some(Message::Open(Modal::Shortcuts)),
+                    _ => None,
+                }
+            }
+            _ => None,
+        };
+        match msg {
+            Some(m) => self.update(m),
+            None => Task::none(),
+        }
+    }
+
+    pub fn subscription(&self) -> Subscription<Message> {
+        let mut subs = vec![iced::event::listen_with(|ev, status, _| match ev {
+            iced::Event::Window(iced::window::Event::FileDropped(p)) => Some(Message::Dropped(p)),
+            iced::Event::Window(iced::window::Event::FileHovered(_)) => {
+                Some(Message::DropHover(true))
+            }
+            iced::Event::Window(iced::window::Event::FilesHoveredLeft) => {
+                Some(Message::DropHover(false))
+            }
+            iced::Event::Window(iced::window::Event::Resized(sz)) => {
+                Some(Message::WindowResized(sz))
+            }
+            iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
+                // keys typed into a text field stay there, except the global shortcuts
+                let global = modifiers.command()
+                    || matches!(
+                        key.as_ref(),
+                        Key::Named(Named::Escape | Named::F5 | Named::PageDown | Named::PageUp)
+                    );
+                (status == iced::event::Status::Ignored || global)
+                    .then_some(Message::Key(key, modifiers))
+            }
+            _ => None,
+        })];
+        if self.run.is_some() || self.pending > 0 || !self.toasts.is_empty() {
+            subs.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick));
+        }
+        Subscription::batch(subs)
+    }
+
+    pub fn theme(&self) -> iced::Theme {
+        theme::iced_theme(&self.tokens)
+    }
+
+    pub fn scale(&self) -> f32 {
+        self.settings.general.ui_scale as f32
+    }
+
+    /// Text and fix for an unplaced reason.
+    pub fn reason(&self, r: &UnplacedReason, uid: Option<u64>) -> (String, Option<(String, Fix)>) {
+        let i = &self.i18n;
+        match r {
+            UnplacedReason::TooLargeForAnySheet => (
+                i.t("reason-too-large"),
+                Some((i.t("fix-larger-sheet"), Fix::LargerSheet)),
+            ),
+            UnplacedReason::NeedsForbiddenRotation { angle } => (
+                i.ta(
+                    "reason-rotation",
+                    &[("angle", format!("{:.0}", f64::from(*angle) / 1000.0).into())],
+                ),
+                uid.map(|u| (i.t("fix-allow-rotation"), Fix::AllowRotation(u))),
+            ),
+            UnplacedReason::NoSheetsLeft => (
+                i.t("reason-no-sheets"),
+                Some((i.t("fix-no-limit"), Fix::RemoveSheetLimit)),
+            ),
+            UnplacedReason::SearchEnded => (
+                i.t("reason-search-ended"),
+                Some((i.t("fix-deeper"), Fix::Deeper)),
+            ),
+        }
+    }
+}
+
+fn tokens_for(s: &AppSettings) -> Tokens {
+    match s.general.theme {
+        ThemeChoice::Light => theme::LIGHT,
+        ThemeChoice::Dark => theme::DARK,
+        ThemeChoice::System => match dark_light_guess() {
+            true => theme::DARK,
+            false => theme::LIGHT,
+        },
+    }
+}
+
+/// No system theme lookup yet: dark, the CAD-tool convention.
+fn dark_light_guess() -> bool {
+    true
+}
+
+/// Shows a folder in the file manager.
+pub fn open_folder(dir: &std::path::Path) {
+    let cmd = if cfg!(windows) {
+        "explorer"
+    } else if cfg!(target_os = "macos") {
+        "open"
+    } else {
+        "xdg-open"
+    };
+    // the file manager's exit code is not meaningful; a failure only means no window
+    let _ = std::process::Command::new(cmd).arg(dir).spawn();
+}

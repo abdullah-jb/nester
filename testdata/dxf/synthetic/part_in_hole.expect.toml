@@ -1,0 +1,7 @@
+description = "Washer Ø80/Ø30 with a Ø20 disk inside its hole (depth 2 = separate part)"
+units = "mm"
+parts = 2
+unique_parts = 2
+holes = 1
+border = false
+issues = []

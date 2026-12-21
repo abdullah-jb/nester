@@ -1,0 +1,19 @@
+[package]
+name = "nest-geom"
+description = "Geometry types, transforms, predicates, polygonization, offsetting, distances (original f64 mm and engine i64 µm geometry)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+i_overlay.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+
+[lints]
+workspace = true

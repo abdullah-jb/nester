@@ -1,0 +1,8 @@
+description = "One closed LWPOLYLINE rectangle 100 x 50 mm"
+units = "mm"
+parts = 1
+unique_parts = 1
+holes = 0
+border = false
+part_bbox_mm = [100.0, 50.0]
+issues = []

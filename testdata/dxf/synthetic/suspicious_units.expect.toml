@@ -1,0 +1,6 @@
+description = "File says mm but all parts are below 2 mm: probably inches"
+units = "mm"
+parts = 2
+border = false
+issues = ["IMP002", "IMP012"]
+notes = "IMP002 suggests scale ×25.4"

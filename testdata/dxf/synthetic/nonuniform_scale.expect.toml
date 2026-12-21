@@ -1,0 +1,6 @@
+description = "Circle R20 in a block inserted with scale (2, 1): becomes an 80 x 40 ellipse"
+units = "mm"
+parts = 1
+border = false
+part_bbox_mm = [80.0, 40.0]
+issues = ["IMP014"]

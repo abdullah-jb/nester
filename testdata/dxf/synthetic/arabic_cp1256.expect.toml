@@ -1,0 +1,7 @@
+description = "Pre-2007 DXF with $DWGCODEPAGE = ANSI_1256 and Arabic TEXT encoded in Windows-1256"
+units = "mm"
+parts = 1
+texts = 1
+border = false
+issues = []
+notes = "Text must decode to \"قطعة\""

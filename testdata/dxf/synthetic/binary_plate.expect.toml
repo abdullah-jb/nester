@@ -1,0 +1,7 @@
+description = "Binary DXF (R2000): plate 100 x 60 with two holes"
+units = "mm"
+parts = 1
+holes = 2
+border = false
+part_bbox_mm = [100.0, 60.0]
+issues = []

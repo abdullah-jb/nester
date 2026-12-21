@@ -1,0 +1,5 @@
+description = "Square with two zero-length lines on its corners"
+units = "mm"
+parts = 1
+border = false
+issues = ["IMP005"]

@@ -1,0 +1,7 @@
+description = "Rectangle of 4 lines with a 0.05 mm gap (below gap_close_max 0.1 mm): closed automatically"
+units = "mm"
+parts = 1
+border = false
+part_bbox_mm = [100.0, 60.0]
+issues = ["IMP003"]
+notes = "IMP003 with info severity (auto-fixed)"

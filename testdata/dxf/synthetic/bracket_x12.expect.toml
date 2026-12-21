@@ -1,0 +1,8 @@
+description = "Single bracket; the file name carries quantity 12"
+units = "mm"
+parts = 1
+holes = 1
+border = false
+part_bbox_mm = [120.0, 80.0]
+issues = []
+notes = "import.qty_from_filename → quantity 12"

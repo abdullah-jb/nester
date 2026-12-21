@@ -1,0 +1,5 @@
+description = "Square with a Ø0.4 hole (too small to cut) and a separate 1 x 1 mm contour (debris)"
+units = "mm"
+parts = 2
+border = false
+issues = ["IMP012", "IMP019"]

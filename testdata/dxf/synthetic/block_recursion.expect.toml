@@ -1,0 +1,5 @@
+description = "Block A inserts B, which inserts A again (cycle) plus one normal square"
+units = "mm"
+border = false
+issues = ["IMP009"]
+notes = "The cycle is cut and reported; the importer must not hang or overflow the stack"

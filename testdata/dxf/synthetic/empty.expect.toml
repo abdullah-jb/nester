@@ -1,0 +1,5 @@
+description = "Valid DXF without entities"
+units = "mm"
+parts = 0
+border = false
+issues = ["IMP017"]

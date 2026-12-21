@@ -1,0 +1,7 @@
+description = "Text bytes in Windows-1252 but no $DWGCODEPAGE: decoded with the fallback code page"
+units = "mm"
+parts = 1
+texts = 1
+border = false
+issues = ["IMP015"]
+notes = "Text must decode to \"Größe\""

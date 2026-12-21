@@ -1,0 +1,9 @@
+description = "Plate 200 x 100 with two circles and one rectangular hole drawn clockwise"
+units = "mm"
+parts = 1
+unique_parts = 1
+holes = 3
+border = false
+part_bbox_mm = [200.0, 100.0]
+issues = []
+notes = "Hole orientation is normalized on import whatever the drawing direction"

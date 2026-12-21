@@ -1,0 +1,30 @@
+name: Benchmarks
+
+# Full benchmark suite (PLAN §14.3, §15.2): manual or nightly. Results are in the job summary and the
+# bench-full artifact; copy them to docs/BENCHMARKS.md with `nest-cli bench --suite full --append`.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 2 * * *"
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  full:
+    name: Full suite (Linux, release)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Full benchmark
+        # explicit bash runs with -o pipefail, so a failing bench is not hidden by tee
+        shell: bash
+        run: cargo run --release -p nest-cli -- bench --suite full --json bench-full.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: bench-full
+          path: bench-full.json

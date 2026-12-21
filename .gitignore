@@ -1,0 +1,9 @@
+/target/
+testdata/dxf/real/*
+!testdata/dxf/real/README.md
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+/out/
+spikes/*/target/
+spikes/*/Cargo.lock
