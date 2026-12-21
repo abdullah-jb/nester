@@ -105,6 +105,7 @@ pub enum Modal {
     Settings(Tab),
     Export,
     Shortcuts,
+    About,
 }
 
 /// What the canvas shows.

@@ -677,3 +677,20 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Settings | `AppSettings` (typed, serde, unknown keys kept) in `%APPDATA%\Nest\settings.json`, written atomically; a broken file is renamed `settings.broken.json` and defaults are used | Never lose or crash on a settings file; moves to the layered settings (T3.1) in the next pass |
 | Run | Nest freezes a plan (items, names, geometry) so edits during a run do not change it; edits after a result mark it stale (banner); Improve runs again with a new seed and keeps the better result; exact validation runs after every run and gates export | R8, R9, PLAN §11.6 |
 | Not yet done | TSV paste and batch edit (T4.4), settings search/export/import, presets UI and first-run wizard (T4.5), lock/move editing on the canvas, editors for machine profile (T4.8) | Next pass, after the owner's first check |
+
+## ADR-090 — Windows packaging (T7.2)
+
+**Status:** Accepted · **Date:** 2026-12-21 · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Name | "Nester" for the program, installer and window; the data folder stays `%APPDATA%\Nest` | Matches the approved logo and repository; Q7 is still open, and keeping the folder means a rename loses no data |
+| Version | One source: `[workspace.package] version` in `Cargo.toml`; About shows it with the git commit; a release tag `v<version>` must match | PLAN §15.3 |
+| Installer | Inno Setup 6, `installer/nest.iss`; Program Files by default, per-user install offered; English, plus Arabic when Inno Setup ships `Arabic.isl` | PLAN §15.4 |
+| Uninstall | Removes the program; asks before deleting `%APPDATA%\Nest` (default No, never in silent mode) | PLAN §15.4, "disabling never deletes data" |
+| Portable zip | The same files without an installer. Settings and data still go to `%APPDATA%\Nest` | No portable-data mode in the plan |
+| `.nestpkg` association | Not registered yet | The app cannot open `.nestpkg` files yet; an association that does nothing is worse than none. Add it with the job package feature |
+| C runtime | Linked statically on MSVC (`.cargo/config.toml`) | A clean Windows 10/11 PC needs no redistributable |
+| Notices | `cargo-about` generates `THIRD-PARTY-NOTICES.txt` at package time (font and icon licences appended); About opens it | Cannot go stale; a very long text does not belong in the UI |
+| CI | `package.yml` builds both files and runs a silent install → start → uninstall check; `release.yml` (tag `v*`) makes a draft release | PLAN §15.2; publishing stays manual (T7.4) |
+| Signing | None (SmartScreen will warn) | Only if the product is sold (Q3) |

@@ -1,6 +1,6 @@
 # Nest — النصوص العربية. أي مفتاح ناقص هون بينعرض بالإنجليزي من en.ftl.
 
-app-name = Nest
+app-name = Nester
 
 ## عام
 cancel = إلغاء
@@ -377,3 +377,13 @@ sc-mode = تبديل بين البسيط والمتقدم
 sc-help = هاي القائمة
 sc-mouse-keys = الماوس
 sc-mouse = اسحب للتحريك، العجلة للتكبير عند المؤشر، واضغط على قطعة لتحديدها.
+
+## About
+tip-about = حول البرنامج
+about-title = حول البرنامج
+about-version = الإصدار
+about-copyright = © 2026 Abdallah. جميع الحقوق محفوظة.
+about-third-party = برمجيات الأطراف الثالثة
+about-third-party-text = مبني باستخدام مكونات مفتوحة المصدر، منها jagua-rs (رخصة MPL-2.0، بدون تعديل، https://github.com/JeroenGar/jagua-rs) وIced وخطوط Inter وNoto Sans Arabic وLucide.
+about-open-licenses = فتح نصوص التراخيص
+about-no-licenses = نصوص التراخيص مرفقة مع النسخة المثبّتة والنسخة المحمولة.

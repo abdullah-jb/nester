@@ -1,7 +1,7 @@
 # Nest — English UI strings (PLAN G12). Arabic lives in ar.ftl; a missing Arabic key falls back to this file.
 # Keys are grouped by screen. Sentence case, short, verbs on buttons (PLAN §11.9).
 
-app-name = Nest
+app-name = Nester
 
 ## Common
 cancel = Cancel
@@ -450,3 +450,13 @@ sc-mode = Switch Simple / Advanced
 sc-help = This list
 sc-mouse-keys = Mouse
 sc-mouse = Drag to pan, wheel to zoom at the cursor, click a part to select it.
+
+## About
+tip-about = About
+about-title = About
+about-version = Version
+about-copyright = © 2026 Abdallah. All rights reserved.
+about-third-party = Third-party software
+about-third-party-text = Built with open-source components, including jagua-rs (MPL-2.0, unmodified, https://github.com/JeroenGar/jagua-rs), Iced, and the Inter, Noto Sans Arabic and Lucide fonts.
+about-open-licenses = Open the licence texts
+about-no-licenses = The licence texts are included with the installed and portable versions.

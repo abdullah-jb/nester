@@ -1,0 +1,18 @@
+Nester — third-party software notices
+
+Nester includes the open-source components listed below. Each keeps its own copyright and licence.
+The source code of every Rust component is available at https://crates.io and at the repository
+shown next to it. jagua-rs (MPL-2.0) is used unmodified: https://github.com/JeroenGar/jagua-rs
+
+{{#each licenses}}
+================================================================================
+{{{name}}}
+
+Used by:
+{{#each used_by}}
+  - {{crate.name}} {{crate.version}}{{#if crate.repository}} ({{{crate.repository}}}){{/if}}
+{{/each}}
+--------------------------------------------------------------------------------
+{{{text}}}
+
+{{/each}}
