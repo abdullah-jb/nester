@@ -4,15 +4,16 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod batch;
 mod dialogs;
 mod i18n;
 mod icons;
 mod importer;
+mod paste_dialog;
 mod persist;
 mod scene;
 mod sheet_canvas;
 mod theme;
-mod tsv;
 mod view;
 mod widgets;
 
