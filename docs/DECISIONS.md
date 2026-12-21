@@ -665,3 +665,17 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Settings | `AppSettings` (typed, serde, unknown keys kept) in `%APPDATA%\Nest\settings.json`, written atomically; a broken file is renamed `settings.broken.json` and defaults are used | Never lose or crash on a settings file; moves to the layered settings (T3.1) in the next pass |
 | Run | Nest freezes a plan (items, names, geometry) so edits during a run do not change it; edits after a result mark it stale (banner); Improve runs again with a new seed and keeps the better result; exact validation runs after every run and gates export | R8, R9, PLAN §11.6 |
 | Not yet done | TSV paste and batch edit (T4.4), settings search/export/import, presets UI and first-run wizard (T4.5), lock/move editing on the canvas, editors for machine profile (T4.8) | Next pass, after the owner's first check |
+
+---
+
+## ADR-070 — Manual editing core (T5.1–T5.8)
+
+**Status:** Accepted · **Date:** 2026-12-21 · **Deciders:** Claude (owner asked to finish the plan; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Where | `nest-core/src/edit.rs`: every operation is `Solution → Solution`, no UI | One undoable step per edit, testable headless |
+| Repeated sheets | An edit changes one physical sheet: it keeps its index with `repeat = 1`, the other copies follow it. A lock applies to all copies | Moving one part must not silently change the other sheets to be cut |
+| Invalid positions | Dragging uses magnetic drop or refuses; arrow nudges may overlap (red, and export stays blocked) | PLAN §11.4; nudging through a neighbour is a normal way to get to the other side |
+| Contact and snapping | The engine's conservative shapes and exact sweeps | An edited part is never closer than the spacing, so it passes the validator; the gap can exceed the spacing by a few hundredths of a mm |
+| Partial re-nest | Kept parts become engine `FixedSheet`s; the user's lock flags are restored afterwards | Locked parts never move |
