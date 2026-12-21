@@ -258,7 +258,7 @@ import-file-line =
        *[other] { $pieces } pieces
     }
 import-loading = Reading { $n } more files…
-import-empty = Choose a file on the left.
+import-empty = Choose a file in the list.
 import-only-when-needed = Only show this window when a file needs my attention
 import-confirm =
     Add { $parts ->
