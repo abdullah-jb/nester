@@ -4,6 +4,7 @@
 
 #![warn(missing_docs)]
 
+pub mod comfort;
 pub mod commands;
 pub mod crash;
 pub mod i18n;

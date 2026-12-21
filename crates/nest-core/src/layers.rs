@@ -1579,6 +1579,12 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
     );
     put("export.open_folder_after", e.open_folder_after.into());
     put("validate.block_export_on_error", e.block_on_error.into());
+    put("export.origin", json_str(&e.origin));
+    put("export.rotate_output", e.rotate_output.to_string().into());
+    put("export.parts_as_blocks", e.parts_as_blocks.into());
+    put("export.layer_cut", e.layer_cut.clone().into());
+    put("export.layer_mark", e.layer_mark.clone().into());
+    put("export.layer_sheet", e.layer_sheet.clone().into());
     let v = &a.view;
     put("view.color_by", json_str(&v.color_by));
     put("view.show_ids", v.show_ids.into());

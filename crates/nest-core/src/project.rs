@@ -5,9 +5,11 @@ use crate::job::{
     JobPart, JobSettings, VALIDATION_TOL_MM, group_request_of, sheet_parts, validate_members,
 };
 use crate::library::{Material, Quality, SheetSize, fmt_num};
-use crate::settings::{AppSettings, ContoursChoice, DxfVersionChoice, ObjectiveChoice, Rotation};
+use crate::settings::{
+    AppSettings, ContoursChoice, DxfVersionChoice, ObjectiveChoice, OriginChoice, Rotation,
+};
 use nest_dxf::write::{
-    ContourMode, DxfVersion, ManifestRow, Overwrite, PartOut, Placement, SheetOut, Target,
+    ContourMode, Corner, DxfVersion, ManifestRow, Overwrite, PartOut, Placement, SheetOut, Target,
     WriteOptions, expand_pattern, manifest_csv, manifest_rows, target_path, write_sheet,
 };
 use nest_engine::angles::Grain;
@@ -459,7 +461,17 @@ impl ExportOptions {
                 },
                 text: e.text && s.features.marking,
                 sheet_border: e.sheet_border,
-                ..WriteOptions::default()
+                parts_as_blocks: e.parts_as_blocks,
+                origin: match e.origin {
+                    OriginChoice::BottomLeft => Corner::BottomLeft,
+                    OriginChoice::BottomRight => Corner::BottomRight,
+                    OriginChoice::TopLeft => Corner::TopLeft,
+                    OriginChoice::TopRight => Corner::TopRight,
+                },
+                rotate_output: i32::from(e.rotate_output),
+                layer_cut: e.layer_cut.clone(),
+                layer_mark: e.layer_mark.clone(),
+                layer_sheet: e.layer_sheet.clone(),
             },
             png_width: if s.features.png_export && e.png {
                 2000
