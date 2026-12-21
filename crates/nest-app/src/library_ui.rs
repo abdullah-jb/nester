@@ -634,7 +634,7 @@ impl App {
         });
         self.show_layout(ctx, solution);
         // a repeated order is a new nest; the original stays as it was
-        self.lib.open_nest = (repeat <= 1).then(|| OpenNest {
+        self.lib.open_nest = (repeat <= 1).then_some(OpenNest {
             job_id: nest.job_id,
             nest_id: nest.id,
             name: nest.name,

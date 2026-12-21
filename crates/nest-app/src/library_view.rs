@@ -466,7 +466,7 @@ impl App {
         let id = r.part.id.clone();
         let selected = l.selected.contains(&id);
         let geo = l.shapes.get(&(id.clone(), r.part.current_rev));
-        let size = format!("{:.0} × {:.0} mm", r.width, r.height);
+        let size = size_text(r.width, r.height);
         let name: Element<'a, Message> = match &l.rename {
             Some((RenameTarget::Part(p), value)) if *p == id => {
                 input(c, String::new(), value, Length::Fill, LibMsg::RenameText)
@@ -1038,7 +1038,7 @@ impl App {
                     row![
                         text(&r.part.name).size(theme::FONT_M).width(Length::Fill),
                         muted(c, r.part.code.clone().unwrap_or_default()),
-                        muted(c, format!("{:.0} × {:.0} mm", r.width, r.height)),
+                        muted(c, size_text(r.width, r.height)),
                     ]
                     .spacing(theme::S3),
                 )
@@ -1089,4 +1089,8 @@ pub fn layered<'a>(
         Some(o) => stack![base, o].into(),
         None => base,
     }
+}
+
+fn size_text(width: f64, height: f64) -> String {
+    format!("{width:.0} × {height:.0} mm") // i18n-ok: numbers and unit
 }
