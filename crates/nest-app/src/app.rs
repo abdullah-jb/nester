@@ -151,6 +151,8 @@ pub enum Message {
     ItemMaterial(u64, Option<String>),
     ItemGrain(u64, GrainChoice),
     ClearJob,
+    PasteQty,
+    PastedQty(Option<String>),
     // fields
     Edit(Field, String),
     // quick bar / job settings
@@ -477,6 +479,55 @@ impl App {
             let m = self.i18n.ta("toast-settings-save", &[("e", e.into())]);
             self.toast(ToastKind::Error, m, None);
         }
+    }
+
+    /// Applies quantities pasted from a spreadsheet (see `tsv`).
+    fn apply_qty_paste(&mut self, text: &str) {
+        let parsed = crate::tsv::parse(text);
+        let mut updates: Vec<(u64, u32)> = Vec::new();
+        let mut unmatched = 0usize;
+        for row in &parsed.rows {
+            let hits: Vec<u64> = self
+                .doc
+                .job
+                .items
+                .iter()
+                .filter(|i| crate::tsv::key(&i.name) == row.key)
+                .map(|i| i.uid)
+                .collect();
+            if hits.is_empty() {
+                unmatched += 1;
+            }
+            updates.extend(hits.into_iter().map(|u| (u, row.qty)));
+        }
+        let missed = unmatched + parsed.skipped;
+        if updates.is_empty() {
+            let text = self
+                .i18n
+                .ta("toast-paste-none", &[("missed", missed.into())]);
+            self.toast(ToastKind::Warning, text, None);
+            return;
+        }
+        // one undo step for the whole paste
+        let mut commands = Vec::new();
+        for (uid, qty) in updates {
+            commands.extend(self.item_cmd(uid, ItemEdit::Qty(qty)));
+            self.bufs.remove(&Field::ItemQty(uid));
+        }
+        let changed = commands.len();
+        if changed > 0 {
+            self.exec(Command::Batch { commands });
+        }
+        let text = self.i18n.ta(
+            "toast-paste-qty",
+            &[("n", changed.into()), ("missed", missed.into())],
+        );
+        let kind = if missed > 0 {
+            ToastKind::Warning
+        } else {
+            ToastKind::Success
+        };
+        self.toast(kind, text, None);
     }
 
     pub fn toast(&mut self, kind: ToastKind, text: String, folder: Option<PathBuf>) {
@@ -1276,6 +1327,10 @@ impl App {
             Message::ItemRotation(uid, r) => self.edit_item(uid, ItemEdit::Rotation(r)),
             Message::ItemMaterial(uid, mat) => self.edit_item(uid, ItemEdit::Material(mat)),
             Message::ItemGrain(uid, g) => self.edit_item(uid, ItemEdit::Grain(g)),
+            Message::PasteQty => {
+                return iced::clipboard::read().map(Message::PastedQty);
+            }
+            Message::PastedQty(text) => self.apply_qty_paste(text.as_deref().unwrap_or("")),
             Message::ClearJob => {
                 self.job_dir = None;
                 let uids: Vec<u64> = self.doc.job.items.iter().map(|i| i.uid).collect();
@@ -1873,6 +1928,9 @@ impl App {
                 "z" if mods.shift() => Some(Message::Redo),
                 "z" => Some(Message::Undo),
                 "y" => Some(Message::Redo),
+                "v" if mods.shift() && self.modal.is_none() && !self.doc.job.items.is_empty() => {
+                    Some(Message::PasteQty)
+                }
                 "," => Some(Message::Open(Modal::Settings(Tab::General))),
                 "m" => Some(Message::ToggleMode),
                 _ => None,
@@ -2131,5 +2189,26 @@ mod tests {
         wait(&mut app);
         assert_eq!(placed(&app), [2]);
         assert!(valid(&app) && app.stale);
+    }
+
+    /// A whole paste from the spreadsheet is one undo step.
+    #[test]
+    fn pasted_quantities_undo_at_once() {
+        let (mut app, _) = App::new();
+        app.settings = AppSettings::default();
+        app.doc.job = Job::new(&app.settings);
+        let items: Vec<JobItem> = ["a", "b"]
+            .iter()
+            .map(|name| {
+                let uid = app.doc.job.next_uid();
+                JobItem::new(uid, name, "f.dxf", &square(100.0), 1, 4, true).unwrap()
+            })
+            .collect();
+        app.exec(Command::AddItems { items });
+        let _ = app.update(Message::PastedQty(Some("a\t5\nb\t7".into())));
+        let qty = |app: &App| app.doc.job.items.iter().map(|i| i.qty).collect::<Vec<_>>();
+        assert_eq!(qty(&app), [5, 7]);
+        let _ = app.update(Message::Undo);
+        assert_eq!(qty(&app), [1, 1]);
     }
 }

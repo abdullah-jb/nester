@@ -940,7 +940,7 @@ pub fn export<'a>(app: &'a App, c: Ctx<'a>) -> Element<'a, Message> {
 /// The keyboard shortcut sheet.
 pub fn shortcuts<'a>(c: Ctx<'a>) -> Element<'a, Message> {
     let t = c.t;
-    let keys: [(&str, &str); 15] = [
+    let keys: [(&str, &str); 16] = [
         ("Ctrl+O", "sc-import"),
         ("Ctrl+Shift+O", "sc-import-folder"),
         ("F5", "sc-nest"),
@@ -948,6 +948,7 @@ pub fn shortcuts<'a>(c: Ctx<'a>) -> Element<'a, Message> {
         ("Ctrl+E", "sc-export"),
         ("Ctrl+Z", "sc-undo"),
         ("Ctrl+Y", "sc-redo"),
+        ("Ctrl+Shift+V", "sc-paste-qty"),
         ("F", "sc-fit"),
         ("+ / −", "sc-zoom"),
         ("PgUp / PgDn", "sc-sheets"),

@@ -89,6 +89,7 @@ parts-count =
 parts-empty = Drag DXF files or folders here, or click Import.
 parts-search = Search parts
 tip-clear = Remove all parts
+tip-paste-qty = Paste quantities from Excel (part name and quantity per row)
 tip-placed = Placed / required
 tip-skip = Keep the part in the list but leave it out of nesting
 tip-duplicate = Duplicate
@@ -210,6 +211,15 @@ toast-nest-done =
         [one] { $sheets } sheet
        *[other] { $sheets } sheets
     }, { $util } % material used.
+toast-paste-none = No pasted row matched a part name. Copy two columns from Excel: part name and quantity.
+toast-paste-qty =
+    Updated { $n ->
+        [one] { $n } quantity
+       *[other] { $n } quantities
+    }{ $missed ->
+        [0] .
+       *[other] ; { $missed } rows were not matched.
+    }
 toast-improve-none = No better result found. The current one stays.
 toast-nest-failed = Nesting could not start: { $e }
 toast-invalid =
@@ -250,7 +260,7 @@ import-file-line =
        *[other] { $pieces } pieces
     }
 import-loading = Reading { $n } more files…
-import-empty = Choose a file on the left.
+import-empty = Choose a file in the list.
 import-only-when-needed = Only show this window when a file needs my attention
 import-confirm =
     Add { $parts ->
@@ -441,6 +451,7 @@ sc-stop = Stop, close a dialog, clear the selection
 sc-export = Export
 sc-undo = Undo
 sc-redo = Redo
+sc-paste-qty = Paste quantities from Excel
 sc-fit = Fit everything
 sc-zoom = Zoom in / out
 sc-sheets = Previous / next sheet

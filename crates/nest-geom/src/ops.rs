@@ -30,7 +30,9 @@ pub const ROUND_JOIN_ERROR_UM: f64 = 1.0;
 type Shape32 = Vec<Vec<IntPoint<i32>>>;
 
 fn to_i32(p: IP) -> Result<IntPoint<i32>, GeomError> {
-    if p.x.abs() > MAX_COORD || p.y.abs() > MAX_COORD {
+    if p.x.unsigned_abs() > MAX_COORD.unsigned_abs()
+        || p.y.unsigned_abs() > MAX_COORD.unsigned_abs()
+    {
         return Err(GeomError::OutOfRange);
     }
     Ok(IntPoint::new(p.x as i32, p.y as i32))
