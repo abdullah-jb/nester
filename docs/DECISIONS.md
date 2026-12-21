@@ -675,7 +675,7 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Topic | Choice | Why |
 |---|---|---|
 | Where | `nest_engine::filler::fill(solution, request, options, cancel)`, a step after nesting | Job parts are fixed obstacles, so filling cannot change sheets, layout or unplaced parts; it also works on a saved solution |
-| Search | Per filler and sheet, one bottom-left pass over a position grid (¼ of the part's short side, 1–25 mm, capped at 1.5 M points) merged with the positions touching placed parts; then gravity | Adding parts never frees space, so a colliding position never needs a second look; the cost is linear in positions, and hundreds of small parts stay within the time limit |
+| Search | Per filler and sheet, one bottom-left pass over a position grid (1/16 of the part's short side, 1–25 mm, capped at 1.5 M points) merged with the positions touching placed parts; then gravity | Adding parts never frees space, so a colliding position never needs a second look; the cost is linear in positions, and hundreds of small parts stay within the time limit |
 | Dead zones | The container is cut at the far edge of the job parts when the space beyond it is a useful remnant (`filler.min_remnant_*`) | The remnant reported before filling is exactly as clean after it |
 | Ids | Filler ids are separate from job item ids; `nest-core` appends filler parts to `NestPlan.parts` after the job items | Validation, rendering and DXF export handle them unchanged; job quantity counts ignore them |
 | Statistics | `Stats` keeps job parts only; `filler_placed/area/cut_length/pierces` are separate | PLAN §9.1.6 |
