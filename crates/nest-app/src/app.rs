@@ -113,6 +113,7 @@ pub enum Modal {
     Export,
     Shortcuts,
     Paste,
+    About,
 }
 
 /// What the canvas shows.

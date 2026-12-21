@@ -1,0 +1,52 @@
+name: Package
+
+# Windows installer and portable zip (PLAN §15.4, T7.2). Download the "nester-packages" artifact to
+# try them. release.yml reuses this workflow for tagged versions.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+  workflow_call:
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  windows:
+    name: Installer and portable zip
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain (from rust-toolchain.toml)
+        run: rustup show active-toolchain || rustup toolchain install
+      - uses: Swatinem/rust-cache@v2
+      - name: Tools (cargo-about, Inno Setup)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command cargo-about -ErrorAction SilentlyContinue)) {
+            cargo install cargo-about --locked --features cli
+          }
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+      - name: Build packages
+        shell: pwsh
+        run: ./tools/package/package.ps1
+      - name: Install, run and uninstall
+        shell: pwsh
+        run: ./tools/package/test_install.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nester-packages
+          path: |
+            dist/Nester-Setup-*.exe
+            dist/Nester-*-portable-x64.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: install-log
+          path: dist/install.log
+          if-no-files-found: ignore

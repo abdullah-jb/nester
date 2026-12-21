@@ -514,6 +514,18 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Regressions | Against `testdata/bench/baseline-quick.json`: more unplaced or sheets, length > 0.5 % longer, or > 50 % slower → GitHub warning, never a failure; an invalid or incomplete layout fails CI | PLAN §14.5 "regression = warning" |
 | Full suite | `bench.yml`, manual and nightly | PLAN §15.2 |
 
+## ADR-021 — Logo and application icon
+
+**Status:** Accepted (logo approved by the owner, 2026-12-19) · **Date:** 2026-12-19 · **Deciders:** Claude, owner
+
+| Topic | Choice | Why |
+|---|---|---|
+| Logo | Two staircase-shaped parts (laser orange `#F97316`, teal `#2DD4BF`) that fit into each other with a constant kerf gap, on a dark slate rounded square | Shows nesting directly and stays readable at 16 px; an earlier tab-and-hole version read as a camera |
+| Sources | `crates/nest-app/assets/icon/nester-logo.svg` (32 px and up) and `nester-logo-small.svg` (16–24 px, pixel grid, wider gap) | Small sizes need their own drawing to stay sharp |
+| Generated files | `png/nester-<size>.png` (16–1024), `nester.ico` (16, 20, 24, 32, 40, 48, 64, 96, 128, 256; one hand-rendered image per size), `preview.png`; made by `tools/icons/build_icons.py` (resvg + Pillow) and committed | No SVG renderer at build time; the build stays fast and offline |
+| .exe icon | `build.rs` in `nest-app` and `nest-cli` embeds `nester.ico` with `winresource` (MIT), Windows only; the build fails if the resource compiler is missing | A silently icon-less release is worse than a clear error; the Windows SDK comes with the required Build Tools |
+| Window icon | `nest-app` decodes the embedded 64 px PNG with `tiny-skia` (already a workspace dependency) and passes it to `window::Settings::icon`; a decode failure falls back to the OS default icon | No new runtime dependency, never panics |
+
 ## ADR-022 — Layered settings system (T3.1)
 
 **Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
@@ -691,3 +703,20 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 - Pasting shows a preview where each column is given a meaning (name, quantity, priority, material). "Don't ask again" stores the mapping (`paste_mapping`) and applies it to later pastes with the same number of columns; a paste it matches nothing in asks again.
 - Rows are matched to parts by name only; unmatched rows and unknown materials are counted, never guessed.
 - Ctrl/Shift click selects several parts; each batch edit or paste is a single `Command::Batch`, so one undo reverts it.
+
+## ADR-090 — Windows packaging (T7.2)
+
+**Status:** Accepted · **Date:** 2026-12-21 · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Name | "Nester" for the program, installer and window; the data folder stays `%APPDATA%\Nest` | Matches the approved logo and repository; Q7 is still open, and keeping the folder means a rename loses no data |
+| Version | One source: `[workspace.package] version` in `Cargo.toml`; About shows it with the git commit; a release tag `v<version>` must match | PLAN §15.3 |
+| Installer | Inno Setup 6, `installer/nest.iss`; Program Files by default, per-user install offered; English, plus Arabic when Inno Setup ships `Arabic.isl` | PLAN §15.4 |
+| Uninstall | Removes the program; asks before deleting `%APPDATA%\Nest` (default No, never in silent mode) | PLAN §15.4, "disabling never deletes data" |
+| Portable zip | The same files without an installer. Settings and data still go to `%APPDATA%\Nest` | No portable-data mode in the plan |
+| `.nestpkg` association | Not registered yet | The app cannot open `.nestpkg` files yet; an association that does nothing is worse than none. Add it with the job package feature |
+| C runtime | Linked statically on MSVC (`.cargo/config.toml`) | A clean Windows 10/11 PC needs no redistributable |
+| Notices | `cargo-about` generates `THIRD-PARTY-NOTICES.txt` at package time (font and icon licences appended); About opens it | Cannot go stale; a very long text does not belong in the UI |
+| CI | `package.yml` builds both files and runs a silent install → start → uninstall check; `release.yml` (tag `v*`) makes a draft release | PLAN §15.2; publishing stays manual (T7.4) |
+| Signing | None (SmartScreen will warn) | Only if the product is sold (Q3) |

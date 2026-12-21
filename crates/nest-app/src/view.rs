@@ -121,6 +121,7 @@ impl App {
                 Modal::Export => (dialogs::export(self, c), 620.0, 600.0),
                 Modal::Shortcuts => (dialogs::shortcuts(c), 560.0, 560.0),
                 Modal::Paste => (crate::paste_dialog::view(self, c), 660.0, 520.0),
+                Modal::About => (dialogs::about(c), 520.0, 460.0),
             };
             layers.push(modal(c, content, w, h, Some(Message::CloseModal)));
         }
@@ -257,6 +258,12 @@ impl App {
                 icons::KEYBOARD,
                 Some(Message::Open(Modal::Shortcuts)),
                 c.tr("tip-shortcuts")
+            ),
+            icon_button(
+                c,
+                icons::INFO,
+                Some(Message::Open(Modal::About)),
+                c.tr("tip-about")
             ),
             icon_button(
                 c,
