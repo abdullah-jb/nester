@@ -1179,6 +1179,13 @@ impl App {
                         .and_then(|item| self.canvas_uid(item));
                     self.selected = uid;
                 }
+                // editing gestures: connected once the undo history holds the result (Phase 5)
+                CanvasMsg::Press { .. }
+                | CanvasMsg::DragTo { .. }
+                | CanvasMsg::DragEnd { .. }
+                | CanvasMsg::BoxSelect { .. }
+                | CanvasMsg::Rotated { .. }
+                | CanvasMsg::Measure { .. } => {}
             },
             Message::CanvasMode(mode) => {
                 self.canvas_mode = mode;

@@ -5,6 +5,8 @@
 
 mod app;
 mod dialogs;
+// connected to the app together with the undo history (Phase 5); remove the allow then
+#[allow(dead_code)]
 mod editing;
 mod i18n;
 mod icons;

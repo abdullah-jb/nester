@@ -908,6 +908,7 @@ impl App {
             },
             selected: self.canvas_selected(),
             labels,
+            edit: None,
         })
         .width(Length::Fill)
         .height(Length::Fill);

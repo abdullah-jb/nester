@@ -395,3 +395,12 @@ sc-mode = تبديل بين البسيط والمتقدم
 sc-help = هاي القائمة
 sc-mouse-keys = الماوس
 sc-mouse = اسحب للتحريك، العجلة للتكبير عند المؤشر، واضغط على قطعة لتحديدها.
+
+## Manual editing
+edit-no-selection = اختر قطعة أولاً
+edit-locked = القطعة مقفلة
+edit-not-allowed = هذا الدوران غير مسموح لهذه القطعة (اضغط Alt لتجاوز القاعدة)
+edit-no-room = لا يوجد مكان فارغ لها
+edit-other-material = لا يمكن نقل القطعة إلى صفيحة من مادة أخرى
+edit-swap-two = اختر قطعتين بالضبط للتبديل
+edit-failed = فشل التعديل

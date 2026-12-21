@@ -461,3 +461,12 @@ sc-mode = Switch Simple / Advanced
 sc-help = This list
 sc-mouse-keys = Mouse
 sc-mouse = Drag to pan, wheel to zoom at the cursor, click a part to select it.
+
+## Manual editing
+edit-no-selection = Select a part first
+edit-locked = The part is locked
+edit-not-allowed = This rotation is not allowed for the part (hold Alt to override)
+edit-no-room = There is no free place for it
+edit-other-material = A part cannot move to a sheet of another material
+edit-swap-two = Select exactly two parts to swap
+edit-failed = The edit failed

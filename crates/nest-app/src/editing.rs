@@ -230,8 +230,10 @@ impl EditState {
                     })
                     .map(|r| (r.group, r.sheet))
             });
-        self.selected
-            .extend(hits.into_iter().filter(|r| Some((r.group, r.sheet)) == sheet));
+        self.selected.extend(
+            hits.into_iter()
+                .filter(|r| Some((r.group, r.sheet)) == sheet),
+        );
     }
 
     /// `Ctrl+A`: every part of the sheet of the selection, else of the given scene sheet.
@@ -260,9 +262,7 @@ impl EditState {
         let sel: Vec<PlacementRef> = self
             .selection(ctx.solution)
             .into_iter()
-            .filter(|r| {
-                !ctx.solution.groups[r.group].sheets[r.sheet].placements[r.index].locked
-            })
+            .filter(|r| !ctx.solution.groups[r.group].sheets[r.sheet].placements[r.index].locked)
             .collect();
         let Some(first) = sel.first().copied() else {
             return;
@@ -352,12 +352,11 @@ impl EditState {
         let Some(d) = &self.drag else {
             return (P2::new(0.0, 0.0), BTreeSet::new());
         };
-        let bad = d
-            .at
-            .iter()
-            .filter(|r| d.colliding.contains(&r.index))
-            .filter_map(|&r| scene_part(solution, scene, r))
-            .collect();
+        let bad =
+            d.at.iter()
+                .filter(|r| d.colliding.contains(&r.index))
+                .filter_map(|&r| scene_part(solution, scene, r))
+                .collect();
         (
             P2::new(d.offset.0 as f64 / 1000.0, d.offset.1 as f64 / 1000.0),
             bad,
@@ -417,10 +416,7 @@ impl EditState {
         if sel.is_empty()
             && !matches!(
                 cmd,
-                EditCmd::Add(..)
-                    | EditCmd::AddSheet(_)
-                    | EditCmd::Compact
-                    | EditCmd::LockSheet(..)
+                EditCmd::Add(..) | EditCmd::AddSheet(_) | EditCmd::Compact | EditCmd::LockSheet(..)
             )
         {
             return Outcome::Refused("edit-no-selection");
