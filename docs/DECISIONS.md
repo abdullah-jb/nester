@@ -666,6 +666,37 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Run | Nest freezes a plan (items, names, geometry) so edits during a run do not change it; edits after a result mark it stale (banner); Improve runs again with a new seed and keeps the better result; exact validation runs after every run and gates export | R8, R9, PLAN §11.6 |
 | Not yet done | TSV paste and batch edit (T4.4), settings search/export/import, presets UI and first-run wizard (T4.5), lock/move editing on the canvas, editors for machine profile (T4.8) | Next pass, after the owner's first check |
 
+## ADR-080 — The GUI edits the job only through core commands (2026-12-21)
+
+- `App.doc` (job + layout) and `App.history` replace the GUI's own `Vec<Job>` undo stacks; `App::exec` is the one entry point for changes. `Command::Batch` groups several commands into one undo step.
+- Layout item numbers are job-table row numbers. Each run keeps its frozen inputs (R8), keyed by `Doc::run`; the GUI re-indexes them to the current rows, so removing, adding or moving rows never shifts placements onto another part, and undo brings the matching inputs back.
+- A result is marked outdated by comparing the job with the one that was nested (`Job::same_layout_inputs`), so undoing a change clears the mark.
+- Import, checking and export run as `TaskManager` tasks; cancelling the import dialog stops reading files.
+- The library database is opened at start (`App.store`) with the daily backup; the app runs without it if it cannot be opened.
+
+## ADR-081 — Spreadsheet paste maps columns first; batch edit is one command (2026-12-21)
+
+- Pasting shows a preview where each column is given a meaning (name, quantity, priority, material). "Don't ask again" stores the mapping (`paste_mapping`) and applies it to later pastes with the same number of columns; a paste it matches nothing in asks again.
+- Rows are matched to parts by name only; unmatched rows and unknown materials are counted, never guessed.
+- Ctrl/Shift click selects several parts; each batch edit or paste is a single `Command::Batch`, so one undo reverts it.
+
+## ADR-050 — Parts and nests library (2026-12-21)
+
+**Status:** Accepted · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Schema | Migration `0002_library`: category order, the filler columns of `parts`, `job_fillers`, two indexes. Later features add new migrations, never edit this one | Old libraries upgrade in place; F1 builds on the same tables |
+| Job ↔ library link | `JobItem.part` holds part id and revision. Adding a part already in the job (same revision, no overrides) raises its quantity | R8 (old nests keep their revision); one row per part |
+| Importing | Imported files are saved to the library and, unless the library screen started the import, also added to the job. A shape already in the library is linked per `import.dedupe_library` (Auto, Ask, Off) | S1, S18; no silent duplicates |
+| Saved nest | A version stores the job snapshot (without geometry), materials, mirror, grain and the layout; opening it rebuilds the run from the stored part revisions and validates again | A saved nest reopens exactly, and export stays gated by validation |
+| Deleting | Archive first; permanent delete only for archived parts no job or nest uses. Deleting a category moves its parts up | Nothing gets lost (PLAN §2) |
+| Packages | `.nestpkg` is a zip with one `manifest.json` | One readable format for nests and parts |
+| Thumbnails | Only the PNG decoder of `image` is enabled | The full codec set brings a licence `cargo deny` rejects |
+| Not yet done | Item-level overrides, revision history and "Update and re-validate" (T6.2), `features.revisions`; version list and "sent" status (T6.3); drag to the canvas, hover preview, slow-click rename, grouping nests; the filler mark (F1) | Follow-up work |
+
+---
+
 ---
 
 ## ADR-060 — Gap filler engine and job model (F1.1)

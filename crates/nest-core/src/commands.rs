@@ -21,6 +21,9 @@ pub struct Doc {
     pub job: Job,
     /// The current nest result, if any.
     pub solution: Option<Solution>,
+    /// Which run the result came from (0 = none or unknown), so that undo brings back the right
+    /// frozen inputs with the right layout. Not stored in recovery files.
+    pub run: u64,
 }
 
 /// One field of a job item (job table edits and item overrides).
@@ -45,6 +48,13 @@ pub enum ItemEdit {
 }
 
 impl ItemEdit {
+    /// Whether applying this edit would change the item.
+    pub fn changes(&self, it: &JobItem) -> bool {
+        let mut after = it.clone();
+        self.swap_into(&mut after);
+        after != *it
+    }
+
     fn swap_into(&self, it: &mut JobItem) -> ItemEdit {
         match self {
             ItemEdit::Name(v) => ItemEdit::Name(std::mem::replace(&mut it.name, v.clone())),
@@ -155,12 +165,19 @@ pub enum Command {
         /// Former nest result.
         old: Option<Solution>,
     },
+    /// Several commands as one history entry (e.g. a batch edit of the job table).
+    Batch {
+        /// Commands, applied in order.
+        commands: Vec<Command>,
+    },
     /// Apply a nest result (from a run or Improve), replacing the current one.
     ApplyResult {
         /// The result (`None` clears it).
         solution: Option<Box<Solution>>,
-        /// Former result.
-        old: Option<Option<Solution>>,
+        /// [`Doc::run`] of the new result.
+        run: u64,
+        /// Former result and run.
+        old: Option<(Option<Solution>, u64)>,
     },
 }
 
@@ -184,45 +201,14 @@ fn placement_mut(
 
 /// Removes the placements of the given item indices and renumbers the rest (items above a removed
 /// index move down).
-fn drop_items(sol: &mut Solution, removed: &[usize]) {
-    let shift = |id: u64| -> Option<u64> {
-        let i = id as usize;
-        if removed.contains(&i) {
-            None
-        } else {
-            Some((i - removed.iter().filter(|&&r| r < i).count()) as u64)
-        }
-    };
-    fn fix(p: &mut Placement, shift: &dyn Fn(u64) -> Option<u64>) -> bool {
-        if p.children.is_empty() {
-            match shift(p.item) {
-                Some(n) => {
-                    p.item = n;
-                    true
-                }
-                None => false,
-            }
-        } else {
-            p.children.retain_mut(|c| fix(c, shift));
-            if let Some(n) = shift(p.item) {
-                p.item = n;
-            }
-            !p.children.is_empty()
-        }
-    }
-    for g in &mut sol.groups {
-        for s in &mut g.sheets {
-            s.placements.retain_mut(|p| fix(p, &shift));
-        }
-        g.sheets.retain(|s| !s.placements.is_empty());
-        g.unplaced.retain_mut(|u| match shift(u.item) {
-            Some(n) => {
-                u.item = n;
-                true
-            }
-            None => false,
-        });
-    }
+fn drop_items(sol: &mut Solution, removed: &[usize], rows: usize) {
+    let from: Vec<u64> = (0..rows as u64).collect();
+    let to: Vec<u64> = from
+        .iter()
+        .copied()
+        .filter(|i| !removed.contains(&(*i as usize)))
+        .collect();
+    align_solution(sol, &from, &to);
 }
 
 impl Command {
@@ -253,7 +239,7 @@ impl Command {
                 idx.dedup();
                 *old_solution = Some(doc.solution.clone());
                 if let Some(s) = doc.solution.as_mut() {
-                    drop_items(s, &idx);
+                    drop_items(s, &idx, doc.job.items.len());
                 }
                 old_items.clear();
                 for &i in idx.iter().rev() {
@@ -308,11 +294,19 @@ impl Command {
                     remove_placements(s, at);
                 }
             }
-            Command::ApplyResult { solution, old } => {
-                *old = Some(std::mem::replace(
-                    &mut doc.solution,
-                    solution.as_deref().cloned(),
-                ));
+            Command::Batch { commands } => {
+                for i in 0..commands.len() {
+                    if let Err(e) = commands[i].apply(doc) {
+                        for c in commands[..i].iter().rev() {
+                            c.revert(doc);
+                        }
+                        return Err(e);
+                    }
+                }
+            }
+            Command::ApplyResult { solution, run, old } => {
+                let prev = std::mem::replace(&mut doc.solution, solution.as_deref().cloned());
+                *old = Some((prev, std::mem::replace(&mut doc.run, *run)));
             }
         }
         Ok(())
@@ -377,9 +371,15 @@ impl Command {
                     doc.solution = old.clone();
                 }
             }
+            Command::Batch { commands } => {
+                for c in commands.iter().rev() {
+                    c.revert(doc);
+                }
+            }
             Command::ApplyResult { old, .. } => {
-                if let Some(o) = old {
-                    doc.solution = o.clone();
+                if let Some((solution, run)) = old {
+                    doc.solution = solution.clone();
+                    doc.run = *run;
                 }
             }
         }
@@ -406,6 +406,7 @@ impl Command {
             Command::SetLocked { locked: true, .. } => "cmd-lock",
             Command::SetLocked { locked: false, .. } => "cmd-unlock",
             Command::RemovePlacements { .. } => "cmd-remove-parts",
+            Command::Batch { .. } => "cmd-batch",
             Command::ApplyResult { .. } => "cmd-apply-result",
         }
     }
@@ -433,6 +434,47 @@ impl Command {
             }
             _ => false,
         }
+    }
+}
+
+/// Rewrites a result whose item indices refer to the rows `from` (item uids) so that they refer to the
+/// rows `to`: placements of items that are gone are dropped. Used when the job table changed while a
+/// run was in progress.
+pub fn align_solution(sol: &mut Solution, from: &[u64], to: &[u64]) {
+    let new_index: Vec<Option<u64>> = from
+        .iter()
+        .map(|uid| to.iter().position(|u| u == uid).map(|i| i as u64))
+        .collect();
+    let map = |id: u64| new_index.get(id as usize).copied().flatten();
+    fn fix(p: &mut Placement, map: &dyn Fn(u64) -> Option<u64>) -> bool {
+        if p.children.is_empty() {
+            match map(p.item) {
+                Some(n) => {
+                    p.item = n;
+                    true
+                }
+                None => false,
+            }
+        } else {
+            p.children.retain_mut(|c| fix(c, map));
+            if let Some(n) = map(p.item) {
+                p.item = n;
+            }
+            !p.children.is_empty()
+        }
+    }
+    for g in &mut sol.groups {
+        for s in &mut g.sheets {
+            s.placements.retain_mut(|p| fix(p, &map));
+        }
+        g.sheets.retain(|s| !s.placements.is_empty());
+        g.unplaced.retain_mut(|u| match map(u.item) {
+            Some(n) => {
+                u.item = n;
+                true
+            }
+            None => false,
+        });
     }
 }
 
@@ -693,6 +735,7 @@ mod tests {
             .collect();
         Doc {
             job,
+            run: 1,
             solution: Some(Solution {
                 groups: vec![GroupSolution {
                     group: 1,
@@ -806,6 +849,7 @@ mod tests {
                 old: None,
             },
             10 => Command::ApplyResult {
+                run: next(5) as u64,
                 solution: if next(3) == 0 {
                     None
                 } else {

@@ -181,6 +181,95 @@ impl ObjectiveChoice {
     }
 }
 
+/// `library.view`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryView {
+    /// Thumbnails.
+    #[default]
+    Grid,
+    /// Table.
+    List,
+}
+
+/// `library.sort`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LibrarySort {
+    /// Newest first.
+    #[default]
+    Recent,
+    /// By name.
+    Name,
+    /// By code.
+    Code,
+    /// Largest first.
+    Size,
+    /// Most used first.
+    MostUsed,
+}
+
+impl LibrarySort {
+    /// All values, in menu order.
+    pub const ALL: [LibrarySort; 5] = [
+        LibrarySort::Recent,
+        LibrarySort::Name,
+        LibrarySort::Code,
+        LibrarySort::Size,
+        LibrarySort::MostUsed,
+    ];
+
+    /// Stable key.
+    pub fn key(self) -> &'static str {
+        match self {
+            LibrarySort::Recent => "recent",
+            LibrarySort::Name => "name",
+            LibrarySort::Code => "code",
+            LibrarySort::Size => "size",
+            LibrarySort::MostUsed => "most_used",
+        }
+    }
+}
+
+/// `library.double_click`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LibraryDoubleClick {
+    /// Add the part to the job.
+    #[default]
+    AddToJob,
+    /// Edit the part.
+    OpenEditor,
+}
+
+/// `library.*` (§11.10).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LibrarySettings {
+    /// `library.view`.
+    pub view: LibraryView,
+    /// `library.sort`.
+    pub sort: LibrarySort,
+    /// `library.double_click`.
+    pub double_click: LibraryDoubleClick,
+    /// `library.default_qty`.
+    pub default_qty: u32,
+    /// `library.folders_as_categories`.
+    pub folders_as_categories: AutoMode,
+}
+
+impl Default for LibrarySettings {
+    fn default() -> Self {
+        LibrarySettings {
+            view: LibraryView::Grid,
+            sort: LibrarySort::Recent,
+            double_click: LibraryDoubleClick::AddToJob,
+            default_qty: 1,
+            folders_as_categories: AutoMode::Ask,
+        }
+    }
+}
+
 /// `export.dxf_version`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum DxfVersionChoice {
@@ -380,6 +469,8 @@ pub struct ImportSettings {
     pub auto_fix: AutoMode,
     /// `import.dedupe_in_file`.
     pub dedupe_in_file: AutoMode,
+    /// `import.dedupe_library`.
+    pub dedupe_library: AutoMode,
     /// `import.sheet_border`.
     pub sheet_border: AutoMode,
     /// `import.open_paths`.
@@ -400,6 +491,7 @@ impl Default for ImportSettings {
             arranged_file: AutoMode::Ask,
             auto_fix: AutoMode::Auto,
             dedupe_in_file: AutoMode::Auto,
+            dedupe_library: AutoMode::Ask,
             sheet_border: AutoMode::Ask,
             open_paths: AutoMode::Ask,
             qty_from_filename: AutoMode::Auto,
@@ -545,6 +637,8 @@ pub struct AppSettings {
     pub filler: FillerSettings,
     /// `view.*`.
     pub view: ViewSettings,
+    /// `library.*`.
+    pub library: LibrarySettings,
     /// Materials (editable list).
     pub materials: Vec<Material>,
     /// Label of the default material.
@@ -557,6 +651,8 @@ pub struct AppSettings {
     pub quick_bar: Vec<String>,
     /// Recent files and folders (newest first).
     pub recent: Vec<String>,
+    /// Column mapping to reuse when pasting from a spreadsheet ("don't ask again", R4).
+    pub paste_mapping: Option<crate::paste::Mapping>,
     /// Remembered window and panel layout.
     pub layout: Layout,
     /// Keys this version does not know (kept, R2 / §4.2).
@@ -617,6 +713,7 @@ impl Default for AppSettings {
             export: ExportSettings::default(),
             filler: FillerSettings::default(),
             view: ViewSettings::default(),
+            library: LibrarySettings::default(),
             materials,
             default_material,
             sheet_sizes,
@@ -629,6 +726,7 @@ impl Default for AppSettings {
                 .map(String::from)
                 .collect(),
             recent: Vec::new(),
+            paste_mapping: None,
             layout: Layout::default(),
             unknown: serde_json::Map::new(),
         }
@@ -682,6 +780,7 @@ impl AppSettings {
         }
         self.quick_bar.retain(|k| QUICK_KEYS.contains(&k.as_str()));
         self.recent.truncate(10);
+        self.library.default_qty = self.library.default_qty.clamp(1, 1_000_000);
         let l = &mut self.layout;
         l.parts_width = l.parts_width.clamp(240.0, 900.0);
         l.properties_width = l.properties_width.clamp(220.0, 700.0);

@@ -406,6 +406,7 @@ cmd-move-part = تحريك قطعة
 cmd-lock = قفل
 cmd-unlock = فك القفل
 cmd-remove-parts = شيل من الصفيحة
+cmd-batch = تعديل عدة قطع
 cmd-apply-result = تطبيق نتيجة التعشيق
 task-import = استيراد الملفات
 task-export = تصدير
