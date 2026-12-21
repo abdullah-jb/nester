@@ -203,6 +203,8 @@ toast-invalid = الفحص الدقيق لقى { $n } مشاكل. التصدير
 toast-exported = انصدّر { $n } ملف صفائح على { $folder }.
 toast-export-failed = التصدير فشل: { $e }
 toast-settings-broken = ملف الإعدادات ما انقرأ ({ $e }). استعملت الافتراضي، والملف القديم محفوظ باسم settings.broken.json.
+toast-library = ما قدرنا نفتح المكتبة: { $e }
+toast-task-failed = فشلت مهمة بالخلفية: { $e }
 toast-settings-save = ما قدرت أحفظ الإعدادات: { $e }
 
 ## نافذة الاستيراد

@@ -2490,6 +2490,7 @@ dependencies = [
 name = "nest-app"
 version = "0.1.0"
 dependencies = [
+ "crossbeam-channel",
  "directories",
  "fluent-bundle",
  "fluent-syntax",
@@ -2499,6 +2500,7 @@ dependencies = [
  "nest-engine",
  "nest-geom",
  "nest-render",
+ "nest-store",
  "regex",
  "rfd",
  "unic-langid",

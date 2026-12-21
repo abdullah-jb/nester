@@ -679,3 +679,13 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Invalid positions | Dragging uses magnetic drop or refuses; arrow nudges may overlap (red, and export stays blocked) | PLAN §11.4; nudging through a neighbour is a normal way to get to the other side |
 | Contact and snapping | The engine's conservative shapes and exact sweeps | An edited part is never closer than the spacing, so it passes the validator; the gap can exceed the spacing by a few hundredths of a mm |
 | Partial re-nest | Kept parts become engine `FixedSheet`s; the user's lock flags are restored afterwards | Locked parts never move |
+
+---
+
+## ADR-080 — The GUI edits the job only through core commands (2026-12-21)
+
+- `App.doc` (job + layout) and `App.history` replace the GUI's own `Vec<Job>` undo stacks; `App::exec` is the one entry point for changes. `Command::Batch` groups several commands into one undo step.
+- Layout item numbers are job-table row numbers. Each run keeps its frozen inputs (R8), keyed by `Doc::run`; the GUI re-indexes them to the current rows, so removing, adding or moving rows never shifts placements onto another part, and undo brings the matching inputs back.
+- A result is marked outdated by comparing the job with the one that was nested (`Job::same_layout_inputs`), so undoing a change clears the mark.
+- Import, checking and export run as `TaskManager` tasks; cancelling the import dialog stops reading files.
+- The library database is opened at start (`App.store`) with the daily backup; the app runs without it if it cannot be opened.

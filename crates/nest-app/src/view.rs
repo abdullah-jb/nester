@@ -132,7 +132,7 @@ impl App {
     fn toolbar<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
         let t = c.t;
         let running = self.run.is_some();
-        let has_items = !self.job.items.is_empty();
+        let has_items = !self.doc.job.items.is_empty();
         let logo = row![
             container(icon(icons::LAYERS, 16.0, t.accent_text))
                 .padding(6)
@@ -278,7 +278,7 @@ impl App {
         let adv = c.advanced;
         let pinned = |k: &str| adv || self.settings.quick_bar.iter().any(|x| x == k);
         let mut r = row![].spacing(theme::S4).align_y(Alignment::End);
-        let mat = self.settings.material(&self.job.material);
+        let mat = self.settings.material(&self.doc.job.material);
         if pinned("material") {
             let labels: Vec<String> = self.settings.materials.iter().map(|m| m.label()).collect();
             r = r.push(field(
@@ -294,14 +294,14 @@ impl App {
                 .iter()
                 .map(|s| Choice(*s, s.label()))
                 .collect();
-            let cur = Choice(self.job.sheet, self.job.sheet.label());
+            let cur = Choice(self.doc.job.sheet, self.doc.job.sheet.label());
             if !sizes.contains(&cur) {
                 sizes.push(Choice(
-                    self.job.sheet,
-                    format!("{} ({})", self.job.sheet.label(), c.tr("custom")),
+                    self.doc.job.sheet,
+                    format!("{} ({})", self.doc.job.sheet.label(), c.tr("custom")),
                 ));
             }
-            let sel = sizes.iter().find(|s| s.0 == self.job.sheet).cloned();
+            let sel = sizes.iter().find(|s| s.0 == self.doc.job.sheet).cloned();
             let mut sheet_row = row![
                 styled_pick(c, sizes, sel, |s: Choice<SheetSize>| Message::Sheet(s.0)).width(150)
             ]
@@ -311,14 +311,14 @@ impl App {
                 sheet_row = sheet_row
                     .push(num_input(
                         c,
-                        &self.buf(&Field::SheetLen, fmt_num(self.job.sheet.length_mm)),
+                        &self.buf(&Field::SheetLen, fmt_num(self.doc.job.sheet.length_mm)),
                         64.0,
                         |s| Message::Edit(Field::SheetLen, s),
                     ))
                     .push(muted(c, "×"))
                     .push(num_input(
                         c,
-                        &self.buf(&Field::SheetWid, fmt_num(self.job.sheet.width_mm)),
+                        &self.buf(&Field::SheetWid, fmt_num(self.doc.job.sheet.width_mm)),
                         64.0,
                         |s| Message::Edit(Field::SheetWid, s),
                     ));
@@ -332,7 +332,8 @@ impl App {
                         &c.tr("unlimited"),
                         &self.buf(
                             &Field::SheetQty,
-                            self.job
+                            self.doc
+                                .job
                                 .sheet_qty
                                 .map(|q| q.to_string())
                                 .unwrap_or_default(),
@@ -352,8 +353,8 @@ impl App {
                     c,
                     rotation_choices(c),
                     Some(Choice(
-                        self.job.rotation,
-                        rotation_label(c, self.job.rotation)
+                        self.doc.job.rotation,
+                        rotation_label(c, self.doc.job.rotation)
                     )),
                     |r: Choice<Rotation>| Message::Rotation(r.0)
                 )
@@ -361,10 +362,10 @@ impl App {
             ]
             .spacing(4)
             .align_y(Alignment::Center);
-            if self.job.rotation == Rotation::Custom {
+            if self.doc.job.rotation == Rotation::Custom {
                 rr = rr.push(num_input(
                     c,
-                    &self.buf(&Field::CustomDeg, fmt_num(self.job.rotation_custom_deg)),
+                    &self.buf(&Field::CustomDeg, fmt_num(self.doc.job.rotation_custom_deg)),
                     56.0,
                     |s| Message::Edit(Field::CustomDeg, s),
                 ));
@@ -383,14 +384,17 @@ impl App {
                 styled_pick(
                     c,
                     qs,
-                    Some(Choice(self.job.quality, quality_label(c, self.job.quality))),
+                    Some(Choice(
+                        self.doc.job.quality,
+                        quality_label(c, self.doc.job.quality),
+                    )),
                     |q: Choice<Quality>| Message::Quality(q.0),
                 )
                 .width(150),
             ));
         }
         if pinned("spacing") {
-            let (sp, _) = self.job.margins_for(&mat);
+            let (sp, _) = self.doc.job.margins_for(&mat);
             let mut fr = row![
                 num_input(c, &self.buf(&Field::Spacing, fmt_num(sp)), 56.0, |s| {
                     Message::Edit(Field::Spacing, s)
@@ -399,7 +403,7 @@ impl App {
             ]
             .spacing(4)
             .align_y(Alignment::Center);
-            if self.job.spacing.is_some() {
+            if self.doc.job.spacing.is_some() {
                 fr = fr.push(mini_button(
                     c,
                     icons::REFRESH_CW,
@@ -410,12 +414,12 @@ impl App {
             }
             r = r.push(field(
                 c,
-                self.provenance(c, "qb-spacing", self.job.spacing.is_some()),
+                self.provenance(c, "qb-spacing", self.doc.job.spacing.is_some()),
                 fr,
             ));
         }
         if pinned("edge") {
-            let (_, ed) = self.job.margins_for(&mat);
+            let (_, ed) = self.doc.job.margins_for(&mat);
             let mut fr = row![
                 num_input(c, &self.buf(&Field::Edge, fmt_num(ed)), 56.0, |s| {
                     Message::Edit(Field::Edge, s)
@@ -424,7 +428,7 @@ impl App {
             ]
             .spacing(4)
             .align_y(Alignment::Center);
-            if self.job.edge.is_some() {
+            if self.doc.job.edge.is_some() {
                 fr = fr.push(mini_button(
                     c,
                     icons::REFRESH_CW,
@@ -435,7 +439,7 @@ impl App {
             }
             r = r.push(field(
                 c,
-                self.provenance(c, "qb-edge", self.job.edge.is_some()),
+                self.provenance(c, "qb-edge", self.doc.job.edge.is_some()),
                 fr,
             ));
         }
@@ -451,8 +455,8 @@ impl App {
                     c,
                     os,
                     Some(Choice(
-                        self.job.objective,
-                        objective_label(c, self.job.objective),
+                        self.doc.job.objective,
+                        objective_label(c, self.doc.job.objective),
                     )),
                     |o: Choice<ObjectiveChoice>| Message::Objective(o.0),
                 )
@@ -461,17 +465,21 @@ impl App {
         }
         if adv {
             let toggles = row![
-                chip(c, c.tr("qb-smart"), self.job.smart_angles, |j| &mut j
+                chip(c, c.tr("qb-smart"), self.doc.job.smart_angles, |j| &mut j
                     .smart_angles),
-                chip(c, c.tr("qb-compact"), self.job.compact_last_sheet, |j| {
-                    &mut j.compact_last_sheet
+                chip(
+                    c,
+                    c.tr("qb-compact"),
+                    self.doc.job.compact_last_sheet,
+                    |j| { &mut j.compact_last_sheet }
+                ),
+                chip(c, c.tr("qb-pairs"), self.doc.job.pair_clustering, |j| {
+                    &mut j.pair_clustering
                 }),
-                chip(c, c.tr("qb-pairs"), self.job.pair_clustering, |j| &mut j
-                    .pair_clustering),
             ]
             .spacing(4);
             let toggles = if self.settings.features.mirror {
-                toggles.push(chip(c, c.tr("qb-mirror"), self.job.mirror, |j| {
+                toggles.push(chip(c, c.tr("qb-mirror"), self.doc.job.mirror, |j| {
                     &mut j.mirror
                 }))
             } else {
@@ -509,7 +517,7 @@ impl App {
     fn parts_panel<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
         let t = c.t;
         let filter = self.bufs.get(&Field::Filter).cloned().unwrap_or_default();
-        let pieces = self.job.pieces();
+        let pieces = self.doc.job.pieces();
         let header = row![
             column![
                 strong(c.tr("parts-title"), theme::FONT_L),
@@ -518,7 +526,7 @@ impl App {
                     c.i.ta(
                         "parts-count",
                         &[
-                            ("parts", self.job.items.len().into()),
+                            ("parts", self.doc.job.items.len().into()),
                             ("pieces", pieces.into())
                         ]
                     )
@@ -535,19 +543,19 @@ impl App {
             icon_button(
                 c,
                 icons::LIST,
-                (!self.job.items.is_empty()).then_some(Message::PasteQty),
+                (!self.doc.job.items.is_empty()).then_some(Message::PasteQty),
                 c.tr("tip-paste-qty")
             ),
             icon_button(
                 c,
                 icons::TRASH_2,
-                (!self.job.items.is_empty()).then_some(Message::ClearJob),
+                (!self.doc.job.items.is_empty()).then_some(Message::ClearJob),
                 c.tr("tip-clear")
             ),
         ]
         .align_y(Alignment::Center);
         let mut col = column![header].spacing(theme::S2).padding(theme::S3);
-        if self.job.items.is_empty() {
+        if self.doc.job.items.is_empty() {
             col = col.push(
                 container(
                     column![
@@ -583,7 +591,7 @@ impl App {
         );
         let f = filter.to_lowercase();
         let mut list = column![].spacing(4);
-        for (idx, it) in self.job.items.iter().enumerate() {
+        for (idx, it) in self.doc.job.items.iter().enumerate() {
             if !f.is_empty()
                 && !it.name.to_lowercase().contains(&f)
                 && !it.source.to_lowercase().contains(&f)
@@ -725,7 +733,7 @@ impl App {
             format!(
                 "{} ({})",
                 c.tr("from-job"),
-                rotation_label(c, self.job.rotation)
+                rotation_label(c, self.doc.job.rotation)
             ),
         );
         let mut rots: Vec<Choice<Option<Rotation>>> = vec![job_rot.clone()];
@@ -737,7 +745,7 @@ impl App {
         let cur_rot = rots.iter().find(|x| x.0 == it.rotation).cloned();
         let mut mats: Vec<Choice<Option<String>>> = vec![Choice(
             None,
-            format!("{} ({})", c.tr("from-job"), self.job.material),
+            format!("{} ({})", c.tr("from-job"), self.doc.job.material),
         )];
         mats.extend(
             self.settings
@@ -879,7 +887,7 @@ impl App {
 
     fn center<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
         let t = c.t;
-        if self.job.items.is_empty() && self.result.is_none() {
+        if self.doc.job.items.is_empty() && self.result.is_none() {
             return self.empty_state(c);
         }
         let labels = CanvasLabels {
@@ -1144,13 +1152,13 @@ impl App {
         let t = c.t;
         let mut col = column![].spacing(theme::S2).padding(theme::S3);
         // job summary
-        let mat = self.settings.material(&self.job.material);
-        let (sp, ed) = self.job.margins_for(&mat);
+        let mat = self.settings.material(&self.doc.job.material);
+        let (sp, ed) = self.doc.job.margins_for(&mat);
         col = col.push(strong(c.tr("rp-job"), theme::FONT_L));
         col = col.push(field(
             c,
             c.tr("rp-job-name"),
-            text_input("", &self.buf(&Field::JobName, self.job.name.clone()))
+            text_input("", &self.buf(&Field::JobName, self.doc.job.name.clone()))
                 .on_input(|s| Message::Edit(Field::JobName, s))
                 .size(theme::FONT_M)
                 .padding([5, 8])
@@ -1160,11 +1168,14 @@ impl App {
             col = col.push(field(
                 c,
                 c.tr("rp-customer"),
-                text_input("", &self.buf(&Field::Customer, self.job.customer.clone()))
-                    .on_input(|s| Message::Edit(Field::Customer, s))
-                    .size(theme::FONT_M)
-                    .padding([5, 8])
-                    .style(theme::input(t)),
+                text_input(
+                    "",
+                    &self.buf(&Field::Customer, self.doc.job.customer.clone()),
+                )
+                .on_input(|s| Message::Edit(Field::Customer, s))
+                .size(theme::FONT_M)
+                .padding([5, 8])
+                .style(theme::input(t)),
             ));
         }
         col = col.push(muted(
@@ -1173,7 +1184,7 @@ impl App {
                 "rp-job-line",
                 &[
                     ("material", mat.label().into()),
-                    ("sheet", self.job.sheet.label().into()),
+                    ("sheet", self.doc.job.sheet.label().into()),
                     ("spacing", fmt_num(sp).into()),
                     ("edge", fmt_num(ed).into()),
                 ],
@@ -1449,7 +1460,7 @@ impl App {
         } else {
             c.tr("status-ready")
         };
-        let busy = self.run.is_some() || self.pending > 0;
+        let busy = self.run.is_some() || self.busy();
         left = left.push(icon(
             if busy {
                 icons::LOADER
