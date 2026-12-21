@@ -670,6 +670,7 @@ mod tests {
                 mirror: false,
             },
             locked: false,
+            filler: false,
             children: vec![],
         };
         let sheets = (0..2)
@@ -682,6 +683,7 @@ mod tests {
                         item: 0,
                         pose: Pose::default(),
                         locked: false,
+                        filler: false,
                         children: vec![pl(0, 1), pl((n as u64).saturating_sub(1), 2)],
                     }])
                     .collect(),

@@ -2,6 +2,7 @@
 //! sheets; the multi-sheet constructive decoder (§8.5), unplaced reasons (§8.11) and the objective (§8.10).
 
 use crate::collide::{Container, LayoutIndex};
+use crate::filler::FillerSpec;
 use crate::model::{ItemId, ItemSpec, NestConfig, SheetSpec, SheetSpecId};
 use crate::pairs::{Member, find_pair};
 use crate::place::{Frame, PoseShape, SheetState, pose_shapes};
@@ -41,6 +42,8 @@ pub struct GroupRequest {
     pub fixed: Vec<FixedSheet>,
     /// Settings.
     pub cfg: NestConfig,
+    /// Parts that may fill the gaps afterwards ([`crate::filler::fill`]); nesting ignores them.
+    pub fillers: Vec<FillerSpec>,
 }
 
 /// Why instances were not placed (PLAN §8.11).

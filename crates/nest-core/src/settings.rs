@@ -229,6 +229,100 @@ pub struct Features {
     pub manifest: bool,
     /// `features.live_stats`.
     pub live_stats: bool,
+    /// `features.filler`.
+    pub filler: bool,
+}
+
+/// `filler.mode`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FillModeChoice {
+    /// Keep the useful remnant clean.
+    #[default]
+    DeadZones,
+    /// Fit as many as possible.
+    AllFreeSpace,
+}
+
+impl FillModeChoice {
+    /// Engine value.
+    pub fn engine(self) -> nest_engine::filler::FillMode {
+        use nest_engine::filler::FillMode as M;
+        match self {
+            FillModeChoice::DeadZones => M::DeadZones,
+            FillModeChoice::AllFreeSpace => M::AllFreeSpace,
+        }
+    }
+}
+
+/// `filler.distribution`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FillDistribution {
+    /// Finish the highest priority first.
+    #[default]
+    ByPriority,
+    /// Take turns.
+    Balanced,
+}
+
+impl FillDistribution {
+    /// Engine value.
+    pub fn engine(self) -> nest_engine::filler::Distribution {
+        use nest_engine::filler::Distribution as D;
+        match self {
+            FillDistribution::ByPriority => D::ByPriority,
+            FillDistribution::Balanced => D::Balanced,
+        }
+    }
+}
+
+/// `filler.selection`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FillSelection {
+    /// Every active filler part that suits the material.
+    #[default]
+    AllMatching,
+    /// Only the parts ticked for the job.
+    Chosen,
+}
+
+/// `filler.*` (App layer).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct FillerSettings {
+    /// `filler.mode`.
+    pub mode: FillModeChoice,
+    /// `filler.distribution`.
+    pub distribution: FillDistribution,
+    /// `filler.selection`.
+    pub selection: FillSelection,
+    /// `filler.min_remnant_w_mm`.
+    pub min_remnant_w_mm: f64,
+    /// `filler.min_remnant_l_mm`.
+    pub min_remnant_l_mm: f64,
+    /// `filler.respect_stock`.
+    pub respect_stock: bool,
+    /// `filler.time_limit_s` (0 = no limit).
+    pub time_limit_s: u32,
+    /// `filler.after_nest`.
+    pub after_nest: AutoMode,
+}
+
+impl Default for FillerSettings {
+    fn default() -> Self {
+        FillerSettings {
+            mode: FillModeChoice::default(),
+            distribution: FillDistribution::default(),
+            selection: FillSelection::default(),
+            min_remnant_w_mm: 200.0,
+            min_remnant_l_mm: 300.0,
+            respect_stock: true,
+            time_limit_s: 10,
+            after_nest: AutoMode::Ask,
+        }
+    }
 }
 
 impl Default for Features {
@@ -240,6 +334,7 @@ impl Default for Features {
             png_export: true,
             manifest: true,
             live_stats: true,
+            filler: false,
         }
     }
 }
@@ -446,6 +541,8 @@ pub struct AppSettings {
     pub nest: NestSettings,
     /// `export.*`.
     pub export: ExportSettings,
+    /// `filler.*`.
+    pub filler: FillerSettings,
     /// `view.*`.
     pub view: ViewSettings,
     /// Materials (editable list).
@@ -518,6 +615,7 @@ impl Default for AppSettings {
             import: ImportSettings::default(),
             nest: NestSettings::default(),
             export: ExportSettings::default(),
+            filler: FillerSettings::default(),
             view: ViewSettings::default(),
             materials,
             default_material,

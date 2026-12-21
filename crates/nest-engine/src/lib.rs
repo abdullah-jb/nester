@@ -8,6 +8,7 @@ pub mod angles;
 pub mod collide;
 pub mod edges;
 pub mod engine;
+pub mod filler;
 pub mod finish;
 pub mod model;
 pub mod optimize;

@@ -193,6 +193,7 @@ pub fn group_request_of(
             pair_min_qty: s.pairs,
             ..NestConfig::default()
         },
+        fillers: Vec::new(),
     }
 }
 
