@@ -148,6 +148,8 @@ pub enum Message {
     ItemMaterial(u64, Option<String>),
     ItemGrain(u64, GrainChoice),
     ClearJob,
+    PasteQty,
+    PastedQty(Option<String>),
     // fields
     Edit(Field, String),
     // quick bar / job settings
@@ -402,6 +404,54 @@ impl App {
             let m = self.i18n.ta("toast-settings-save", &[("e", e.into())]);
             self.toast(ToastKind::Error, m, None);
         }
+    }
+
+    /// Applies quantities pasted from a spreadsheet (see `tsv`).
+    fn apply_qty_paste(&mut self, text: &str) {
+        let parsed = crate::tsv::parse(text);
+        let mut updates: Vec<(u64, u32)> = Vec::new();
+        let mut unmatched = 0usize;
+        for row in &parsed.rows {
+            let hits: Vec<u64> = self
+                .job
+                .items
+                .iter()
+                .filter(|i| crate::tsv::key(&i.name) == row.key)
+                .map(|i| i.uid)
+                .collect();
+            if hits.is_empty() {
+                unmatched += 1;
+            }
+            updates.extend(hits.into_iter().map(|u| (u, row.qty)));
+        }
+        let missed = unmatched + parsed.skipped;
+        if updates.is_empty() {
+            let text = self
+                .i18n
+                .ta("toast-paste-none", &[("missed", missed.into())]);
+            self.toast(ToastKind::Warning, text, None);
+            return;
+        }
+        self.checkpoint(None);
+        let mut changed = 0usize;
+        for (uid, qty) in updates {
+            if let Some(it) = self.item_mut(uid).filter(|it| it.qty != qty) {
+                it.qty = qty;
+                changed += 1;
+            }
+            self.bufs.remove(&Field::ItemQty(uid));
+        }
+        self.job_changed();
+        let text = self.i18n.ta(
+            "toast-paste-qty",
+            &[("n", changed.into()), ("missed", missed.into())],
+        );
+        let kind = if missed > 0 {
+            ToastKind::Warning
+        } else {
+            ToastKind::Success
+        };
+        self.toast(kind, text, None);
     }
 
     pub fn toast(&mut self, kind: ToastKind, text: String, folder: Option<PathBuf>) {
@@ -1039,6 +1089,10 @@ impl App {
                 }
                 self.job_changed();
             }
+            Message::PasteQty => {
+                return iced::clipboard::read().map(Message::PastedQty);
+            }
+            Message::PastedQty(text) => self.apply_qty_paste(text.as_deref().unwrap_or("")),
             Message::ClearJob => {
                 self.checkpoint(None);
                 self.job.items.clear();
@@ -1677,6 +1731,9 @@ impl App {
                 "z" if mods.shift() => Some(Message::Redo),
                 "z" => Some(Message::Undo),
                 "y" => Some(Message::Redo),
+                "v" if mods.shift() && self.modal.is_none() && !self.job.items.is_empty() => {
+                    Some(Message::PasteQty)
+                }
                 "," => Some(Message::Open(Modal::Settings(Tab::General))),
                 "m" => Some(Message::ToggleMode),
                 _ => None,

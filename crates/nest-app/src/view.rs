@@ -534,6 +534,12 @@ impl App {
             ),
             icon_button(
                 c,
+                icons::LIST,
+                (!self.job.items.is_empty()).then_some(Message::PasteQty),
+                c.tr("tip-paste-qty")
+            ),
+            icon_button(
+                c,
                 icons::TRASH_2,
                 (!self.job.items.is_empty()).then_some(Message::ClearJob),
                 c.tr("tip-clear")
