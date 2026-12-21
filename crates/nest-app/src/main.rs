@@ -5,18 +5,23 @@
 
 mod app;
 mod batch;
+mod comfort_ui;
 mod dialogs;
 mod i18n;
 mod icon;
 mod icons;
 mod importer;
+mod machine;
 mod paste_dialog;
 mod persist;
+mod presets;
 mod scene;
+mod settings_search;
 mod sheet_canvas;
 mod theme;
 mod view;
 mod widgets;
+mod wizard;
 
 use app::App;
 

@@ -49,6 +49,8 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             Tab::Nesting => icons::LAYERS,
             Tab::Import => icons::FILE_UP,
             Tab::Export => icons::DOWNLOAD,
+            Tab::Machine => icons::BOX,
+            Tab::Presets => icons::ZAP,
             Tab::View => icons::EYE,
             Tab::Features => icons::SLIDERS_HORIZONTAL,
             Tab::Materials => icons::BOX,
@@ -71,6 +73,7 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
         );
     }
     let tabs = column![
+        app.search_box(c),
         tabs,
         Space::new().height(Length::Fill),
         text_button(
@@ -151,6 +154,7 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                 ),
             ]
             .spacing(2);
+            col = col.push(app.general_extras(c));
             if let Some(p) = crate::persist::path() {
                 col = col.push(muted(
                     c,
@@ -382,34 +386,6 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             let mut col = column![
                 setting_row(
                     c,
-                    c.tr("exp-version"),
-                    c.tr("exp-version-help"),
-                    segmented(
-                        c,
-                        &[
-                            (DxfVersionChoice::R2000, "R2000".into()),
-                            (DxfVersionChoice::R12, "R12".into())
-                        ],
-                        s.export.dxf_version,
-                        Message::SetDxfVersion
-                    )
-                ),
-                setting_row(
-                    c,
-                    c.tr("exp-contours"),
-                    c.tr("exp-contours-help"),
-                    segmented(
-                        c,
-                        &[
-                            (ContoursChoice::ClosedPolylines, c.tr("exp-polylines")),
-                            (ContoursChoice::LinesArcs, c.tr("exp-lines-arcs"))
-                        ],
-                        s.export.contours,
-                        Message::SetContours
-                    )
-                ),
-                setting_row(
-                    c,
                     c.tr("exp-open-after"),
                     String::new(),
                     switch(c, s.export.open_folder_after, |a| &mut a
@@ -448,19 +424,14 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                     switch(c, s.export.text, |a| &mut a.export.text),
                 ));
             }
-            if c.advanced {
-                col = col.push(setting_row(
-                    c,
-                    c.tr("exp-border"),
-                    c.tr("exp-border-help"),
-                    switch(c, s.export.sheet_border, |a| &mut a.export.sheet_border),
-                ));
-            }
             if !s.export.block_on_error {
                 col = col.push(warning_badge(c, c.tr("exp-block-off-warning")));
             }
             col.into()
         }
+        Tab::Machine => crate::machine::page(&app.comfort.machine, c, s)
+            .map(|m| Message::Comfort(crate::comfort_ui::Msg::Machine(m))),
+        Tab::Presets => app.presets_page(c),
         Tab::View => column![
             setting_row(
                 c,
@@ -608,19 +579,27 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             col.into()
         }
     };
+    let searching = !app.comfort.query.trim().is_empty();
+    let title = if searching {
+        c.tr("search-title")
+    } else {
+        c.tr(tab.key())
+    };
     let header = row![
-        strong(c.tr(tab.key()), theme::FONT_XL),
+        strong(title, theme::FONT_XL),
         Space::new().width(Length::Fill),
+        // saved presets are the user's work: there is nothing to reset on that page
         text_button(
             c,
             c.tr("settings-reset-page"),
-            Some(Message::ResetPage(tab)),
+            (!searching && tab != Tab::Presets).then_some(Message::ResetPage(tab)),
             Btn::Ghost
         ),
         mini_button(c, icons::X, Message::CloseModal, t.muted, c.tr("close")),
     ]
     .spacing(theme::S2)
     .align_y(Alignment::Center);
+    let page = app.search_results(c).unwrap_or(page);
     row![
         container(tabs)
             .padding(theme::S3)

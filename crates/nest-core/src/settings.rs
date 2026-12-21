@@ -202,6 +202,21 @@ pub enum ContoursChoice {
     LinesArcs,
 }
 
+/// `export.origin`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OriginChoice {
+    /// Bottom-left.
+    #[default]
+    BottomLeft,
+    /// Bottom-right.
+    BottomRight,
+    /// Top-left.
+    TopLeft,
+    /// Top-right.
+    TopRight,
+}
+
 /// `view.color_by`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -385,6 +400,18 @@ pub struct ExportSettings {
     pub open_folder_after: bool,
     /// `validate.block_export_on_error`.
     pub block_on_error: bool,
+    /// `export.origin`.
+    pub origin: OriginChoice,
+    /// `export.rotate_output`: 0, 90, 180 or 270 degrees.
+    pub rotate_output: u16,
+    /// `export.parts_as_blocks`.
+    pub parts_as_blocks: bool,
+    /// `export.layer_cut`.
+    pub layer_cut: String,
+    /// `export.layer_mark`.
+    pub layer_mark: String,
+    /// `export.layer_sheet`.
+    pub layer_sheet: String,
 }
 
 impl Default for ExportSettings {
@@ -400,6 +427,12 @@ impl Default for ExportSettings {
             manifest: true,
             open_folder_after: true,
             block_on_error: true,
+            origin: OriginChoice::BottomLeft,
+            rotate_output: 0,
+            parts_as_blocks: false,
+            layer_cut: "CUT".into(),
+            layer_mark: "MARK".into(),
+            layer_sheet: "SHEET".into(),
         }
     }
 }
@@ -458,6 +491,8 @@ pub struct AppSettings {
     pub default_sheet: SheetSize,
     /// Settings pinned to the quick bar (keys), in order.
     pub quick_bar: Vec<String>,
+    /// Presets the user saved or imported (built-in ones are in the code).
+    pub presets: Vec<crate::layers::Preset>,
     /// Recent files and folders (newest first).
     pub recent: Vec<String>,
     /// Column mapping to reuse when pasting from a spreadsheet ("don't ask again", R4).
@@ -498,7 +533,8 @@ impl Default for Layout {
 }
 
 /// Quick-bar keys that can be pinned (PLAN §4.5).
-pub const QUICK_KEYS: [&str; 8] = [
+pub const QUICK_KEYS: [&str; 9] = [
+    "preset",
     "material",
     "sheet",
     "rotation",
@@ -528,10 +564,11 @@ impl Default for AppSettings {
                 length_mm: 3000.0,
                 width_mm: 1500.0,
             },
-            quick_bar: ["material", "sheet", "rotation", "quality"]
+            quick_bar: ["preset", "material", "sheet", "rotation", "quality"]
                 .into_iter()
                 .map(String::from)
                 .collect(),
+            presets: Vec::new(),
             recent: Vec::new(),
             paste_mapping: None,
             layout: Layout::default(),
@@ -585,6 +622,20 @@ impl AppSettings {
         if !valid_sheet(self.default_sheet) {
             self.default_sheet = self.sheet_sizes[0];
         }
+        let e = &mut self.export;
+        e.rotate_output = e.rotate_output / 90 % 4 * 90;
+        for (name, default) in [
+            (&mut e.layer_cut, "CUT"),
+            (&mut e.layer_mark, "MARK"),
+            (&mut e.layer_sheet, "SHEET"),
+        ] {
+            if !valid_layer_name(name) {
+                *name = default.into();
+            }
+        }
+        for p in &mut self.presets {
+            p.builtin = false;
+        }
         self.quick_bar.retain(|k| QUICK_KEYS.contains(&k.as_str()));
         self.recent.truncate(10);
         let l = &mut self.layout;
@@ -630,6 +681,15 @@ impl AppSettings {
             ..nest_dxf::ImportOptions::default()
         }
     }
+}
+
+/// A DXF layer name that every CAD program accepts.
+pub fn valid_layer_name(s: &str) -> bool {
+    !s.trim().is_empty()
+        && s.len() <= 255
+        && !s
+            .chars()
+            .any(|c| c.is_control() || "<>/\\\":;?*|=`,".contains(c))
 }
 
 fn valid_sheet(s: SheetSize) -> bool {

@@ -720,3 +720,18 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Notices | `cargo-about` generates `THIRD-PARTY-NOTICES.txt` at package time (font and icon licences appended); About opens it | Cannot go stale; a very long text does not belong in the UI |
 | CI | `package.yml` builds both files and runs a silent install → start → uninstall check; `release.yml` (tag `v*`) makes a draft release | PLAN §15.2; publishing stays manual (T7.4) |
 | Signing | None (SmartScreen will warn) | Only if the product is sold (Q3) |
+---
+
+## ADR-100 — Settings search, presets, first-run wizard and machine page (T4.5, T4.8)
+
+**Status:** Accepted · **Date:** 2026-12-22 · **Deciders:** Claude (owner asked to finish the plan; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Search | A list of the settings rows (`settings_search.rs`) matched in the current language and in English, ignoring Arabic spelling variants; a test fails when a settings row is missing from the list. A result opens its page | No rewrite of the settings window; rows of features that are off are not found (R1) |
+| Presets | Stored in `settings.json` (user presets only; built-ins are in the code). Using one sets the open job's `nest.*` values to the App defaults plus the preset, as one undo step. The App defaults are not changed. The preset shown as "in use" is the one whose values the job has | Switching presets cannot leave values behind; settings export carries the presets; no database migration |
+| Preset limits | `import.*` and `export.*` keys in a `.nestpreset` file are kept but not applied yet | A hidden export layer would override what the export dialog shows |
+| Machine page | One machine (laser, D5). The page edits the `export.*` values that describe it: DXF version, contours, zero point, output rotation, layer names, sheet outline, parts as blocks. These moved from the Export page | One source of truth for the export format; named profiles come with the router |
+| Wizard | Shown when `settings.json` does not exist: language, sheet size, material, Simple/Advanced; "Skip" writes the defaults. Can be run again from Settings | §4.5 |
+| Units | `general.units` (inch) is not offered: no screen converts units yet | A switch that does nothing would mislead |
+

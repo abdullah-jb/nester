@@ -115,6 +115,10 @@ impl App {
                 720.0,
                 None,
             ));
+        } else if let Some(w) = &self.comfort.wizard {
+            let content = crate::wizard::view(w, c, &self.settings)
+                .map(|m| Message::Comfort(crate::comfort_ui::Msg::Wizard(m)));
+            layers.push(modal(c, content, 620.0, 560.0, None));
         } else if let Some(m) = &self.modal {
             let (content, w, h) = match m {
                 Modal::Settings(tab) => (dialogs::settings(self, c, *tab), 920.0, 640.0),
@@ -287,6 +291,9 @@ impl App {
         let pinned = |k: &str| adv || self.settings.quick_bar.iter().any(|x| x == k);
         let mut r = row![].spacing(theme::S4).align_y(Alignment::End);
         let mat = self.settings.material(&self.doc.job.material);
+        if pinned("preset") {
+            r = r.push(field(c, c.tr("qb-preset"), self.preset_picker(c)));
+        }
         if pinned("material") {
             let labels: Vec<String> = self.settings.materials.iter().map(|m| m.label()).collect();
             r = r.push(field(
