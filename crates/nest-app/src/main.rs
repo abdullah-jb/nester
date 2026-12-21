@@ -7,6 +7,8 @@ mod app;
 mod batch;
 mod comfort_ui;
 mod dialogs;
+mod editing;
+mod editing_ui;
 mod i18n;
 mod icon;
 mod icons;

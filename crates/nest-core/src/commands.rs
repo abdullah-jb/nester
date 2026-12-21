@@ -170,6 +170,15 @@ pub enum Command {
         /// Commands, applied in order.
         commands: Vec<Command>,
     },
+    /// A manual edit of the layout ([`crate::edit`]): move, rotate, swap, sheet operations…
+    EditResult {
+        /// The edited layout.
+        solution: Box<Solution>,
+        /// i18n key of the history label.
+        label: &'static str,
+        /// Former layout.
+        old: Option<Box<Solution>>,
+    },
     /// Apply a nest result (from a run or Improve), replacing the current one.
     ApplyResult {
         /// The result (`None` clears it).
@@ -304,6 +313,10 @@ impl Command {
                     }
                 }
             }
+            Command::EditResult { solution, old, .. } => {
+                let current = doc.solution.as_mut().ok_or(CommandError::Nothing)?;
+                *old = Some(Box::new(std::mem::replace(current, (**solution).clone())));
+            }
             Command::ApplyResult { solution, run, old } => {
                 let prev = std::mem::replace(&mut doc.solution, solution.as_deref().cloned());
                 *old = Some((prev, std::mem::replace(&mut doc.run, *run)));
@@ -376,6 +389,11 @@ impl Command {
                     c.revert(doc);
                 }
             }
+            Command::EditResult { old, .. } => {
+                if let Some(o) = old {
+                    doc.solution = Some((**o).clone());
+                }
+            }
             Command::ApplyResult { old, .. } => {
                 if let Some((solution, run)) = old {
                     doc.solution = solution.clone();
@@ -407,6 +425,7 @@ impl Command {
             Command::SetLocked { locked: false, .. } => "cmd-unlock",
             Command::RemovePlacements { .. } => "cmd-remove-parts",
             Command::Batch { .. } => "cmd-batch",
+            Command::EditResult { label, .. } => label,
             Command::ApplyResult { .. } => "cmd-apply-result",
         }
     }

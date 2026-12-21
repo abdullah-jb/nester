@@ -185,6 +185,7 @@ pub enum Message {
     ApplyFix(Fix),
     // canvas
     Canvas(CanvasMsg),
+    Editing(crate::editing_ui::EditMsg),
     CanvasMode(CanvasMode),
     FitAll,
     ShowSheet(usize),
@@ -257,7 +258,7 @@ struct BgTask {
 
 /// The nesting run in progress.
 pub struct Running {
-    rx: Receiver<EngineEvent>,
+    pub rx: Receiver<EngineEvent>,
     pub cancel: CancelToken,
     pub started: Instant,
     pub limit: Option<Duration>,
@@ -266,9 +267,11 @@ pub struct Running {
     /// Improve: the result to beat.
     pub base: Option<Arc<Solution>>,
     pub improve: bool,
-    last_scene: Instant,
-    pending: Option<Arc<Solution>>,
-    ctx: Arc<RunCtx>,
+    pub last_scene: Instant,
+    pub pending: Option<Arc<Solution>>,
+    pub ctx: Arc<RunCtx>,
+    /// Partial re-nest: the layout whose kept and locked parts must survive.
+    pub keep: Option<(Arc<nest_core::edit::Editor>, Arc<Solution>)>,
 }
 
 /// Frozen inputs of a run (R8): plan, item ids, names and outlines at the time Nest was pressed.
@@ -281,6 +284,17 @@ pub struct RunCtx {
 }
 
 impl RunCtx {
+    /// The inputs of a run of today's job (for a partial re-nest).
+    pub fn current(&self, job: &Job, settings: &AppSettings, geo: &[Arc<ItemGeo>]) -> RunCtx {
+        RunCtx {
+            plan: job.plan(settings),
+            uids: job.items.iter().map(|i| i.uid).collect(),
+            names: job.items.iter().map(|i| i.name.clone()).collect(),
+            geo: geo.to_vec(),
+            job: job.clone(),
+        }
+    }
+
     /// The same frozen inputs, re-indexed to the rows the job has now (the layout's item numbers
     /// are row numbers, and rows can be added, removed or moved after the run).
     fn aligned(&self, job: &Job, settings: &AppSettings, geo: &[Arc<ItemGeo>]) -> RunCtx {
@@ -411,9 +425,11 @@ pub struct App {
     pub window: Size,
     pub fit_pending: bool,
     pub comfort: crate::comfort_ui::State,
+    /// Manual editing of the sheets.
+    pub edit: crate::editing_ui::EditUi,
 }
 
-const SCENE_INTERVAL: Duration = Duration::from_millis(250);
+pub const SCENE_INTERVAL: Duration = Duration::from_millis(250);
 
 impl App {
     pub fn new() -> (App, Task<Message>) {
@@ -466,6 +482,7 @@ impl App {
             window: Size::new(settings.layout.window.0, settings.layout.window.1),
             fit_pending: true,
             comfort: crate::comfort_ui::State::new(&settings, first_run),
+            edit: crate::editing_ui::EditUi::default(),
             settings,
         };
         if let Some(p) = problem {
@@ -586,7 +603,7 @@ impl App {
     }
 
     /// Brings the views up to date after `doc` changed (command, undo or redo).
-    fn after_change(&mut self) {
+    pub fn after_change(&mut self) {
         let items = &self.doc.job.items;
         self.multi.retain(|u| items.iter().any(|i| i.uid == *u));
         self.sync_geo();
@@ -853,6 +870,12 @@ impl App {
         if self.run.is_some() {
             return;
         }
+        self.edit.reset_gestures();
+        // Improve never moves a locked part
+        if improve && self.has_locked() {
+            self.start_renest(nest_core::edit::Renest::Unlocked, true);
+            return;
+        }
         if self.doc.job.items.iter().all(|i| i.skip) {
             let m = self.tr("toast-nothing-to-nest");
             self.toast(ToastKind::Warning, m, None);
@@ -898,6 +921,7 @@ impl App {
             last_scene: Instant::now() - SCENE_INTERVAL,
             pending: None,
             ctx,
+            keep: None,
         });
         self.last_edit = None;
         if !improve {
@@ -1014,6 +1038,14 @@ impl App {
         if let Some(fin) = finished {
             let run = self.run.take();
             let base = run.as_ref().and_then(|r| r.base.clone());
+            let keep = run.as_ref().and_then(|r| r.keep.clone());
+            // a partial re-nest gives back the user's own lock flags
+            let fin = match (&keep, fin) {
+                (Some((editor, before)), Some(s)) => {
+                    Some(Arc::new(editor.merge_renest(before, (*s).clone())))
+                }
+                (_, fin) => fin,
+            };
             let improve = run.as_ref().is_some_and(|r| r.improve);
             let best = match (fin, base) {
                 (Some(s), Some(b)) => Some(if Self::better(&s, &b) { s } else { b }),
@@ -1383,7 +1415,14 @@ impl App {
                         .and_then(|item| self.canvas_uid(item));
                     self.selected = uid;
                 }
+                m @ (CanvasMsg::Press { .. }
+                | CanvasMsg::DragTo { .. }
+                | CanvasMsg::DragEnd { .. }
+                | CanvasMsg::BoxSelect { .. }
+                | CanvasMsg::Rotated { .. }
+                | CanvasMsg::Measure { .. }) => self.on_edit_canvas(m),
             },
+            Message::Editing(m) => self.on_edit(m),
             Message::CanvasMode(mode) => {
                 self.canvas_mode = mode;
                 self.fit_pending = true;
@@ -1658,6 +1697,7 @@ impl App {
             }
             Message::Undo => {
                 if self.history.undo(&mut self.doc).is_ok() {
+                    self.edit.state.clear();
                     self.bufs.clear();
                     self.last_edit = None;
                     self.after_change();
@@ -1665,6 +1705,7 @@ impl App {
             }
             Message::Redo => {
                 if self.history.redo(&mut self.doc).is_ok() {
+                    self.edit.state.clear();
                     self.bufs.clear();
                     self.last_edit = None;
                     self.after_change();
@@ -1901,6 +1942,9 @@ impl App {
             };
         }
         let ctrl = mods.command();
+        if let Some(m) = self.edit_key(&key, mods) {
+            return self.update(m);
+        }
         let msg = match key.as_ref() {
             Key::Named(Named::Escape) => {
                 if self.import.is_some() {

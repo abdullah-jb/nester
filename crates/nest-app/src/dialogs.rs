@@ -919,7 +919,7 @@ pub fn export<'a>(app: &'a App, c: Ctx<'a>) -> Element<'a, Message> {
 /// The keyboard shortcut sheet.
 pub fn shortcuts<'a>(c: Ctx<'a>) -> Element<'a, Message> {
     let t = c.t;
-    let keys: [(&str, &str); 16] = [
+    let keys: [(&str, &str); 26] = [
         ("Ctrl+O", "sc-import"),
         ("Ctrl+Shift+O", "sc-import-folder"),
         ("F5", "sc-nest"),
@@ -936,6 +936,16 @@ pub fn shortcuts<'a>(c: Ctx<'a>) -> Element<'a, Message> {
         ("Ctrl+M", "sc-mode"),
         ("?", "sc-help"),
         ("sc-mouse-keys", "sc-mouse"),
+        ("← ↑ → ↓", "sc-nudge"),
+        ("Alt+← ↑ → ↓", "sc-push"),
+        ("R / Shift+R", "sc-rotate"),
+        ("M  ·  L  ·  S", "sc-mirror-lock-swap"),
+        ("C", "sc-compact"),
+        ("Ctrl+Shift+N", "sc-renest"),
+        ("Ctrl+A", "sc-select-all"),
+        ("D", "sc-measure"),
+        ("Z", "sc-zoom-selection"),
+        ("Alt", "sc-alt"),
     ];
     let mut col = column![
         row![
