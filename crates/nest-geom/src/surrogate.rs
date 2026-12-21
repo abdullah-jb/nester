@@ -65,7 +65,14 @@ struct F {
     y: f64,
 }
 
+#[cfg(test)]
 fn seg_dist(p: F, a: IP, b: IP) -> f64 {
+    let (ex, ey) = seg_delta(p, a, b);
+    ex.hypot(ey)
+}
+
+/// The vector from `p` to the closest point of segment `ab` (its length is [`seg_dist`]).
+fn seg_delta(p: F, a: IP, b: IP) -> (f64, f64) {
     let (ax, ay) = (a.x as f64, a.y as f64);
     let (dx, dy) = (b.x as f64 - ax, b.y as f64 - ay);
     let (px, py) = (p.x - ax, p.y - ay);
@@ -75,7 +82,7 @@ fn seg_dist(p: F, a: IP, b: IP) -> f64 {
     } else {
         ((px * dx + py * dy) / l2).clamp(0.0, 1.0)
     };
-    (px - t * dx).hypot(py - t * dy)
+    (px - t * dx, py - t * dy)
 }
 
 /// Crossing-number containment for an f64 point in a ring.
@@ -102,13 +109,24 @@ fn clearance(shapes: &[IPolyHoles], poles: &[(F, f64)], p: F) -> f64 {
         inside |= in_s;
         for r in std::iter::once(&s.outer).chain(s.holes.iter()) {
             for (a, b) in r.edges() {
-                d = d.min(seg_dist(p, a, b));
+                let (ex, ey) = seg_delta(p, a, b);
+                // hypot(ex, ey) >= max(|ex|, |ey|) (both exact and rounded), so such an edge cannot
+                // lower `d`: skip the costly hypot. Same result as always taking the min.
+                if ex.abs() >= d || ey.abs() >= d {
+                    continue;
+                }
+                d = d.min(ex.hypot(ey));
             }
         }
     }
     let mut v = if inside { d } else { -d };
     for &(c, r) in poles {
-        v = v.min((p.x - c.x).hypot(p.y - c.y) - r);
+        let (dx, dy) = (p.x - c.x, p.y - c.y);
+        // same bound as above (subtraction is monotone): this pole cannot lower `v`
+        if dx.abs() - r >= v || dy.abs() - r >= v {
+            continue;
+        }
+        v = v.min(dx.hypot(dy) - r);
     }
     v
 }
