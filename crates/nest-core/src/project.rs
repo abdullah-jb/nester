@@ -250,6 +250,32 @@ impl Job {
         };
     }
 
+    /// Whether a layout nested for `other` still fits this job: same parts, quantities, rules,
+    /// material, sheet and spacing. Names, quality, time limit and seed do not matter.
+    pub fn same_layout_inputs(&self, other: &Job) -> bool {
+        self.items.len() == other.items.len()
+            && self.items.iter().zip(&other.items).all(|(a, b)| {
+                (
+                    a.uid, a.qty, a.priority, a.rotation, a.grain, a.mirror, a.skip,
+                ) == (
+                    b.uid, b.qty, b.priority, b.rotation, b.grain, b.mirror, b.skip,
+                ) && a.material == b.material
+            })
+            && self.material == other.material
+            && self.sheet == other.sheet
+            && self.sheet_qty == other.sheet_qty
+            && self.spacing == other.spacing
+            && self.edge == other.edge
+            && self.rotation == other.rotation
+            && self.rotation_custom_deg == other.rotation_custom_deg
+            && self.smart_angles == other.smart_angles
+            && self.mirror == other.mirror
+            && self.objective == other.objective
+            && self.compact_last_sheet == other.compact_last_sheet
+            && self.pair_clustering == other.pair_clustering
+            && self.pair_min_qty == other.pair_min_qty
+    }
+
     /// Material label of an item.
     pub fn item_material<'a>(&'a self, it: &'a JobItem) -> &'a str {
         it.material.as_deref().unwrap_or(&self.material)

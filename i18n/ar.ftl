@@ -15,12 +15,14 @@ from-job = حسب الشغلة
 holes = { $n ->
     [one] ثقب واحد
     [two] ثقبين
-   *[other] { $n } ثقوب
+    [few] { $n } ثقوب
+   *[other] { $n } ثقب
 }
 n-parts = { $n ->
     [one] قطعة واحدة
     [two] قطعتين
-   *[other] { $n } قطع
+    [few] { $n } قطع
+   *[other] { $n } قطعة
 }
 
 ## شريط الأدوات
@@ -35,7 +37,7 @@ tip-import = أضف ملفات DXF ‏(Ctrl+O)
 tip-import-folder = أضف مجلد فيه ملفات DXF ‏(Ctrl+Shift+O)
 tip-nest = رتّب كل القطع على الصفائح (F5)
 tip-stop = وقّف واحتفظ بأحسن نتيجة (Esc)
-tip-improve = دوّر من جديد وخلّي الأحسن
+tip-improve = دوّر من جديد انطلاقاً من النتيجة الحالية وخلّي الأحسن
 tip-export = صدّر ملفات DXF لليزر (Ctrl+E)
 tip-undo = تراجع (Ctrl+Z)
 tip-redo = إعادة (Ctrl+Y)
@@ -83,6 +85,7 @@ parts-count = { $parts } قطعة · { $pieces } حبة
 parts-empty = اسحب ملفات أو مجلدات DXF لهون، أو اضغط استيراد.
 parts-search = ابحث عن قطعة
 tip-clear = امسح كل القطع
+tip-paste-qty = الصق الكميات من Excel (اسم القطعة والكمية بكل سطر)
 tip-placed = المنزّل / المطلوب
 tip-skip = خلّي القطعة بالقائمة بس ما تدخل بالتعشيق
 tip-duplicate = نسخ
@@ -150,7 +153,8 @@ rp-val-ok = ما في تداخل، والمسافات والهوامش مضبو�
 rp-val-bad = { $n ->
     [one] لقيت مشكلة وحدة
     [two] لقيت مشكلتين
-   *[other] لقيت { $n } مشاكل
+    [few] لقيت { $n } مشاكل
+   *[other] لقيت { $n } مشكلة
 }
 rp-unplaced = ما انحطّت
 rp-layouts = الصفائح
@@ -172,7 +176,8 @@ status-best = الأحسن: { $sheets } صفائح، { $util } %
 status-sheets = { $n ->
     [one] صفيحة وحدة
     [two] صفيحتين
-   *[other] { $n } صفائح
+    [few] { $n } صفائح
+   *[other] { $n } صفيحة
 }
 status-valid = مفحوص
 status-invalid = في مشاكل
@@ -183,12 +188,23 @@ toast-imported = انضافت { $parts } قطعة ({ $pieces } حبة).
 toast-no-dxf = ما لقيت ملفات DXF هناك.
 toast-nothing-to-nest = ما في إشي للتعشيق. استورد قطع أول.
 toast-nest-done = خلص: { $sheets } صفائح، استغلال { $util } %.
+toast-paste-none = ولا سطر من اللي لصقته طابق اسم قطعة. انسخ عمودين من Excel: اسم القطعة والكمية.
+toast-paste-qty =
+    تم تعديل { $n } { $n ->
+        [one] كمية
+       *[other] كميات
+    }{ $missed ->
+        [0] .
+       *[other] ، و{ $missed } سطر ما طابق.
+    }
 toast-improve-none = ما لقيت نتيجة أحسن. النتيجة الحالية باقية.
 toast-nest-failed = التعشيق ما قدر يبلش: { $e }
 toast-invalid = الفحص الدقيق لقى { $n } مشاكل. التصدير ممنوع لحد ما تنحل.
 toast-exported = انصدّر { $n } ملف صفائح على { $folder }.
 toast-export-failed = التصدير فشل: { $e }
 toast-settings-broken = ملف الإعدادات ما انقرأ ({ $e }). استعملت الافتراضي، والملف القديم محفوظ باسم settings.broken.json.
+toast-library = ما قدرنا نفتح المكتبة: { $e }
+toast-task-failed = فشلت مهمة بالخلفية: { $e }
 toast-settings-save = ما قدرت أحفظ الإعدادات: { $e }
 
 ## نافذة الاستيراد
@@ -196,7 +212,7 @@ import-title = استيراد DXF
 import-summary = { $files } ملف · { $parts } قطعة · { $pieces } حبة
 import-file-line = { $parts } قطعة · { $pieces } حبة
 import-loading = عم بقرأ { $n } ملف كمان…
-import-empty = اختار ملف من اليسار.
+import-empty = اختار ملف من القائمة.
 import-only-when-needed = اعرض هاي النافذة بس إذا في ملف بدو انتباهي
 import-confirm = أضف { $parts } قطعة
 import-units = الوحدة: { $u }
@@ -236,7 +252,9 @@ q-dedupe-separate = خلّيهم منفصلين
 exp-title = تصدير
 exp-summary = { $n ->
     [one] رح ينكتب ترتيب صفيحة واحد.
-   *[other] رح ينكتب { $n } ترتيبات صفائح.
+    [two] رح ينكتبوا ترتيبين صفائح.
+    [few] رح ينكتب { $n } ترتيبات صفائح.
+   *[other] رح ينكتب { $n } ترتيب صفائح.
 }
 exp-folder = المجلد
 exp-pattern = أسماء الملفات
@@ -293,7 +311,7 @@ set-smart-help = بيجرّب كمان الزوايا اللي بتعدّل ال
 set-compact-help = بيدفع قطع آخر صفيحة لطرف وحدة عشان الباقي يضل قطعة نظيفة.
 set-pairs-help = بيجمع القطع المتطابقة اللي بتتداخل (زي L و T) لما يكونوا كثار.
 set-objective-help = شو بيعتبر أحسن لما يكون عدد الصفائح نفسه.
-set-threads = عدد المعالجات
+set-threads = خيوط المعالج
 set-threads-help = 0 = كل الأنوية إلا وحدة.
 set-this-job = هاي الشغلة
 set-time-limit = حد الوقت (ث)
@@ -356,6 +374,7 @@ sheets-is-default = الافتراضي
 sheets-make-default = اجعله الافتراضي
 sheets-add = أضف مقاس
 quick-help = اختار شو يظهر بالشريط السريع بالوضع البسيط. الوضع المتقدم بيعرض كل إشي.
+qb-spacing-help = المسافة بين القطع
 
 ## الاختصارات
 sc-title = اختصارات لوحة المفاتيح
@@ -366,6 +385,7 @@ sc-stop = إيقاف، إغلاق نافذة، إلغاء التحديد
 sc-export = تصدير
 sc-undo = تراجع
 sc-redo = إعادة
+sc-paste-qty = لصق الكميات من Excel
 sc-fit = اعرض الكل
 sc-zoom = تكبير / تصغير
 sc-sheets = الصفيحة السابقة / التالية

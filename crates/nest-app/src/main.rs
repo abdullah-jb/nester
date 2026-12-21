@@ -19,6 +19,7 @@ mod scene;
 mod settings_search;
 mod sheet_canvas;
 mod theme;
+mod tsv;
 mod view;
 mod widgets;
 #[allow(dead_code)]
