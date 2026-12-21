@@ -278,6 +278,7 @@ fn solution(items: usize) -> Solution {
             mirror: false,
         },
         locked: false,
+        filler: false,
         children: vec![],
     };
     Solution {

@@ -41,6 +41,7 @@ fn identical_sheets_merge_with_repeat_counts() {
         )],
         fixed: Vec::new(),
         cfg: cfg(0, 0),
+        fillers: Vec::new(),
     };
     let p = Problem::new(req, cache()).unwrap();
     let layout = p.construct(&p.default_order());
@@ -72,6 +73,7 @@ fn identical_sheets_merge_with_repeat_counts() {
         )],
         fixed: Vec::new(),
         cfg: cfg(0, 0),
+        fillers: Vec::new(),
     };
     let p = Problem::new(req, cache()).unwrap();
     let sol = p.solution(&p.construct(&p.default_order()));
@@ -102,6 +104,7 @@ fn sheet_kinds_open_by_priority_and_respect_quantities() {
         )],
         fixed: Vec::new(),
         cfg: cfg(0, 0),
+        fillers: Vec::new(),
     };
     let p = Problem::new(req, cache()).unwrap();
     let layout = p.construct(&p.default_order());
@@ -128,6 +131,7 @@ fn material_groups_are_nested_separately() {
         )],
         fixed: Vec::new(),
         cfg: cfg(2_000, 5_000),
+        fillers: Vec::new(),
     };
     let g2 = GroupRequest {
         group: 2,
@@ -143,6 +147,7 @@ fn material_groups_are_nested_separately() {
         ],
         fixed: Vec::new(),
         cfg: cfg(3_000, 10_000),
+        fillers: Vec::new(),
     };
     let sol = construct_all(vec![g1, g2], cache()).unwrap();
     assert_eq!(sol.groups.len(), 2);
@@ -172,6 +177,7 @@ fn locked_placements_are_kept_and_avoided() {
             placements: vec![(5, locked_pose)],
         }],
         cfg: cfg(2_000, 5_000),
+        fillers: Vec::new(),
     };
     let p = Problem::new(req, cache()).unwrap();
     assert_eq!(p.required(), vec![7]);
@@ -213,6 +219,7 @@ fn bad_requests_are_errors_not_panics() {
         items: vec![item(1, rect_geom(10.0, 10.0, None), 1, RotationMode::None)],
         fixed: Vec::new(),
         cfg: cfg(0, 0),
+        fillers: Vec::new(),
     };
     assert!(Problem::new(req.clone(), cache()).is_err());
     let mut req2 = req.clone();

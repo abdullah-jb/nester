@@ -58,6 +58,25 @@ pub struct Stats {
     pub pierces: u64,
     /// Instances placed (counting repeats).
     pub placed: u64,
+    /// Filler pieces (counting repeats). Every field above covers job parts only.
+    pub filler_placed: u64,
+    /// Net area of the filler pieces.
+    pub filler_area: f64,
+    /// Extra cut length of the filler pieces.
+    pub filler_cut_length: f64,
+    /// Extra pierces of the filler pieces.
+    pub filler_pierces: u64,
+}
+
+impl Stats {
+    /// Net utilization counting job parts and filler parts.
+    pub fn utilization_with_filler(&self) -> f64 {
+        if self.sheet_area > 0.0 {
+            (self.net_part_area + self.filler_area) / self.sheet_area
+        } else {
+            0.0
+        }
+    }
 }
 
 /// Result of one material group.
@@ -111,12 +130,14 @@ impl Problem {
                         item,
                         pose: m.world(pose),
                         locked: p.locked,
+                        filler: false,
                         children: Vec::new(),
                     })),
                     None => placements.push(Placement {
                         item,
                         pose,
                         locked: p.locked,
+                        filler: false,
                         children: Vec::new(),
                     }),
                 }

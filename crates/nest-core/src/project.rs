@@ -47,7 +47,7 @@ impl GrainChoice {
         GrainChoice::Fixed,
     ];
 
-    fn engine(self) -> Grain {
+    pub(crate) fn engine(self) -> Grain {
         match self {
             GrainChoice::None => Grain::None,
             GrainChoice::ZeroOr180 => Grain::ZeroOr180,
@@ -119,6 +119,9 @@ pub struct JobItem {
     pub metrics: ItemMetrics,
     /// Excluded from nesting without being removed.
     pub skip: bool,
+    /// The library part and revision this line came from.
+    #[serde(default)]
+    pub part: Option<crate::model::ItemRef>,
 }
 
 impl JobItem {
@@ -148,6 +151,7 @@ impl JobItem {
             symmetry,
             mirror_symmetric,
             skip: false,
+            part: None,
         })
     }
 }
@@ -193,6 +197,9 @@ pub struct Job {
     pub pair_min_qty: u32,
     /// `nest.seed` (`None` = from the clock).
     pub seed: Option<u64>,
+    /// Gap filler choices (used only with `features.filler`).
+    #[serde(default)]
+    pub fill: crate::filler::JobFill,
     #[serde(default)]
     next_uid: u64,
 }
@@ -221,6 +228,7 @@ impl Job {
             pair_clustering: n.pair_clustering,
             pair_min_qty: n.pair_min_qty,
             seed: None,
+            fill: crate::filler::JobFill::default(),
             next_uid: 1,
         }
     }
@@ -375,6 +383,7 @@ impl Job {
         };
         NestPlan {
             parts,
+            filler: None,
             groups,
             opts: RunOptions {
                 limits: Limits {
@@ -413,6 +422,8 @@ pub struct NestPlan {
     pub groups: Vec<GroupPlan>,
     /// Run options.
     pub opts: RunOptions,
+    /// Gap filling ([`NestPlan::add_fillers`]).
+    pub filler: Option<crate::filler::PlanFill>,
 }
 
 impl NestPlan {
@@ -580,6 +591,8 @@ pub fn export(
     let style = Style::default();
     let mut written = Vec::new();
     let mut rows: Vec<ManifestRow> = Vec::new();
+    let mut filler_rows: Vec<ManifestRow> = Vec::new();
+    let job_parts = plan.job_part_count();
     let mut n_global = 0usize;
     let count: usize = sol.groups.iter().map(|g| g.sheets.len()).sum();
     for gs in &sol.groups {
@@ -625,14 +638,25 @@ pub fn export(
                 .file_name()
                 .map(|f| f.to_string_lossy().to_string())
                 .unwrap_or(file);
-            rows.extend(manifest_rows(
-                &fname,
-                sh.repeat,
-                &parts_out,
-                &sheet,
-                &g.material.name,
-                g.material.thickness_mm,
-            ));
+            for (list, is_filler) in [(&mut rows, false), (&mut filler_rows, true)] {
+                let part_of_list = SheetOut {
+                    placements: sheet
+                        .placements
+                        .iter()
+                        .filter(|p| (p.part >= job_parts) == is_filler)
+                        .cloned()
+                        .collect(),
+                    ..sheet
+                };
+                list.extend(manifest_rows(
+                    &fname,
+                    sh.repeat,
+                    &parts_out,
+                    &part_of_list,
+                    &g.material.name,
+                    g.material.thickness_mm,
+                ));
+            }
             written.push(path.clone());
             if o.png_width > 0 {
                 let labels: Vec<PlacedPart> = placed
@@ -662,13 +686,26 @@ pub fn export(
         let mp = o
             .folder
             .join(format!("{}_manifest.csv", expand_pattern(&job.name, &[])));
-        std::fs::write(&mp, manifest_csv(&rows)).map_err(|e| io_err(&mp, e))?;
+        let mut csv = manifest_csv(&rows);
+        if !filler_rows.is_empty() {
+            let section = manifest_csv(&filler_rows);
+            csv.push_str("\r\nFiller\r\n");
+            csv.push_str(section.trim_start_matches('\u{FEFF}'));
+        }
+        std::fs::write(&mp, csv).map_err(|e| io_err(&mp, e))?;
         written.push(mp);
         let legend: String = plan
             .parts
             .iter()
             .enumerate()
-            .map(|(i, p)| format!("{}\t{}\t{}\r\n", i + 1, p.name, p.qty))
+            .map(|(i, p)| {
+                let qty = if i < job_parts {
+                    p.qty.to_string()
+                } else {
+                    "filler".to_string()
+                };
+                format!("{}\t{}\t{qty}\r\n", i + 1, p.name)
+            })
             .collect();
         let lp = o.folder.join("parts.txt");
         std::fs::write(&lp, format!("number\tpart\tquantity\r\n{legend}"))

@@ -72,6 +72,7 @@ fn problem(scale: u32) -> Problem {
             },
             ..NestConfig::default()
         },
+        fillers: Vec::new(),
     };
     Problem::new(req, Arc::new(ShapeCache::new(128 << 20))).unwrap()
 }
@@ -203,6 +204,7 @@ fn run_reports_events_and_finishes() {
         items: job(1),
         fixed: Vec::new(),
         cfg: NestConfig::default(),
+        fillers: Vec::new(),
     };
     let opts = RunOptions {
         limits: Limits {

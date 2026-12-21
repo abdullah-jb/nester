@@ -1,0 +1,205 @@
+//! Library rules that need no database (PLAN §11.10): pattern renaming, the quick add box and adding
+//! a part to the open job.
+
+use crate::model::ItemRef;
+use crate::project::{Job, JobItem};
+
+/// How "rename many" changes a name (§11.10.2).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RenameRule {
+    /// Find and replace (every occurrence; an empty `find` changes nothing).
+    Replace {
+        /// Text to find.
+        find: String,
+        /// Replacement.
+        with: String,
+    },
+    /// Text before and after the name.
+    Affix {
+        /// Prefix.
+        prefix: String,
+        /// Suffix.
+        suffix: String,
+    },
+    /// A pattern with `{name}`, `{code}`, `{category}`, `{w}`, `{h}`, `{n}`.
+    Pattern(String),
+}
+
+/// What a rename rule can use about one part.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct RenameInput {
+    /// Current name.
+    pub name: String,
+    /// Code.
+    pub code: String,
+    /// Category name.
+    pub category: String,
+    /// Width, mm.
+    pub width: f64,
+    /// Height, mm.
+    pub height: f64,
+}
+
+impl RenameRule {
+    /// The new name of the `n`-th selected part (1-based), or `None` when it would be empty (empty
+    /// names are refused).
+    pub fn apply(&self, p: &RenameInput, n: usize) -> Option<String> {
+        let out = match self {
+            RenameRule::Replace { find, with } if find.is_empty() => {
+                let _ = with;
+                p.name.clone()
+            }
+            RenameRule::Replace { find, with } => p.name.replace(find, with),
+            RenameRule::Affix { prefix, suffix } => format!("{prefix}{}{suffix}", p.name),
+            RenameRule::Pattern(pat) if pat.is_empty() => p.name.clone(),
+            RenameRule::Pattern(pat) => expand(pat, p, n),
+        };
+        let out = out.trim().to_string();
+        (!out.is_empty()).then_some(out)
+    }
+}
+
+/// Replaces the placeholders in one pass (a value containing `{n}` is not expanded again).
+fn expand(pat: &str, p: &RenameInput, n: usize) -> String {
+    let mut out = String::new();
+    let mut rest = pat;
+    while let Some(i) = rest.find('{') {
+        out.push_str(&rest[..i]);
+        rest = &rest[i..];
+        let value = rest.find('}').and_then(|end| {
+            let v = match &rest[1..end] {
+                "name" => p.name.clone(),
+                "code" => p.code.clone(),
+                "category" => p.category.clone(),
+                "w" => crate::library::fmt_num((p.width * 10.0).round() / 10.0),
+                "h" => crate::library::fmt_num((p.height * 10.0).round() / 10.0),
+                "n" => n.to_string(),
+                _ => return None,
+            };
+            Some((v, end))
+        });
+        match value {
+            Some((v, end)) => {
+                out.push_str(&v);
+                rest = &rest[end + 1..];
+            }
+            None => {
+                out.push('{');
+                rest = &rest[1..];
+            }
+        }
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Splits the quick add box text into the search words and the quantity: `bracket x20`, `bracket ×20`,
+/// `bracket *20`. The quantity marker must touch the number, so "plate 100 x 20" stays a search.
+pub fn parse_quick_add(input: &str) -> (String, Option<u32>) {
+    let t = input.trim();
+    if let Some((head, last)) = t.rsplit_once(char::is_whitespace)
+        && let Some(num) = last.strip_prefix(['x', 'X', '×', '*'])
+        && let Ok(q) = num.parse::<u32>()
+        && (1..=1_000_000).contains(&q)
+    {
+        return (head.trim_end().to_string(), Some(q));
+    }
+    (t.to_string(), None)
+}
+
+/// A library part about to be added to a job.
+#[derive(Clone, Debug)]
+pub struct JobAdd<'a> {
+    /// Part and revision.
+    pub part: ItemRef,
+    /// Name.
+    pub name: &'a str,
+    /// Geometry of the revision.
+    pub geometry: &'a nest_geom::PartGeometry,
+    /// Pieces.
+    pub qty: u32,
+    /// Rotational symmetry order.
+    pub symmetry: u32,
+    /// Mirror symmetry.
+    pub mirror_symmetric: bool,
+}
+
+/// Adds a part to the job (§11.10.4): a line with the same part, revision and no overrides gets a
+/// higher quantity instead of a second row. Returns the line's uid (`None` without an outline).
+pub fn add_to_job(job: &mut Job, a: &JobAdd<'_>) -> Option<u64> {
+    let qty = a.qty.max(1);
+    if let Some(it) = job.items.iter_mut().find(|i| {
+        i.part.as_ref() == Some(&a.part)
+            && i.material.is_none()
+            && i.rotation.is_none()
+            && i.priority == 0
+            && !i.skip
+    }) {
+        it.qty = it.qty.saturating_add(qty).min(1_000_000);
+        return Some(it.uid);
+    }
+    let uid = job.next_uid();
+    let mut it = JobItem::new(
+        uid,
+        a.name,
+        a.name,
+        a.geometry,
+        qty,
+        a.symmetry,
+        a.mirror_symmetric,
+    )?;
+    it.part = Some(a.part.clone());
+    job.items.push(it);
+    Some(uid)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rename_rules() {
+        let p = RenameInput {
+            name: "bracket".into(),
+            code: "B-1".into(),
+            category: "Doors".into(),
+            width: 120.04,
+            height: 40.0,
+        };
+        let r = RenameRule::Pattern("{category} {name} {w}x{h} #{n} {code} {bad}".into());
+        assert_eq!(
+            r.apply(&p, 3).as_deref(),
+            Some("Doors bracket 120x40 #3 B-1 {bad}")
+        );
+        let r = RenameRule::Replace {
+            find: "brack".into(),
+            with: "sock".into(),
+        };
+        assert_eq!(r.apply(&p, 1).as_deref(), Some("socket"));
+        let r = RenameRule::Replace {
+            find: "bracket".into(),
+            with: String::new(),
+        };
+        assert_eq!(r.apply(&p, 1), None, "empty names are refused");
+        let r = RenameRule::Affix {
+            prefix: "قطعة ".into(),
+            suffix: String::new(),
+        };
+        assert_eq!(r.apply(&p, 1).as_deref(), Some("قطعة bracket"));
+    }
+
+    #[test]
+    fn quick_add_quantity() {
+        assert_eq!(
+            parse_quick_add(" bracket x20 "),
+            ("bracket".into(), Some(20))
+        );
+        assert_eq!(parse_quick_add("قطعة ×5"), ("قطعة".into(), Some(5)));
+        assert_eq!(
+            parse_quick_add("plate 100 x 20"),
+            ("plate 100 x 20".into(), None)
+        );
+        assert_eq!(parse_quick_add("x20"), ("x20".into(), None));
+        assert_eq!(parse_quick_add("a x0"), ("a x0".into(), None));
+    }
+}

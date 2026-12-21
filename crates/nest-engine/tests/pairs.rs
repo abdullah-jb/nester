@@ -70,6 +70,7 @@ fn problem_on(items: Vec<ItemSpec>, pairs: Option<u32>, w: i64, h: i64) -> Probl
             pair_min_qty: pairs,
             ..NestConfig::default()
         },
+        fillers: Vec::new(),
     };
     Problem::new(req, Arc::new(ShapeCache::new(128 << 20))).unwrap()
 }

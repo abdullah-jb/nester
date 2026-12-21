@@ -760,3 +760,18 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Wizard | Shown when `settings.json` does not exist: language, sheet size, material, Simple/Advanced; "Skip" writes the defaults. Can be run again from Settings | §4.5 |
 | Units | `general.units` (inch) is not offered: no screen converts units yet | A switch that does nothing would mislead |
 
+---
+
+## ADR-060 — Gap filler engine and job model (F1.1)
+
+**Status:** Accepted · **Date:** 2026-12-21 · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Where | `nest_engine::filler::fill(solution, request, options, cancel)`, a step after nesting | Job parts are fixed obstacles, so filling cannot change sheets, layout or unplaced parts; it also works on a saved solution |
+| Search | Per filler and sheet, one bottom-left pass over a position grid (1/16 of the part's short side, 1–25 mm, capped at 1.5 M points) merged with the positions touching placed parts; then gravity | Adding parts never frees space, so a colliding position never needs a second look; the cost is linear in positions, and hundreds of small parts stay within the time limit |
+| Dead zones | The container is cut at the far edge of the job parts when the space beyond it is a useful remnant (`filler.min_remnant_*`) | The remnant reported before filling is exactly as clean after it |
+| Ids | Filler ids are separate from job item ids; `nest-core` appends filler parts to `NestPlan.parts` after the job items | Validation, rendering and DXF export handle them unchanged; job quantity counts ignore them |
+| Statistics | `Stats` keeps job parts only; `filler_placed/area/cut_length/pierces` are separate | PLAN §9.1.6 |
+| Stored blobs | `Placement.filler` changes the postcard layout of stored solutions; no format bump | No build that saves nests has been released, so there is nothing to convert |
+| Last sheet | While filling is on, `compact` becomes `fill`; `none` leaves the last sheet without filler | PLAN §8.7 |
