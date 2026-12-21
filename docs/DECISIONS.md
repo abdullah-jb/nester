@@ -698,3 +698,9 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 - Improve with locked parts, and every partial re-nest, send the kept parts to the engine as fixed sheets built from today's job, so added quantities are placed too. "Re-nest sheet" re-places that sheet's parts and may use free room on other sheets.
 - Nest (F5) starts from scratch, locked parts included; it can be undone.
 - Edit settings live in the edit panel of the properties column.
+
+## ADR-081 — Spreadsheet paste maps columns first; batch edit is one command (2026-12-21)
+
+- Pasting shows a preview where each column is given a meaning (name, quantity, priority, material). "Don't ask again" stores the mapping (`paste_mapping`) and applies it to later pastes with the same number of columns; a paste it matches nothing in asks again.
+- Rows are matched to parts by name only; unmatched rows and unknown materials are counted, never guessed.
+- Ctrl/Shift click selects several parts; each batch edit or paste is a single `Command::Batch`, so one undo reverts it.

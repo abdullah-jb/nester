@@ -782,7 +782,11 @@ impl App {
             String::new(),
             text_button(
                 c,
-                c.tr(&format!("ed-auto-{}", e.auto_compact.key())),
+                c.tr(match e.auto_compact {
+                    AutoMode::Off => "ed-auto-off",
+                    AutoMode::Ask => "ed-auto-ask",
+                    AutoMode::Auto => "ed-auto-auto",
+                }),
                 Some(Message::Editing(EditMsg::AutoCompact(next))),
                 Btn::Secondary,
             ),

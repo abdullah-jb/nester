@@ -120,6 +120,7 @@ impl App {
                 Modal::Settings(tab) => (dialogs::settings(self, c, *tab), 920.0, 640.0),
                 Modal::Export => (dialogs::export(self, c), 620.0, 600.0),
                 Modal::Shortcuts => (dialogs::shortcuts(c), 560.0, 560.0),
+                Modal::Paste => (crate::paste_dialog::view(self, c), 660.0, 520.0),
             };
             layers.push(modal(c, content, w, h, Some(Message::CloseModal)));
         }
@@ -543,7 +544,8 @@ impl App {
             icon_button(
                 c,
                 icons::LIST,
-                (!self.doc.job.items.is_empty()).then_some(Message::PasteQty),
+                (!self.doc.job.items.is_empty())
+                    .then_some(Message::Paste(crate::paste_dialog::PasteMsg::Start)),
                 c.tr("tip-paste-qty")
             ),
             icon_button(
@@ -589,13 +591,12 @@ impl App {
                 .padding([6, 8])
                 .style(theme::input(t)),
         );
-        let f = filter.to_lowercase();
+        if self.multi.len() > 1 {
+            col = col.push(self.batch_bar(c));
+        }
         let mut list = column![].spacing(4);
         for (idx, it) in self.doc.job.items.iter().enumerate() {
-            if !f.is_empty()
-                && !it.name.to_lowercase().contains(&f)
-                && !it.source.to_lowercase().contains(&f)
-            {
+            if !self.matches_filter(it) {
                 continue;
             }
             list = list.push(self.item_row(c, idx, it));
@@ -611,7 +612,12 @@ impl App {
     ) -> Element<'a, Message> {
         let t = c.t;
         let uid = it.uid;
-        let selected = self.selected == Some(uid);
+        let many = self.multi.len() > 1;
+        let selected = if many {
+            self.multi.contains(&uid)
+        } else {
+            self.selected == Some(uid)
+        };
         let thumb: Element<'a, Message> = match self.geo.get(idx) {
             Some(g) => canvas(Thumb {
                 geo: g.clone(),
@@ -709,7 +715,7 @@ impl App {
         .spacing(theme::S2)
         .align_y(Alignment::Center);
         let mut body_col = column![top].spacing(theme::S2);
-        if selected {
+        if selected && !many {
             body_col = body_col.push(self.item_details(c, it));
         }
         button(body_col)

@@ -213,9 +213,9 @@ toast-nest-done =
     }, { $util } % material used.
 toast-paste-none = No pasted row matched a part name. Copy two columns from Excel: part name and quantity.
 toast-paste-qty =
-    Updated { $n ->
-        [one] { $n } quantity
-       *[other] { $n } quantities
+    { $n ->
+        [one] Updated 1 part
+       *[other] Updated { $n } parts
     }{ $missed ->
         [0] .
        *[other] ; { $missed } rows were not matched.
@@ -513,3 +513,27 @@ sc-select-all = Select all on the sheet
 sc-measure = Measure
 sc-zoom-selection = Zoom to the selection
 sc-alt = Held while dragging: no snap, no collision check
+
+
+## Paste from a spreadsheet
+paste-title = Paste from a spreadsheet
+paste-help = Say what each column holds. Rows are matched to parts by name.
+paste-header = The first row is a header
+paste-remember = Don't ask again for pastes with the same columns
+paste-matches = Rows matched: { $n }. Not matched: { $missed }.
+paste-apply = Apply
+col-ignore = Not used
+col-name = Part name
+col-qty = Quantity
+col-priority = Priority
+col-material = Material
+
+## Batch edit
+batch-selected = { $n ->
+    [one] 1 part selected
+   *[other] { $n } parts selected
+}
+batch-apply = Apply to the selected parts
+batch-all = All
+batch-clear = Clear
+batch-help = Ctrl+click adds a part, Shift+click selects a range.

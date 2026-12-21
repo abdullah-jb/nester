@@ -499,6 +499,8 @@ pub struct AppSettings {
     pub quick_bar: Vec<String>,
     /// Recent files and folders (newest first).
     pub recent: Vec<String>,
+    /// Column mapping to reuse when pasting from a spreadsheet ("don't ask again", R4).
+    pub paste_mapping: Option<crate::paste::Mapping>,
     /// Remembered window and panel layout.
     pub layout: Layout,
     /// Keys this version does not know (kept, R2 / §4.2).
@@ -571,6 +573,7 @@ impl Default for AppSettings {
                 .map(String::from)
                 .collect(),
             recent: Vec::new(),
+            paste_mapping: None,
             layout: Layout::default(),
             unknown: serde_json::Map::new(),
         }
