@@ -19,11 +19,16 @@ thiserror.workspace = true
 uuid.workspace = true
 zstd.workspace = true
 directories.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+tracing-appender.workspace = true
+zip.workspace = true
 
 [dev-dependencies]
 fluent-bundle = "0.16"
 fluent-syntax = "0.12"
 tempfile = "3"
+zip = { workspace = true, features = ["deflate"] }
 proptest.workspace = true
 
 [lints]
