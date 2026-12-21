@@ -83,6 +83,7 @@ parts-count = { $parts } قطعة · { $pieces } حبة
 parts-empty = اسحب ملفات أو مجلدات DXF لهون، أو اضغط استيراد.
 parts-search = ابحث عن قطعة
 tip-clear = امسح كل القطع
+tip-paste-qty = الصق الكميات من Excel (اسم القطعة والكمية بكل سطر)
 tip-placed = المنزّل / المطلوب
 tip-skip = خلّي القطعة بالقائمة بس ما تدخل بالتعشيق
 tip-duplicate = نسخ
@@ -183,6 +184,15 @@ toast-imported = انضافت { $parts } قطعة ({ $pieces } حبة).
 toast-no-dxf = ما لقيت ملفات DXF هناك.
 toast-nothing-to-nest = ما في إشي للتعشيق. استورد قطع أول.
 toast-nest-done = خلص: { $sheets } صفائح، استغلال { $util } %.
+toast-paste-none = ولا سطر من اللي لصقته طابق اسم قطعة. انسخ عمودين من Excel: اسم القطعة والكمية.
+toast-paste-qty =
+    تم تعديل { $n } { $n ->
+        [one] كمية
+       *[other] كميات
+    }{ $missed ->
+        [0] .
+       *[other] ، و{ $missed } سطر ما طابق.
+    }
 toast-improve-none = ما لقيت نتيجة أحسن. النتيجة الحالية باقية.
 toast-nest-failed = التعشيق ما قدر يبلش: { $e }
 toast-invalid = الفحص الدقيق لقى { $n } مشاكل. التصدير ممنوع لحد ما تنحل.
@@ -366,6 +376,7 @@ sc-stop = إيقاف، إغلاق نافذة، إلغاء التحديد
 sc-export = تصدير
 sc-undo = تراجع
 sc-redo = إعادة
+sc-paste-qty = لصق الكميات من Excel
 sc-fit = اعرض الكل
 sc-zoom = تكبير / تصغير
 sc-sheets = الصفيحة السابقة / التالية
