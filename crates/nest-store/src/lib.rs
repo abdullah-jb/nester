@@ -9,6 +9,9 @@
 pub mod actor;
 pub mod backup;
 pub mod blob;
+pub mod library;
+pub mod nests;
+pub mod package;
 
 use nest_core::layers::{Overrides, Preset, PromptMemory};
 use nest_core::library::{Material, SheetSize};
@@ -24,7 +27,10 @@ use std::path::{Path, PathBuf};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Migrations, in order. Index + 1 = schema version after applying it.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_initial.sql"),
+    include_str!("../migrations/0002_library.sql"),
+];
 
 /// Schema version this build writes.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -41,6 +47,9 @@ pub enum StoreError {
     /// A JSON column is broken.
     #[error("stored settings: {0}")]
     Json(String),
+    /// The request breaks a library rule (empty name, deleting a used part…).
+    #[error("{0}")]
+    Invalid(String),
     /// The record does not exist.
     #[error("not found: {0}")]
     NotFound(String),
