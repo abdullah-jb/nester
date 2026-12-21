@@ -105,7 +105,7 @@ fn cluster(points: &[P2], tol: f64) -> (Vec<usize>, Vec<P2>) {
         let (kx, ky) = key(p);
         for dx in -1..=1 {
             for dy in -1..=1 {
-                if let Some(v) = grid.get(&(kx + dx, ky + dy)) {
+                if let Some(v) = grid.get(&(kx.wrapping_add(dx), ky.wrapping_add(dy))) {
                     for &j in v {
                         if points[j].dist(p) <= tol {
                             dsu.union(i, j);
@@ -305,7 +305,10 @@ pub fn chain(flat: &Flat, opts: &ImportOptions) -> Chained {
             let (kx, ky) = key(nodes[a]);
             for dx in -1..=1 {
                 for dy in -1..=1 {
-                    for &b in grid.get(&(kx + dx, ky + dy)).map_or(&[][..], Vec::as_slice) {
+                    for &b in grid
+                        .get(&(kx.wrapping_add(dx), ky.wrapping_add(dy)))
+                        .map_or(&[][..], Vec::as_slice)
+                    {
                         let d = nodes[a].dist(nodes[b]);
                         if b > a && d <= maxd {
                             pairs.push((d, a, b));

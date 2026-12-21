@@ -13,6 +13,7 @@ mod persist;
 mod scene;
 mod sheet_canvas;
 mod theme;
+mod tsv;
 mod view;
 mod widgets;
 
