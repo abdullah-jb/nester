@@ -11,7 +11,7 @@ Set-Location (Join-Path $PSScriptRoot '..\..')
 $meta = cargo metadata --no-deps --format-version 1 | ConvertFrom-Json
 $version = ($meta.packages | Where-Object name -eq 'nest-app').version
 
-cargo build --release -p nest-app -p nest-cli
+cargo build --release --locked -p nest-app -p nest-cli
 
 $dist = 'dist'
 $stage = Join-Path $dist 'app'
