@@ -224,6 +224,8 @@ toast-exported =
     } to { $folder }.
 toast-export-failed = Export failed: { $e }
 toast-settings-broken = The settings file could not be read ({ $e }). Defaults are used; the old file was kept as settings.broken.json.
+toast-library = The library could not be opened: { $e }
+toast-task-failed = A background task failed: { $e }
 toast-settings-save = Settings could not be saved: { $e }
 
 ## Import dialog
