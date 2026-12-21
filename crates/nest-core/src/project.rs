@@ -6,7 +6,8 @@ use crate::job::{
 };
 use crate::library::{Material, Quality, SheetSize, fmt_num};
 use crate::settings::{
-    AppSettings, ContoursChoice, DxfVersionChoice, ObjectiveChoice, OriginChoice, Rotation,
+    AppSettings, ContoursChoice, DxfVersionChoice, FillChoice, ObjectiveChoice, OriginChoice,
+    OverwriteChoice, Rotation,
 };
 use nest_dxf::write::{
     ContourMode, Corner, DxfVersion, ManifestRow, Overwrite, PartOut, Placement, SheetOut, Target,
@@ -14,7 +15,7 @@ use nest_dxf::write::{
 };
 use nest_engine::angles::Grain;
 use nest_engine::engine::RunOptions;
-use nest_engine::model::LastSheet;
+use nest_engine::model::{Axis, Corner as EngineCorner, LastSheet};
 use nest_engine::optimize::Limits;
 use nest_engine::problem::GroupRequest;
 use nest_engine::solution::{GroupSolution, Solution};
@@ -152,6 +153,10 @@ impl JobItem {
     }
 }
 
+fn yes() -> bool {
+    true
+}
+
 /// The open job.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Job {
@@ -191,6 +196,15 @@ pub struct Job {
     pub pair_clustering: bool,
     /// `nest.pair_min_qty`.
     pub pair_min_qty: u32,
+    /// `nest.start_corner`.
+    #[serde(default)]
+    pub start_corner: OriginChoice,
+    /// `nest.fill_direction`.
+    #[serde(default)]
+    pub fill_direction: FillChoice,
+    /// `nest.priority_first`.
+    #[serde(default = "yes")]
+    pub priority_first: bool,
     /// `nest.seed` (`None` = from the clock).
     pub seed: Option<u64>,
     #[serde(default)]
@@ -220,6 +234,9 @@ impl Job {
             compact_last_sheet: n.compact_last_sheet,
             pair_clustering: n.pair_clustering,
             pair_min_qty: n.pair_min_qty,
+            start_corner: n.start_corner,
+            fill_direction: n.fill_direction,
+            priority_first: n.priority_first,
             seed: None,
             next_uid: 1,
         }
@@ -319,7 +336,7 @@ impl Job {
                 qty: it.qty.max(1),
                 symmetry: it.symmetry,
                 mirror_symmetric: it.mirror_symmetric,
-                priority: it.priority,
+                priority: if self.priority_first { it.priority } else { 0 },
                 rotation: it.rotation.map(|r| r.mode(self.rotation_custom_deg)),
                 grain: if s.features.grain {
                     it.grain.engine()
@@ -360,6 +377,17 @@ impl Job {
                                 LastSheet::None
                             },
                             pairs: self.pair_clustering.then_some(self.pair_min_qty.max(2)),
+                            start_corner: match self.start_corner {
+                                OriginChoice::BottomLeft => EngineCorner::BottomLeft,
+                                OriginChoice::BottomRight => EngineCorner::BottomRight,
+                                OriginChoice::TopLeft => EngineCorner::TopLeft,
+                                OriginChoice::TopRight => EngineCorner::TopRight,
+                            },
+                            fill_dir: match self.fill_direction {
+                                FillChoice::X => Axis::X,
+                                FillChoice::Y => Axis::Y,
+                            },
+                            tolerance: f64::from(s.perf.tolerance_um) / 1000.0,
                         },
                     });
                     groups.len() - 1
@@ -369,7 +397,9 @@ impl Job {
         }
         let threads = match s.nest.threads {
             0 => std::thread::available_parallelism()
-                .map_or(1, |n| n.get().saturating_sub(1))
+                .map_or(1, |n| {
+                    n.get().saturating_sub(usize::from(s.perf.keep_core_free))
+                })
                 .max(1),
             n => n as usize,
         };
@@ -383,6 +413,7 @@ impl Job {
                 },
                 threads,
                 seed: self.seed,
+                cache_bytes: s.perf.shape_cache_mb as usize * 1024 * 1024,
                 ..RunOptions::default()
             },
         }
@@ -505,7 +536,11 @@ impl ExportOptions {
                 0
             },
             manifest: s.features.manifest && e.manifest,
-            overwrite: Overwrite::Rename,
+            overwrite: match e.overwrite {
+                OverwriteChoice::Ask => Overwrite::Ask,
+                OverwriteChoice::Overwrite => Overwrite::Overwrite,
+                OverwriteChoice::Rename => Overwrite::Rename,
+            },
         }
     }
 }
@@ -548,6 +583,59 @@ pub fn today() -> String {
     let m = if mp < 10 { mp + 3 } else { mp - 9 };
     let y = yoe + era * 400 + i64::from(m <= 2);
     format!("{y:04}-{m:02}-{d:02}")
+}
+
+fn sheet_file_name(
+    job: &Job,
+    g: &GroupPlan,
+    repeat: u32,
+    n: usize,
+    count: usize,
+    date: &str,
+    pattern: &str,
+) -> String {
+    let stem = expand_pattern(
+        pattern,
+        &[
+            ("job", job.name.clone()),
+            ("customer", job.customer.clone()),
+            ("material", g.material.name.clone()),
+            ("thk", fmt_num(g.material.thickness_mm)),
+            ("n", n.to_string()),
+            ("count", count.to_string()),
+            ("repeat", repeat.to_string()),
+            ("date", date.to_string()),
+        ],
+    );
+    format!("{stem}.dxf")
+}
+
+/// The DXF files of this export that already exist (to ask before replacing them).
+pub fn existing_targets(
+    job: &Job,
+    plan: &NestPlan,
+    sol: &Solution,
+    o: &ExportOptions,
+) -> Vec<PathBuf> {
+    let date = today();
+    let count: usize = sol.groups.iter().map(|g| g.sheets.len()).sum();
+    let mut n = 0;
+    let mut found = Vec::new();
+    for gs in &sol.groups {
+        let Some(g) = plan.group(gs.group) else {
+            continue;
+        };
+        for sh in &gs.sheets {
+            n += 1;
+            let p = o.folder.join(sheet_file_name(
+                job, g, sh.repeat, n, count, &date, &o.pattern,
+            ));
+            if p.exists() {
+                found.push(p);
+            }
+        }
+    }
+    found
 }
 
 /// Writes one DXF (and PNG) per sheet layout of every group, plus the manifest. `reports` are the
@@ -602,21 +690,13 @@ pub fn export(
                     })
                     .collect(),
             };
-            let stem = expand_pattern(
-                &o.pattern,
-                &[
-                    ("job", job.name.clone()),
-                    ("customer", job.customer.clone()),
-                    ("material", g.material.name.clone()),
-                    ("thk", fmt_num(g.material.thickness_mm)),
-                    ("n", n_global.to_string()),
-                    ("count", count.to_string()),
-                    ("repeat", sh.repeat.to_string()),
-                    ("date", date.clone()),
-                ],
-            );
-            let file = format!("{stem}.dxf");
-            let path = match target_path(&o.folder, &file, o.overwrite, Path::exists) {
+            let file = sheet_file_name(job, g, sh.repeat, n_global, count, &date, &o.pattern);
+            // an unanswered "ask" never destroys a file
+            let policy = match o.overwrite {
+                Overwrite::Ask => Overwrite::Rename,
+                p => p,
+            };
+            let path = match target_path(&o.folder, &file, policy, Path::exists) {
                 Target::Write(p) | Target::Ask(p) => p,
             };
             let out = write_sheet(&parts_out, &sheet, &o.write);
@@ -781,7 +861,9 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("nest-core-export-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let o = ExportOptions::from_settings(&s, dir.clone());
+        assert!(existing_targets(&j, &plan, &sol, &o).is_empty());
         let files = export(&j, &plan, &sol, &reports, true, &o).unwrap();
+        assert!(!existing_targets(&j, &plan, &sol, &o).is_empty());
         assert!(
             files
                 .iter()

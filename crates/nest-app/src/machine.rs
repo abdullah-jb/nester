@@ -1,11 +1,13 @@
 //! Machine profile editor (PLAN T4.8). One machine exists in v1, the laser (D5); its profile is the
 //! export format it needs, so the page edits the `export.*` values that describe the machine.
 
+use crate::icons;
+use crate::settings_more::differs;
 use crate::theme::{self, Btn};
 use crate::view::Choice;
-use crate::widgets::{Ctx, muted, segmented, setting_row, text_button};
-use iced::widget::{column, pick_list, text_input, toggler};
-use iced::{Element, Length};
+use crate::widgets::{Ctx, mini_button, muted, pill, segmented, setting_row, text_button};
+use iced::widget::{column, pick_list, row, text_input, toggler};
+use iced::{Alignment, Element, Length};
 use nest_core::settings::{
     AppSettings, ContoursChoice, DxfVersionChoice, ExportSettings, OriginChoice, valid_layer_name,
 };
@@ -19,6 +21,7 @@ pub enum Layer {
 
 #[derive(Debug, Clone)]
 pub enum Msg {
+    ResetRow(&'static str),
     Version(DxfVersionChoice),
     Contours(ContoursChoice),
     Origin(OriginChoice),
@@ -52,8 +55,15 @@ impl State {
     /// Applies a message; true when the settings changed and must be saved.
     pub fn update(&mut self, m: Msg, s: &mut AppSettings) -> bool {
         let before = s.export.clone();
+        if let Msg::ResetRow(label) = m {
+            let d = AppSettings::default();
+            crate::settings_more::reset_row(label, s, &d);
+            self.typed.clear();
+            return s.export != before;
+        }
         let e = &mut s.export;
         match m {
+            Msg::ResetRow(_) => {}
             Msg::Version(v) => e.dxf_version = v,
             Msg::Contours(v) => e.contours = v,
             Msg::Origin(v) => e.origin = v,
@@ -101,7 +111,36 @@ fn origin_key(o: OriginChoice) -> &'static str {
     }
 }
 
-pub fn page<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a, Msg> {
+/// A row with the "changed" marker and reset button of the other settings pages.
+fn mrow<'a>(
+    c: Ctx<'a>,
+    s: &AppSettings,
+    defaults: &AppSettings,
+    label: &'static str,
+    help: String,
+    control: impl Into<Element<'a, Msg>>,
+) -> Element<'a, Msg> {
+    let mut right = row![].spacing(theme::S2).align_y(Alignment::Center);
+    if differs(label, s, defaults) {
+        right = right
+            .push(pill(c.tr("setting-changed"), c.t.surface3, c.t.accent))
+            .push(mini_button(
+                c,
+                icons::REFRESH_CW,
+                Msg::ResetRow(label),
+                c.t.accent,
+                c.tr("tip-reset-default"),
+            ));
+    }
+    setting_row(c, c.tr(label), help, right.push(control.into()))
+}
+
+pub fn page<'a>(
+    state: &'a State,
+    c: Ctx<'a>,
+    s: &'a AppSettings,
+    defaults: &'a AppSettings,
+) -> Element<'a, Msg> {
     let t = c.t;
     let e = &s.export;
     let corners: Vec<Choice<OriginChoice>> = [
@@ -113,16 +152,18 @@ pub fn page<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a,
     .into_iter()
     .map(|o| Choice(o, c.tr(origin_key(o))))
     .collect();
-    let layer = |l: Layer, label: &str, stored: &str| {
+    let layer = |l: Layer, label: &'static str, stored: &str| {
         let shown = state.shown(l, stored);
         let help = if valid_layer_name(&shown) {
             String::new()
         } else {
             c.tr("machine-layer-invalid")
         };
-        setting_row(
+        mrow(
             c,
-            c.tr(label),
+            s,
+            defaults,
+            label,
             help,
             text_input("", &shown)
                 .on_input(move |v| Msg::LayerName(l, v))
@@ -140,9 +181,11 @@ pub fn page<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a,
             c.tr("wiz-machine-help"),
             muted(c, c.tr("machine-laser"))
         ),
-        setting_row(
+        mrow(
             c,
-            c.tr("exp-version"),
+            s,
+            defaults,
+            "exp-version",
             c.tr("exp-version-help"),
             segmented(
                 c,
@@ -154,9 +197,11 @@ pub fn page<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a,
                 Msg::Version
             )
         ),
-        setting_row(
+        mrow(
             c,
-            c.tr("exp-contours"),
+            s,
+            defaults,
+            "exp-contours",
             c.tr("exp-contours-help"),
             segmented(
                 c,
@@ -168,9 +213,11 @@ pub fn page<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a,
                 Msg::Contours
             )
         ),
-        setting_row(
+        mrow(
             c,
-            c.tr("machine-origin"),
+            s,
+            defaults,
+            "machine-origin",
             c.tr("machine-origin-help"),
             pick_list(
                 corners,
@@ -183,9 +230,11 @@ pub fn page<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a,
             .style(theme::pick(t))
             .menu_style(theme::menu(t))
         ),
-        setting_row(
+        mrow(
             c,
-            c.tr("machine-rotate"),
+            s,
+            defaults,
+            "machine-rotate",
             c.tr("machine-rotate-help"),
             segmented(
                 c,
@@ -200,9 +249,11 @@ pub fn page<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a,
     if s.features.marking {
         col = col.push(layer(Layer::Mark, "machine-layer-mark", &e.layer_mark));
     }
-    col = col.push(setting_row(
+    col = col.push(mrow(
         c,
-        c.tr("exp-border"),
+        s,
+        defaults,
+        "exp-border",
         c.tr("exp-border-help"),
         toggler(e.sheet_border).on_toggle(Msg::Border).size(18),
     ));
@@ -210,9 +261,11 @@ pub fn page<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a,
         col = col.push(layer(Layer::Sheet, "machine-layer-sheet", &e.layer_sheet));
     }
     if c.advanced {
-        col = col.push(setting_row(
+        col = col.push(mrow(
             c,
-            c.tr("machine-blocks"),
+            s,
+            defaults,
+            "machine-blocks",
             c.tr("machine-blocks-help"),
             toggler(e.parts_as_blocks).on_toggle(Msg::Blocks).size(18),
         ));

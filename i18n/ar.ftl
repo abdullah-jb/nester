@@ -48,7 +48,7 @@ tip-settings = الإعدادات (Ctrl+,)
 
 ## الشريط السريع
 qb-material = المادة
-qb-sheet = الصفيحة (مم)
+qb-sheet = الصفيحة ({ $unit })
 qb-sheet-qty = عدد الصفائح المتوفرة
 qb-rotation = الدوران
 qb-quality = الجودة
@@ -96,7 +96,7 @@ item-priority = الأولوية
 item-grain = اتجاه الألياف
 item-skip = استبعاد
 item-include = تضمين
-item-facts = المساحة { $area } مم² · القص { $cut } مم · { $pierces } ثقب بداية · { $file }
+item-facts = المساحة { $area } { $unit }² · القص { $cut } { $unit } · { $pierces } ثقب بداية · { $file }
 grain-none = حر
 grain-0-180 = 0° أو 180°
 grain-fixed = ثابت 0°
@@ -133,7 +133,7 @@ empty-recent = الأخيرة
 rp-job = الشغلة
 rp-job-name = اسم الشغلة
 rp-customer = الزبون
-rp-job-line = { $material } · صفيحة { $sheet } مم · مسافة { $spacing } مم · حافة { $edge } مم
+rp-job-line = { $material } · صفيحة { $sheet } { $unit } · مسافة { $spacing } { $unit } · حافة { $edge } { $unit }
 rp-nesting = عم برتّب…
 rp-improving = عم بحسّن…
 rp-progress = { $t } ث من { $limit } ث · { $it } محاولة
@@ -158,7 +158,7 @@ rp-val-bad = { $n ->
 }
 rp-unplaced = ما انحطّت
 rp-layouts = الصفائح
-rp-remnant = باقي نظيف { $l } × { $w } مم
+rp-remnant = باقي نظيف { $l } × { $w } { $unit }
 reason-too-large = أكبر من الصفيحة.
 reason-rotation = بتركب بس على زاوية { $angle }°، وإعداد الدوران ما بيسمح فيها.
 reason-no-sheets = خلصت الصفائح.
@@ -329,9 +329,9 @@ set-dedupe = القطع المتطابقة
 set-dedupe-help = اجمعهم كقطعة وحدة مع كمية.
 set-auto-fix = تصليح مشاكل الرسمة
 set-auto-fix-help = فتحات صغيرة، خطوط مكررة، تداخلات.
-set-join-tol = سماحية الوصل (مم)
+set-join-tol = سماحية الوصل ({ $unit })
 set-join-tol-help = أطراف الخطوط الأقرب من هيك بتنوصل.
-set-gap-close = سكّر الفتحات لحد (مم)
+set-gap-close = سكّر الفتحات لحد ({ $unit })
 set-gap-close-help = الفتحات الأكبر بنبلّغ عنها، وما بنسكّرها بالسر.
 auto-auto = تلقائي
 auto-ask = اسأل
@@ -363,8 +363,8 @@ mat-spacing = المسافة
 mat-edge = الحافة
 mat-add = أضف مادة
 sheets-help = الطول على محور X (اتجاه تعبئة الصفائح)، والعرض على محور Y.
-sheets-length = الطول (مم)
-sheets-width = العرض (مم)
+sheets-length = الطول ({ $unit })
+sheets-width = العرض ({ $unit })
 sheets-default = الافتراضي
 sheets-is-default = الافتراضي
 sheets-make-default = اجعله الافتراضي
@@ -412,7 +412,7 @@ wiz-title = أهلا في Nest
 wiz-intro = أربع اختيارات سريعة، وبتقدر تغيّرها بعدين من الإعدادات.
 wiz-machine = الماكينة
 wiz-machine-help = ماكينة الخشب جاية بنسخة لاحقة.
-wiz-sheet = مقاس اللوح المعتاد (mm)
+wiz-sheet = مقاس اللوح المعتاد ({ $unit })
 wiz-material = المادة المعتادة
 wiz-skip = تخطّي
 wiz-finish = ابدأ
@@ -471,3 +471,59 @@ batch-all = الكل
 batch-clear = إلغاء التحديد
 batch-help = ‏Ctrl+نقرة بتضيف قطعة، وShift+نقرة بتحدد مجموعة متتالية.
 search-title = نتائج البحث
+
+## Units, provenance and the remaining settings
+unit-mm = مم
+unit-in = إنش
+unit-now = { $unit }
+unit-choice-mm = مليمتر
+unit-choice-inch = إنش
+set-units = الوحدات
+set-units-help = كيف بتنعرض وبتنكتب الأطوال. الملفات بتضل بالمليمتر، وأسماء المواد بتضل سماكتها بالمليمتر.
+set-decimals = الخانات العشرية
+setting-changed = متغيّر
+tip-reset-default = رجّع للافتراضي
+set-start-corner = زاوية البداية
+set-start-corner-help = زاوية اللوح اللي بيبلش منها الترتيب.
+set-fill-direction = اتجاه التعبئة
+set-fill-direction-help = كيف بيتعبى اللوح.
+fill-x = مع الطول
+fill-y = مع العرض
+set-priority-first = القطع المستعجلة أولاً
+set-priority-first-help = مطفي = أولويات القطع ما بتنحسب.
+set-performance = الأداء
+set-keep-core = خلّي نواة فاضية
+set-keep-core-help = بتضل الواجهة سلسة وقت التعشيق (لما الخيوط = 0).
+set-cache = ذاكرة الأشكال (MB)
+set-cache-help = ذاكرة أكتر ممكن تسرّع الشغلات الكبيرة.
+set-default-units = ملفات بدون وحدة
+set-default-units-help = الوحدة المفترضة لما ملف DXF ما بيحدد.
+set-text-mark = استورد النص كتعليم
+set-text-mark-help = مطفي = النص بينتجاهل.
+set-hidden-layers = اقرأ الطبقات المخفية والمجمّدة
+set-auto-orient = عدّل القطع المفصولة
+set-auto-orient-help = بيعدّل القطع المأخوذة من ملف مرتّب.
+set-curve-tol = دقة المنحنيات ({ $unit })
+set-curve-tol-help = قديش الأقواس بتلحق المنحنيات والقطوع الناقصة.
+set-match-tol = سماحية تطابق القطع ({ $unit })
+set-match-tol-help = الأشكال اللي فرقها أقل من هيك بتنحسب قطعة وحدة.
+set-qty-pattern = نمط الكمية
+set-qty-pattern-help = تعبير نمطي على اسم الملف؛ أول مجموعة هي الكمية.
+set-qty-pattern-invalid = نمط غير صالح؛ بضل النمط السابق.
+set-layer-rules = قواعد الطبقات
+set-layer-rules-help = أول اسم بطابق هو اللي بقرر؛ باقي الطبقات قص. النجمة * يعني أي نص.
+set-layer-rules-add = أضف قاعدة
+exp-overwrite = إذا الملف موجود
+overwrite-ask = اسأل
+overwrite-replace = استبدل
+overwrite-keep = خلّي التنين
+overwrite-question = { $n ->
+    [one] في ملف بنفس الاسم.
+    [two] في ملفين بنفس الأسماء.
+   *[other] في { $n } ملفات بنفس الأسماء.
+}
+dont-ask-again = لا تسألني كمان
+set-tolerance = سماحية الفحص (µm)
+set-tolerance-help = قديش بيقبل الفحص النهائي نقص عن المسافة. المنصوح 1.
+set-thumbnails = صور القطع بالقائمة
+mat-duplicate = في مادتين بنفس الاسم والسماكة؛ بس الأولى بتنستعمل.

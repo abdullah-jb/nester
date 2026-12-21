@@ -4,6 +4,7 @@
 //! are kept and written back (§4.2 "sparse storage"). Every value can be reset to its default.
 
 use crate::library::{Material, Quality, SheetSize, default_materials, default_sheet_sizes};
+use crate::units::Units;
 use serde::{Deserialize, Serialize};
 
 /// Tri-state for automatic behaviours (PLAN §4.4, R3).
@@ -202,6 +203,49 @@ pub enum ContoursChoice {
     LinesArcs,
 }
 
+/// `nest.fill_direction`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FillChoice {
+    /// Along the sheet length.
+    #[default]
+    X,
+    /// Along the sheet width.
+    Y,
+}
+
+/// `export.overwrite`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OverwriteChoice {
+    /// Ask when a file exists.
+    #[default]
+    Ask,
+    /// Replace existing files.
+    Overwrite,
+    /// Keep both: add " (2)" to the new name.
+    Rename,
+}
+
+/// One `import.layer_rules` entry: a name pattern (`*`, `?`) and what its layers hold.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub struct LayerRuleSetting {
+    /// Pattern.
+    pub pattern: String,
+    /// `cut` / `mark` / `ignore`.
+    pub role: String,
+}
+
+fn default_layer_rule_settings() -> Vec<LayerRuleSetting> {
+    nest_dxf::options::default_layer_rules()
+        .into_iter()
+        .map(|r| LayerRuleSetting {
+            pattern: r.pattern,
+            role: r.role.as_str().into(),
+        })
+        .collect()
+}
+
 /// `export.origin`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -275,6 +319,8 @@ pub struct General {
     pub tooltips: bool,
     /// Display decimals.
     pub decimals: u8,
+    /// `general.units` (display and typed input only; files and geometry stay in mm).
+    pub units: Units,
 }
 
 impl Default for General {
@@ -285,7 +331,8 @@ impl Default for General {
             ui_mode: UiMode::Simple,
             ui_scale: 1.0,
             tooltips: true,
-            decimals: 1,
+            decimals: 2,
+            units: Units::Mm,
         }
     }
 }
@@ -312,6 +359,22 @@ pub struct ImportSettings {
     pub gap_close_max_mm: f64,
     /// Show the import dialog only when a file has questions or errors (a "don't ask again" choice, R4).
     pub dialog_only_when_needed: bool,
+    /// `import.default_units`: for files that declare none.
+    pub default_units: Units,
+    /// `import.curve_tolerance_mm`.
+    pub curve_tolerance_mm: f64,
+    /// `import.match_tolerance_mm`.
+    pub match_tolerance_mm: f64,
+    /// `import.hidden_layers = include`.
+    pub include_hidden_layers: bool,
+    /// `import.text = mark`.
+    pub text_as_mark: bool,
+    /// `import.auto_orient_split`.
+    pub auto_orient_split: bool,
+    /// `import.qty_pattern`.
+    pub qty_pattern: String,
+    /// `import.layer_rules` (first match wins; other layers are cut).
+    pub layer_rules: Vec<LayerRuleSetting>,
 }
 
 impl Default for ImportSettings {
@@ -326,6 +389,14 @@ impl Default for ImportSettings {
             join_tolerance_mm: 0.01,
             gap_close_max_mm: 0.1,
             dialog_only_when_needed: false,
+            default_units: Units::Mm,
+            curve_tolerance_mm: 0.01,
+            match_tolerance_mm: 0.05,
+            include_hidden_layers: false,
+            text_as_mark: true,
+            auto_orient_split: false,
+            qty_pattern: nest_dxf::options::DEFAULT_QTY_PATTERN.into(),
+            layer_rules: default_layer_rule_settings(),
         }
     }
 }
@@ -356,6 +427,12 @@ pub struct NestSettings {
     pub pair_clustering: bool,
     /// `nest.pair_min_qty`.
     pub pair_min_qty: u32,
+    /// `nest.start_corner`.
+    pub start_corner: OriginChoice,
+    /// `nest.fill_direction`.
+    pub fill_direction: FillChoice,
+    /// `nest.priority_first`.
+    pub priority_first: bool,
 }
 
 impl Default for NestSettings {
@@ -372,6 +449,9 @@ impl Default for NestSettings {
             compact_last_sheet: true,
             pair_clustering: true,
             pair_min_qty: 10,
+            start_corner: OriginChoice::BottomLeft,
+            fill_direction: FillChoice::X,
+            priority_first: true,
         }
     }
 }
@@ -412,6 +492,8 @@ pub struct ExportSettings {
     pub layer_mark: String,
     /// `export.layer_sheet`.
     pub layer_sheet: String,
+    /// `export.overwrite`.
+    pub overwrite: OverwriteChoice,
 }
 
 impl Default for ExportSettings {
@@ -433,6 +515,7 @@ impl Default for ExportSettings {
             layer_cut: "CUT".into(),
             layer_mark: "MARK".into(),
             layer_sheet: "SHEET".into(),
+            overwrite: OverwriteChoice::Ask,
         }
     }
 }
@@ -465,6 +548,31 @@ impl Default for ViewSettings {
     }
 }
 
+/// `perf.*` and `validate.tolerance_um`.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PerfSettings {
+    /// `perf.shape_cache_mb`.
+    pub shape_cache_mb: u32,
+    /// `perf.thumbnails`.
+    pub thumbnails: bool,
+    /// `perf.keep_core_free`.
+    pub keep_core_free: bool,
+    /// `validate.tolerance_um`.
+    pub tolerance_um: u32,
+}
+
+impl Default for PerfSettings {
+    fn default() -> Self {
+        PerfSettings {
+            shape_cache_mb: 256,
+            thumbnails: true,
+            keep_core_free: true,
+            tolerance_um: 1,
+        }
+    }
+}
+
 /// All app settings.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -481,6 +589,8 @@ pub struct AppSettings {
     pub export: ExportSettings,
     /// `view.*`.
     pub view: ViewSettings,
+    /// `perf.*` and `validate.tolerance_um`.
+    pub perf: PerfSettings,
     /// Materials (editable list).
     pub materials: Vec<Material>,
     /// Label of the default material.
@@ -557,6 +667,7 @@ impl Default for AppSettings {
             nest: NestSettings::default(),
             export: ExportSettings::default(),
             view: ViewSettings::default(),
+            perf: PerfSettings::default(),
             materials,
             default_material,
             sheet_sizes,
@@ -599,6 +710,17 @@ impl AppSettings {
         }
         g.ui_scale = g.ui_scale.clamp(0.8, 2.0);
         g.decimals = g.decimals.min(4);
+        let i = &mut self.import;
+        for (v, lo, hi, d) in [
+            (&mut i.curve_tolerance_mm, 0.001, 1.0, 0.01),
+            (&mut i.match_tolerance_mm, 0.0, 10.0, 0.05),
+        ] {
+            *v = if v.is_finite() { v.clamp(lo, hi) } else { d };
+        }
+        i.layer_rules
+            .retain(|r| matches!(r.role.as_str(), "cut" | "mark" | "ignore"));
+        self.perf.shape_cache_mb = self.perf.shape_cache_mb.clamp(16, 16_384);
+        self.perf.tolerance_um = self.perf.tolerance_um.min(100);
         if self.materials.is_empty() {
             self.materials = default_materials();
         }
@@ -674,11 +796,34 @@ impl AppSettings {
             marking: self.features.marking,
             auto_fix: i.auto_fix.dxf(),
             arranged_file: i.arranged_file.dxf(),
+            default_units: match i.default_units {
+                Units::Mm => nest_dxf::options::Units::Mm,
+                Units::Inch => nest_dxf::options::Units::Inch,
+            },
+            curve_tolerance_mm: i.curve_tolerance_mm,
+            match_tolerance_mm: i.match_tolerance_mm,
+            include_hidden_layers: i.include_hidden_layers,
+            text_as_mark: i.text_as_mark,
+            auto_orient_split: i.auto_orient_split,
+            qty_pattern: i.qty_pattern.clone(),
+            layer_rules: i
+                .layer_rules
+                .iter()
+                .filter(|r| !r.pattern.trim().is_empty())
+                .map(|r| {
+                    use nest_dxf::options::Role;
+                    let role = match r.role.as_str() {
+                        "mark" => Role::Mark,
+                        "ignore" => Role::Ignore,
+                        _ => Role::Cut,
+                    };
+                    nest_dxf::options::LayerRule::new(r.pattern.trim(), role)
+                })
+                .collect(),
             dedupe_in_file: i.dedupe_in_file.dxf(),
             sheet_border: i.sheet_border.dxf(),
             open_paths: i.open_paths.dxf(),
             qty_from_filename: i.qty_from_filename.dxf(),
-            ..nest_dxf::ImportOptions::default()
         }
     }
 }

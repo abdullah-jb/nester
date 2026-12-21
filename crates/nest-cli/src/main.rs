@@ -317,6 +317,7 @@ fn main() -> anyhow::Result<()> {
                         LastSheetArg::None => LastSheet::None,
                     },
                     pairs: (!no_pairs).then_some(pair_min_qty),
+                    ..job::JobSettings::default()
                 },
                 out,
                 job,

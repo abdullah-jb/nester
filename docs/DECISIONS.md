@@ -693,5 +693,18 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Preset limits | `import.*` and `export.*` keys in a `.nestpreset` file are kept but not applied yet | A hidden export layer would override what the export dialog shows |
 | Machine page | One machine (laser, D5). The page edits the `export.*` values that describe it: DXF version, contours, zero point, output rotation, layer names, sheet outline, parts as blocks. These moved from the Export page | One source of truth for the export format; named profiles come with the router |
 | Wizard | Shown when `settings.json` does not exist: language, sheet size, material, Simple/Advanced; "Skip" writes the defaults. Can be run again from Settings | §4.5 |
-| Units | `general.units` (inch) is not offered: no screen converts units yet | A switch that does nothing would mislead |
+
+---
+
+## ADR-101 — Units, provenance and the remaining v1 settings (T4.5)
+
+**Status:** Accepted · **Date:** 2026-12-22 · **Deciders:** Claude (owner asked to finish the plan; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Units | `general.units` changes display and typed input only; settings, jobs and DXF stay in mm. Material thickness stays mm in names ("Steel 2 mm") | Names are how jobs refer to materials |
+| Provenance | A settings row that differs from the default shows "changed" and a reset button; a quick-bar run value that differs from the App default shows "this job" | The interface has the App, material and job layers; built-in vs changed is what a user needs to see |
+| Run settings without a quick-bar control | Start corner, fill direction and priority-first change the App default and the open job (one undo step) | Otherwise the switch would seem to do nothing |
+| Overwrite | Default `ask`: the export dialog asks "Keep both / Replace" with "Don't ask again". An unanswered ask never replaces a file | R4; never lose a file |
+| Not offered | Settings with no code behind them (combined layout, splines as polylines, GPU, render quality, spacing halo, reopen last, autosave interval) | A switch that does nothing would mislead |
 

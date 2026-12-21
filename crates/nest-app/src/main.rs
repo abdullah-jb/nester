@@ -15,6 +15,7 @@ mod paste_dialog;
 mod persist;
 mod presets;
 mod scene;
+mod settings_more;
 mod settings_search;
 mod sheet_canvas;
 mod theme;

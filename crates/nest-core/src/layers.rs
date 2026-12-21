@@ -1534,6 +1534,7 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
     put("general.ui_scale", g.ui_scale.into());
     put("general.tooltips", g.tooltips.into());
     put("general.decimals", i64::from(g.decimals).into());
+    put("general.units", g.units.key().into());
     let i = &a.import;
     put("import.arranged_file", i.arranged_file.key().into());
     put("import.auto_fix", i.auto_fix.key().into());
@@ -1565,6 +1566,32 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
     );
     put("nest.pair_clustering", n.pair_clustering.into());
     put("nest.pair_min_qty", i64::from(n.pair_min_qty).into());
+    put("nest.start_corner", json_str(&n.start_corner));
+    put("nest.fill_direction", json_str(&n.fill_direction));
+    put("nest.priority_first", n.priority_first.into());
+    put("import.default_units", i.default_units.key().into());
+    put("import.curve_tolerance_mm", i.curve_tolerance_mm.into());
+    put("import.match_tolerance_mm", i.match_tolerance_mm.into());
+    put(
+        "import.hidden_layers",
+        if i.include_hidden_layers {
+            "include"
+        } else {
+            "ignore"
+        }
+        .into(),
+    );
+    put(
+        "import.text",
+        if i.text_as_mark { "mark" } else { "ignore" }.into(),
+    );
+    put("import.auto_orient_split", i.auto_orient_split.into());
+    put("import.qty_pattern", i.qty_pattern.clone().into());
+    let p = &a.perf;
+    put("perf.shape_cache_mb", i64::from(p.shape_cache_mb).into());
+    put("perf.thumbnails", p.thumbnails.into());
+    put("perf.keep_core_free", p.keep_core_free.into());
+    put("validate.tolerance_um", i64::from(p.tolerance_um).into());
     let e = &a.export;
     if !e.folder.is_empty() {
         put("export.folder", e.folder.clone().into());

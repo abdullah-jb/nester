@@ -2,6 +2,7 @@
 //! machine page, the first-run wizard and settings files. Each tool lives in its own module.
 
 use crate::app::{App, Message, Modal, Tab, ToastKind, tokens_for};
+use crate::settings_more::{Change, reset_row};
 use crate::theme::{self, Btn};
 use crate::view::{Choice, styled_pick};
 use crate::widgets::{Ctx, muted, setting_row, text_button};
@@ -13,7 +14,9 @@ use nest_core::commands::Command;
 use nest_core::layers::Preset;
 use nest_core::model::{builtin_presets, new_id};
 use nest_core::project::Job;
+use nest_core::settings::OverwriteChoice;
 use nest_core::settings::{AppSettings, Language, UiMode};
+use nest_dxf::write::Overwrite;
 
 #[derive(Debug, Clone)]
 pub enum Msg {
@@ -25,6 +28,15 @@ pub enum Msg {
     Wizard(wizard::Msg),
     OpenWizard,
     ResetPrompts,
+    /// One of the rows of `settings_more`.
+    Change(Change),
+    /// Put one settings row back to its default.
+    ResetRow(String),
+    /// Put one value of the open job back to the App default.
+    ResetJob(&'static str),
+    /// The answer to "these files exist".
+    Overwrite(OverwriteChoice),
+    RememberOverwrite(bool),
     ExportAll,
     ImportAll,
     /// A settings or preset file was written (`Ok(false)` = cancelled).
@@ -40,6 +52,12 @@ pub struct State {
     pub presets: presets::State,
     pub machine: machine::State,
     pub wizard: Option<wizard::State>,
+    /// What "changed" is measured against.
+    pub defaults: AppSettings,
+    /// How many files the export would replace, while the user is being asked.
+    pub overwrite_ask: Option<usize>,
+    pub overwrite_answer: Option<Overwrite>,
+    pub overwrite_remember: bool,
 }
 
 fn all_presets(s: &AppSettings) -> Vec<Preset> {
@@ -59,6 +77,10 @@ impl State {
             },
             machine: machine::State::default(),
             wizard: first_run.then(|| wizard::State::new(s)),
+            defaults: AppSettings::default(),
+            overwrite_ask: None,
+            overwrite_answer: None,
+            overwrite_remember: false,
         }
     }
 }
@@ -147,6 +169,44 @@ impl App {
                 }
             }
             Msg::Presets(m) => return self.preset_effect(m),
+            Msg::Change(m) => self.apply_change(m),
+            Msg::ResetRow(label) => {
+                let d = self.comfort.defaults.clone();
+                if reset_row(&label, &mut self.settings, &d) {
+                    self.comfort.machine.clear();
+                    self.reload_settings();
+                }
+            }
+            Msg::ResetJob(key) => {
+                let n = &self.settings.nest;
+                let mut job = self.doc.job.clone();
+                match key {
+                    "rotation" => job.rotation = n.rotation,
+                    "quality" => job.quality = n.quality,
+                    "objective" => job.objective = n.objective,
+                    _ => {}
+                }
+                if job != self.doc.job {
+                    self.bufs.clear();
+                    self.exec(Command::SetJob {
+                        job: Box::new(job),
+                        old: None,
+                    });
+                }
+            }
+            Msg::RememberOverwrite(v) => self.comfort.overwrite_remember = v,
+            Msg::Overwrite(o) => {
+                if self.comfort.overwrite_remember {
+                    self.settings.export.overwrite = o;
+                    self.save_settings();
+                }
+                self.comfort.overwrite_ask = None;
+                self.comfort.overwrite_answer = Some(match o {
+                    OverwriteChoice::Overwrite => Overwrite::Overwrite,
+                    _ => Overwrite::Rename,
+                });
+                return self.update(Message::DoExport);
+            }
             Msg::OpenWizard => {
                 self.modal = None;
                 self.comfort.wizard = Some(wizard::State::new(&self.settings));
@@ -155,6 +215,7 @@ impl App {
             Msg::ResetPrompts => {
                 self.settings.import.dialog_only_when_needed = false;
                 self.settings.paste_mapping = None;
+                self.settings.export.overwrite = OverwriteChoice::Ask;
                 self.save_settings();
                 self.say("toast-prompts-reset");
             }
@@ -329,14 +390,18 @@ impl App {
             text_button(c, c.tr(key), Some(Message::Comfort(m)), Btn::Secondary)
                 .width(Length::Fixed(260.0))
         };
-        column![
+        let mut col = column![
             button("set-wizard", Msg::OpenWizard),
             button("set-prompts", Msg::ResetPrompts),
             button("set-export-all", Msg::ExportAll),
             button("set-import-all", Msg::ImportAll),
         ]
         .spacing(theme::S2)
-        .padding([theme::S3, 0.0])
-        .into()
+        .padding([theme::S3, 0.0]);
+        if let Some(p) = crate::persist::path() {
+            let path = p.display().to_string();
+            col = col.push(muted(c, c.i.ta("set-file", &[("path", path.into())])));
+        }
+        col.into()
     }
 }
