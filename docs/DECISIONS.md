@@ -689,3 +689,12 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 - A result is marked outdated by comparing the job with the one that was nested (`Job::same_layout_inputs`), so undoing a change clears the mark.
 - Import, checking and export run as `TaskManager` tasks; cancelling the import dialog stops reading files.
 - The library database is opened at start (`App.store`) with the daily backup; the app runs without it if it cannot be opened.
+
+## ADR-071 — Manual editing in the GUI (2026-12-21)
+
+- Canvas gestures and keys produce one `Command::EditResult` each, so every edit is one undo step; the history list jumps with `History::jump_to`.
+- In the Sheets view a left drag on empty space draws a selection box; panning is middle drag or Space + drag.
+- A rotated or mirrored part that no longer fits takes the nearest free place (with magnetic drop on), else stays and shows as an error.
+- Improve with locked parts, and every partial re-nest, send the kept parts to the engine as fixed sheets built from today's job, so added quantities are placed too. "Re-nest sheet" re-places that sheet's parts and may use free room on other sheets.
+- Nest (F5) starts from scratch, locked parts included; it can be undone.
+- Edit settings live in the edit panel of the properties column.

@@ -174,6 +174,8 @@ struct Group {
 pub struct Editor {
     groups: HashMap<u64, Group>,
     geometry: Vec<PartGeometry>,
+    /// Rotational symmetry order per part (0 = circle).
+    symmetry: Vec<u32>,
     cache: ShapeCache,
 }
 
@@ -195,6 +197,7 @@ impl Editor {
         Editor {
             groups,
             geometry: plan.parts.iter().map(|p| p.geometry.clone()).collect(),
+            symmetry: plan.parts.iter().map(|p| p.symmetry).collect(),
             cache: ShapeCache::new(CACHE_BYTES),
         }
     }
@@ -282,11 +285,18 @@ impl Editor {
     }
 
     fn allows(&self, g: &Group, item: u64, rot: MilliDeg, mirror: bool) -> bool {
+        // the engine lists one angle of every set that looks the same: a symmetric part turned by
+        // its own period is still at an allowed angle
+        let reduced = match self.symmetry.get(item as usize) {
+            Some(0) => 0,
+            Some(&n) => rot % (360_000 / n.min(360) as MilliDeg),
+            None => rot,
+        };
         g.request
             .items
             .iter()
             .find(|i| i.id == item)
-            .is_some_and(|i| i.angles.allows(rot, mirror))
+            .is_some_and(|i| i.angles.allows(rot, mirror) || i.angles.allows(reduced, mirror))
     }
 
     /// Selected, unlocked placement indices of one sheet; all refs must be on that sheet.
@@ -901,6 +911,15 @@ impl Editor {
             }
             out.push(req);
         }
+        // material groups that have no layout yet (parts added after the run)
+        let mut new: Vec<&Group> = self
+            .groups
+            .iter()
+            .filter(|(id, _)| sol.groups.iter().all(|g| g.group != **id))
+            .map(|(_, g)| g)
+            .collect();
+        new.sort_by_key(|g| g.request.group);
+        out.extend(new.into_iter().map(|g| g.request.clone()));
         Ok(out)
     }
 

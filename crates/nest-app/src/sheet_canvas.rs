@@ -27,7 +27,6 @@ fn ltr(s: impl std::fmt::Display) -> String {
 
 /// What the canvas asks the app to do.
 #[derive(Debug, Clone)]
-#[allow(dead_code)] // editing fields are read once the history is connected
 pub enum CanvasMsg {
     Pan(f32, f32),
     Zoom(f64, Point),

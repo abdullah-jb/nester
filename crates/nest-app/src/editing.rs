@@ -155,6 +155,24 @@ fn outcome(r: Result<Solution, EditError>, label: &'static str) -> Outcome {
     }
 }
 
+/// A turned or mirrored part that no longer fits where it is moves to the nearest free place
+/// (magnetic drop). Without one it stays, shown red, and the check reports it.
+fn settle(
+    ctx: &Ctx,
+    edited: Result<Solution, EditError>,
+    sel: &[PlacementRef],
+) -> Result<Solution, EditError> {
+    let edited = edited?;
+    if !ctx.settings.magnetic_drop {
+        return Ok(edited);
+    }
+    // the split of a repeated sheet keeps the indices of the selection
+    Ok(ctx
+        .editor
+        .drop_at(&edited, sel, (0, 0), true, DROP_RADIUS)
+        .unwrap_or(edited))
+}
+
 impl EditState {
     /// Forgets the selection and any gesture (another result, undo, a new run).
     pub fn clear(&mut self) {
@@ -343,10 +361,6 @@ impl EditState {
         self.drag.take().is_some()
     }
 
-    pub fn dragging(&self) -> bool {
-        self.drag.is_some()
-    }
-
     /// Offset (mm) of the dragged parts and which of them collide, as scene parts.
     pub fn drag_view(&self, solution: &Solution, scene: &Scene) -> (P2, BTreeSet<usize>) {
         let Some(d) = &self.drag else {
@@ -429,16 +443,18 @@ impl EditState {
             EditCmd::Push(dir) => outcome(ed.push(sol, &sel, dir), "cmd-push"),
             EditCmd::Rotate(sign, alt) => {
                 let delta = um(ctx.settings.rotate_step_deg) as i32 * i32::from(sign);
-                outcome(
-                    ed.rotate(sol, &sel, delta, respect(alt), false),
-                    "cmd-rotate",
-                )
+                let turned = ed.rotate(sol, &sel, delta, respect(alt), false);
+                outcome(settle(ctx, turned, &sel), "cmd-rotate")
             }
-            EditCmd::RotateBy(deg, alt) => outcome(
-                ed.rotate(sol, &sel, (deg * 1000.0).round() as i32, respect(alt), true),
-                "cmd-rotate",
-            ),
-            EditCmd::Mirror(alt) => outcome(ed.mirror(sol, &sel, respect(alt)), "cmd-mirror"),
+            EditCmd::RotateBy(deg, alt) => {
+                let delta = (deg * 1000.0).round() as i32;
+                let turned = ed.rotate(sol, &sel, delta, respect(alt), true);
+                outcome(settle(ctx, turned, &sel), "cmd-rotate")
+            }
+            EditCmd::Mirror(alt) => {
+                let mirrored = ed.mirror(sol, &sel, respect(alt));
+                outcome(settle(ctx, mirrored, &sel), "cmd-mirror")
+            }
             EditCmd::ToggleLock => {
                 let lock = sel
                     .iter()
@@ -592,10 +608,10 @@ mod tests {
         };
         assert!(plan.validate(&moved).iter().all(|r| r.errors.is_empty()));
 
-        assert!(matches!(
-            e.run(&ctx, EditCmd::Rotate(1, false)),
-            Outcome::Apply(..)
-        ));
+        let Outcome::Apply(turned, _) = e.run(&ctx, EditCmd::Rotate(1, false)) else {
+            panic!("rotate did not apply");
+        };
+        assert!(plan.validate(&turned).iter().all(|r| r.errors.is_empty()));
         assert!(matches!(e.run(&ctx, EditCmd::Remove), Outcome::Apply(..)));
         assert!(e.selected.is_empty());
         e.toggle_measure();

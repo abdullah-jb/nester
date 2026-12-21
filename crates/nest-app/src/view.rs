@@ -916,7 +916,7 @@ impl App {
             },
             selected: self.canvas_selected(),
             labels,
-            edit: None,
+            edit: self.edit_view(),
         })
         .width(Length::Fill)
         .height(Length::Fill);
@@ -961,6 +961,10 @@ impl App {
         .padding(2)
         .style(theme::card(t));
         let mut top = row![mode, Space::new().width(Length::Fill)].align_y(Alignment::Center);
+        if let Some(bar) = self.compact_question(c) {
+            top = top.push(bar);
+            top = top.push(Space::new().width(theme::S2));
+        }
         if self.stale && has_result && self.canvas_mode == CanvasMode::Sheets {
             top = top.push(
                 container(
@@ -1151,6 +1155,9 @@ impl App {
     fn result_panel<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
         let t = c.t;
         let mut col = column![].spacing(theme::S2).padding(theme::S3);
+        if let Some(panel) = self.edit_panel(c) {
+            col = col.push(panel);
+        }
         // job summary
         let mat = self.settings.material(&self.doc.job.material);
         let (sp, ed) = self.doc.job.margins_for(&mat);

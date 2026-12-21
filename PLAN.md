@@ -1305,7 +1305,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [x] T2.8 · [x] T2.9 · [x] T2.10 · [ ] T2.11 (M1: built, waiting for owner check)
 **Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [x] T3.4 · [x] T3.5 · [x] T3.6 · [x] T3.7 · [x] T3.8 · [x] T3.9
 **Phase 4** — [ ] T4.0 (skipped at owner request, ADR-031) · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate (T4.1–T4.7 first pass built, waiting for owner check)
-**Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
+**Phase 5** — [x] T5.1 · [x] T5.2 · [x] T5.3 · [x] T5.4 · [x] T5.5 · [x] T5.6 · [x] T5.7 · [x] T5.8 · [ ] gate (built, waiting for owner check)
 **Phase 6** — [ ] T6.1 · [ ] T6.2 · [ ] T6.3 · [ ] T6.4 · [ ] T6.5 · [ ] gate
 **Phase 7** — [ ] T7.1 · [ ] T7.2 · [ ] T7.3 · [ ] T7.4
 
@@ -1352,6 +1352,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T4.1–T4.7 (first pass) · ⏳ **Waiting for owner check.** New Iced GUI replacing the T0.6 prototype: toolbar, quick bar, parts panel with overrides, canvas (sheets, margins, used length, remnant, hover, selection, scale bar), import dialog with questions and layer roles, settings window (9 pages), live nesting with Stop/Improve/unplaced fixes, exact check gating export, export dialog (DXF/PNG/manifest), English + Arabic. Still open: TSV paste, batch edit, settings search/presets/wizard, canvas editing, T4.8 editors. ADR-031.
 - 2026-12-21 · T4.4 (partial) · Quantity paste from Excel/CSV on the job table (button + Ctrl+Shift+V): rows matched by part name (case-insensitive, `.dxf` optional), unmatched rows reported, one undo step; English + Arabic. Column-mapping step and batch edit still open.
 
+- 2026-12-21 · T5.1–T5.8 · Manual editing (ADR-070): `nest-core/src/edit.rs` + canvas gestures, edit panel, keys, history list, edit.* settings. T5.5 places from the Unplaced list; dragging from the parts library waits for T6.1. Shortcuts are not remappable yet.
 ---
 
 ## 19. Out of scope (for now)
@@ -1482,4 +1483,3 @@ Each line needs a corpus file or a test (§14.2).
 - **Encoding:** before AutoCAD 2007 (`$ACADVER` < `AC1021`) text uses `$DWGCODEPAGE` (e.g. `ANSI_1252`, `ANSI_1256` for Arabic); 2007 and later use UTF-8.
 - **Writing:** R12 has no LWPOLYLINE (use POLYLINE/VERTEX with bulges); R2000 requires handles and owner references (the library or our writer must produce them); write coordinates with at least 6 decimals.
 - **Axes:** world is Y-up like DXF; only the screen flips Y.
-

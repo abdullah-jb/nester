@@ -156,6 +156,12 @@ fn rotation_follows_the_rules() {
     let r = ed.rotate(&sol, &[at(0, 0)], 90_000, true, false).unwrap();
     let after = r.groups[0].sheets[0].placements[0].pose.rot;
     assert_ne!(before, after);
+    // a rectangle turned half way round looks the same, so it is always allowed
+    let half = ed.rotate(&sol, &[at(0, 0)], 180_000, true, true).unwrap();
+    assert_eq!(
+        half.groups[0].sheets[0].placements[0].pose.rot,
+        (before + 180_000) % 360_000
+    );
     // 37° is not one of the allowed angles
     assert_eq!(
         ed.rotate(&sol, &[at(0, 0)], 37_000, true, true),
