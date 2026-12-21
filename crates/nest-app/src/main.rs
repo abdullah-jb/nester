@@ -5,6 +5,7 @@
 
 mod app;
 mod dialogs;
+mod editing;
 mod i18n;
 mod icons;
 mod importer;

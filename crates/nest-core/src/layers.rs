@@ -1580,6 +1580,18 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
     put("export.open_folder_after", e.open_folder_after.into());
     put("validate.block_export_on_error", e.block_on_error.into());
     let v = &a.view;
+    let ed = &a.edit;
+    put("edit.auto_compact", ed.auto_compact.key().into());
+    put("edit.live_collision", ed.live_collision.into());
+    put("edit.snap", ed.snap.into());
+    put("edit.snap_distance_px", i64::from(ed.snap_distance_px).into());
+    put("edit.magnetic_drop", ed.magnetic_drop.into());
+    put("edit.nudge_mm", ed.nudge_mm.into());
+    put("edit.rotate_step_deg", ed.rotate_step_deg.into());
+    put(
+        "edit.respect_rotation_rules",
+        ed.respect_rotation_rules.into(),
+    );
     put("view.color_by", json_str(&v.color_by));
     put("view.show_ids", v.show_ids.into());
     put("view.show_machine_origin", v.show_machine_origin.into());
