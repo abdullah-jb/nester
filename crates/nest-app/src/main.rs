@@ -4,14 +4,22 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod batch;
 mod comfort_ui;
 mod dialogs;
 mod i18n;
 mod icons;
 mod importer;
 mod machine;
+mod paste_dialog;
+mod persist;
 mod presets;
+mod scene;
 mod settings_search;
+mod sheet_canvas;
+mod theme;
+mod view;
+mod widgets;
 mod wizard;
 
 use app::App;

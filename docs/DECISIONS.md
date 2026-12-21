@@ -673,3 +673,25 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 - A result is marked outdated by comparing the job with the one that was nested (`Job::same_layout_inputs`), so undoing a change clears the mark.
 - Import, checking and export run as `TaskManager` tasks; cancelling the import dialog stops reading files.
 - The library database is opened at start (`App.store`) with the daily backup; the app runs without it if it cannot be opened.
+
+## ADR-081 — Spreadsheet paste maps columns first; batch edit is one command (2026-12-21)
+
+- Pasting shows a preview where each column is given a meaning (name, quantity, priority, material). "Don't ask again" stores the mapping (`paste_mapping`) and applies it to later pastes with the same number of columns; a paste it matches nothing in asks again.
+- Rows are matched to parts by name only; unmatched rows and unknown materials are counted, never guessed.
+- Ctrl/Shift click selects several parts; each batch edit or paste is a single `Command::Batch`, so one undo reverts it.
+
+---
+
+## ADR-100 — Settings search, presets, first-run wizard and machine page (T4.5, T4.8)
+
+**Status:** Accepted · **Date:** 2026-12-22 · **Deciders:** Claude (owner asked to finish the plan; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Search | A list of the settings rows (`settings_search.rs`) matched in the current language and in English, ignoring Arabic spelling variants; a test fails when a settings row is missing from the list. A result opens its page | No rewrite of the settings window; rows of features that are off are not found (R1) |
+| Presets | Stored in `settings.json` (user presets only; built-ins are in the code). Using one sets the open job's `nest.*` values to the App defaults plus the preset, as one undo step. The App defaults are not changed. The preset shown as "in use" is the one whose values the job has | Switching presets cannot leave values behind; settings export carries the presets; no database migration |
+| Preset limits | `import.*` and `export.*` keys in a `.nestpreset` file are kept but not applied yet | A hidden export layer would override what the export dialog shows |
+| Machine page | One machine (laser, D5). The page edits the `export.*` values that describe it: DXF version, contours, zero point, output rotation, layer names, sheet outline, parts as blocks. These moved from the Export page | One source of truth for the export format; named profiles come with the router |
+| Wizard | Shown when `settings.json` does not exist: language, sheet size, material, Simple/Advanced; "Skip" writes the defaults. Can be run again from Settings | §4.5 |
+| Units | `general.units` (inch) is not offered: no screen converts units yet | A switch that does nothing would mislead |
+

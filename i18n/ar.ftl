@@ -189,14 +189,10 @@ toast-no-dxf = ما لقيت ملفات DXF هناك.
 toast-nothing-to-nest = ما في إشي للتعشيق. استورد قطع أول.
 toast-nest-done = خلص: { $sheets } صفائح، استغلال { $util } %.
 toast-paste-none = ولا سطر من اللي لصقته طابق اسم قطعة. انسخ عمودين من Excel: اسم القطعة والكمية.
-toast-paste-qty =
-    تم تعديل { $n } { $n ->
-        [one] كمية
-       *[other] كميات
-    }{ $missed ->
-        [0] .
-       *[other] ، و{ $missed } سطر ما طابق.
-    }
+toast-paste-qty = القطع المعدّلة: { $n }{ $missed ->
+    [0] .
+   *[other] ؛ أسطر غير مطابقة: { $missed }.
+}
 toast-improve-none = ما لقيت نتيجة أحسن. النتيجة الحالية باقية.
 toast-nest-failed = التعشيق ما قدر يبلش: { $e }
 toast-invalid = الفحص الدقيق لقى { $n } مشاكل. التصدير ممنوع لحد ما تنحل.
@@ -454,3 +450,24 @@ toast-settings-imported = انستوردت الإعدادات.
 toast-prompts-reset = الأسئلة اللي سكّتّها رح ترجع تنسأل.
 toast-file-failed = ما قدرنا نستخدم الملف: { $e }
 search-open = افتح
+
+## Paste from a spreadsheet
+paste-title = لصق من جدول
+paste-help = حدّد شو في بكل عمود. الأسطر بتنربط بالقطع حسب الاسم.
+paste-header = السطر الأول عناوين
+paste-remember = لا تسألني مرة تانية للصق بنفس الأعمدة
+paste-matches = أسطر مطابقة: { $n }. غير مطابقة: { $missed }.
+paste-apply = تطبيق
+col-ignore = غير مستخدم
+col-name = اسم القطعة
+col-qty = الكمية
+col-priority = الأولوية
+col-material = المادة
+
+## Batch edit
+batch-selected = القطع المحددة: { $n }
+batch-apply = طبّق على القطع المحددة
+batch-all = الكل
+batch-clear = إلغاء التحديد
+batch-help = ‏Ctrl+نقرة بتضيف قطعة، وShift+نقرة بتحدد مجموعة متتالية.
+search-title = نتائج البحث

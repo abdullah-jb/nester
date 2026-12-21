@@ -579,13 +579,20 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             col.into()
         }
     };
+    let searching = !app.comfort.query.trim().is_empty();
+    let title = if searching {
+        c.tr("search-title")
+    } else {
+        c.tr(tab.key())
+    };
     let header = row![
-        strong(c.tr(tab.key()), theme::FONT_XL),
+        strong(title, theme::FONT_XL),
         Space::new().width(Length::Fill),
+        // saved presets are the user's work: there is nothing to reset on that page
         text_button(
             c,
             c.tr("settings-reset-page"),
-            Some(Message::ResetPage(tab)),
+            (!searching && tab != Tab::Presets).then_some(Message::ResetPage(tab)),
             Btn::Ghost
         ),
         mini_button(c, icons::X, Message::CloseModal, t.muted, c.tr("close")),

@@ -45,6 +45,11 @@ Export is blocked if it finds a problem (you can turn this off in Settings; a pe
 - **Features** page: switch off what you do not use. A switched-off feature disappears completely; its data is kept.
 - Language (English / العربية) and light or dark theme are in the toolbar.
 
+- **First start:** a short wizard (language, sheet size, material, Simple/Advanced). "Skip" keeps the defaults; run it again from Settings → General.
+- **Search:** type in the box above the settings pages (English or Arabic).
+- **Presets:** pick Fast / Normal / Max quality / Overnight on the quick bar, or save the current job's settings under a name on the Presets page and export it as a `.nestpreset` file.
+- **Machine:** DXF version, layer names, zero point and output rotation.
+
 ## 7. Keyboard shortcuts
 | Key | Action |
 |---|---|

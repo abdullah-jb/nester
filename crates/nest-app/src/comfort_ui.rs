@@ -154,6 +154,7 @@ impl App {
             Msg::Wizard(m) => self.wizard_message(m),
             Msg::ResetPrompts => {
                 self.settings.import.dialog_only_when_needed = false;
+                self.settings.paste_mapping = None;
                 self.save_settings();
                 self.say("toast-prompts-reset");
             }
