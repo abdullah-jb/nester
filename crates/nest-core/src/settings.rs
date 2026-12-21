@@ -491,8 +491,8 @@ pub struct AppSettings {
     pub default_sheet: SheetSize,
     /// Settings pinned to the quick bar (keys), in order.
     pub quick_bar: Vec<String>,
-    /// The preset chosen last (its id); it takes part in import and export.
-    pub active_preset: Option<String>,
+    /// Presets the user saved or imported (built-in ones are in the code).
+    pub presets: Vec<crate::layers::Preset>,
     /// Recent files and folders (newest first).
     pub recent: Vec<String>,
     /// Remembered window and panel layout.
@@ -531,7 +531,8 @@ impl Default for Layout {
 }
 
 /// Quick-bar keys that can be pinned (PLAN §4.5).
-pub const QUICK_KEYS: [&str; 8] = [
+pub const QUICK_KEYS: [&str; 9] = [
+    "preset",
     "material",
     "sheet",
     "rotation",
@@ -561,11 +562,11 @@ impl Default for AppSettings {
                 length_mm: 3000.0,
                 width_mm: 1500.0,
             },
-            quick_bar: ["material", "sheet", "rotation", "quality"]
+            quick_bar: ["preset", "material", "sheet", "rotation", "quality"]
                 .into_iter()
                 .map(String::from)
                 .collect(),
-            active_preset: None,
+            presets: Vec::new(),
             recent: Vec::new(),
             layout: Layout::default(),
             unknown: serde_json::Map::new(),
@@ -628,6 +629,9 @@ impl AppSettings {
             if !valid_layer_name(name) {
                 *name = default.into();
             }
+        }
+        for p in &mut self.presets {
+            p.builtin = false;
         }
         self.quick_bar.retain(|k| QUICK_KEYS.contains(&k.as_str()));
         self.recent.truncate(10);

@@ -51,15 +51,16 @@ fn set<T: DeserializeOwned>(o: &Overrides, key: &str, to: &mut T) {
     }
 }
 
-/// The App settings with the preset's values on top (a copy; `app` is not changed). Use it where the
-/// preset must take part, e.g. import and export options.
-pub fn with_preset(app: &AppSettings, preset: &Preset) -> AppSettings {
-    let mut s = app.clone();
+/// Gives the job the App defaults with the preset's `nest.*` values on top. Items, material, sheet,
+/// spacing and seed are not touched.
+///
+/// The App settings are never overwritten, so switching presets cannot leave a value behind. The
+/// `import.*` and `export.*` keys a preset file may carry are kept in the file but not applied yet.
+pub fn apply_to_job(app: &AppSettings, preset: &Preset, job: &mut Job) {
     // keep only what a preset may hold, with a valid value
     let mut o = Overrides::new();
     o.merge_from(LayerKind::Preset, &preset.settings);
-
-    let n = &mut s.nest;
+    let mut n = app.nest.clone();
     set(&o, "nest.rotation", &mut n.rotation);
     set(&o, "nest.rotation_custom_deg", &mut n.rotation_custom_deg);
     set(&o, "nest.smart_angles", &mut n.smart_angles);
@@ -73,56 +74,39 @@ pub fn with_preset(app: &AppSettings, preset: &Preset) -> AppSettings {
         n.compact_last_sheet = v == "compact";
     }
 
-    let i = &mut s.import;
-    set(&o, "import.arranged_file", &mut i.arranged_file);
-    set(&o, "import.auto_fix", &mut i.auto_fix);
-    set(&o, "import.dedupe_in_file", &mut i.dedupe_in_file);
-    set(&o, "import.sheet_border", &mut i.sheet_border);
-    set(&o, "import.open_paths", &mut i.open_paths);
-    set(&o, "import.qty_from_filename", &mut i.qty_from_filename);
-    set(&o, "import.join_tolerance_mm", &mut i.join_tolerance_mm);
-    set(&o, "import.gap_close_max_mm", &mut i.gap_close_max_mm);
-
-    let e = &mut s.export;
-    set(&o, "export.file_pattern", &mut e.file_pattern);
-    set(&o, "export.dxf_version", &mut e.dxf_version);
-    set(&o, "export.contours", &mut e.contours);
-    if let Some(v) = get::<String>(&o, "export.text") {
-        e.text = v == "keep";
-    }
-    if let Some(v) = get::<String>(&o, "export.sheet_border") {
-        e.sheet_border = v == "layer";
-    }
-    set(&o, "export.origin", &mut e.origin);
-    set(&o, "export.parts_as_blocks", &mut e.parts_as_blocks);
-    set(&o, "export.layer_cut", &mut e.layer_cut);
-    set(&o, "export.layer_mark", &mut e.layer_mark);
-    set(&o, "export.layer_sheet", &mut e.layer_sheet);
-    if let Some(v) = get::<String>(&o, "export.rotate_output") {
-        e.rotate_output = v.parse().unwrap_or(0);
-    }
-    s.sanitize();
-    s
-}
-
-/// Gives the job the App defaults with the preset on top (`None` = the App defaults alone). Items,
-/// material, sheet, spacing and seed are not touched.
-pub fn apply_to_job(app: &AppSettings, preset: Option<&Preset>, job: &mut Job) {
-    let s = match preset {
-        Some(p) => with_preset(app, p),
-        None => app.clone(),
-    };
-    let n = s.nest;
     job.rotation = n.rotation;
     job.rotation_custom_deg = n.rotation_custom_deg;
     job.smart_angles = n.smart_angles;
-    job.mirror = n.mirror && s.features.mirror;
+    job.mirror = n.mirror && app.features.mirror;
     job.quality = n.quality;
     job.time_limit_s = n.time_limit_s;
     job.objective = n.objective;
     job.compact_last_sheet = n.compact_last_sheet;
     job.pair_clustering = n.pair_clustering;
     job.pair_min_qty = n.pair_min_qty;
+}
+
+/// The first preset whose values the job has now (so a hand-changed job shows no preset).
+pub fn matching_preset<'a>(
+    app: &AppSettings,
+    presets: &'a [Preset],
+    job: &Job,
+) -> Option<&'a Preset> {
+    let mut probe = job.clone();
+    presets.iter().find(|p| {
+        apply_to_job(app, p, &mut probe);
+        probe == *job
+    })
+}
+
+/// Reads a file written by "Export all settings". Any other JSON is refused, because reading it
+/// would silently give the defaults.
+pub fn settings_from_export(text: &str) -> Result<AppSettings, String> {
+    let v: Value = serde_json::from_str(text).map_err(|e| e.to_string())?;
+    if !(v.get("general").is_some() && v.get("nest").is_some() && v.get("export").is_some()) {
+        return Err("not a Nest settings file".into());
+    }
+    AppSettings::from_json(text)
 }
 
 /// The job's run settings as preset values ("Save current as preset").
@@ -157,7 +141,7 @@ mod tests {
     use super::*;
     use crate::library::Quality;
     use crate::model::builtin_presets;
-    use crate::settings::{DxfVersionChoice, Rotation};
+    use crate::settings::Rotation;
 
     fn preset(name: &str) -> Preset {
         builtin_presets()
@@ -181,10 +165,10 @@ mod tests {
         let mut app = AppSettings::default();
         app.nest.rotation = Rotation::Step5;
         let mut job = Job::new(&app);
-        apply_to_job(&app, Some(&preset("Overnight")), &mut job);
+        apply_to_job(&app, &preset("Overnight"), &mut job);
         assert_eq!(job.quality, Quality::Deep);
         assert_eq!(job.time_limit_s, 8 * 3600);
-        apply_to_job(&app, Some(&preset("Fast")), &mut job);
+        apply_to_job(&app, &preset("Fast"), &mut job);
         assert_eq!(job.quality, Quality::Fast);
         assert_eq!(job.time_limit_s, 0, "the Overnight limit must not stick");
         assert_eq!(job.rotation, Rotation::Step5);
@@ -202,28 +186,45 @@ mod tests {
         assert!(skipped.is_empty());
         let p = Preset::from_file(&p.to_file()).unwrap();
         let mut other = Job::new(&app);
-        apply_to_job(&app, Some(&p), &mut other);
+        apply_to_job(&app, &p, &mut other);
         assert_eq!(other.rotation, Rotation::Step1);
         assert!(!other.compact_last_sheet);
         assert_eq!(other.time_limit_s, 90);
     }
 
     #[test]
-    fn export_values_and_bad_values() {
+    fn bad_values_are_ignored_and_the_match_follows_the_job() {
         let app = AppSettings::default();
         let p = Preset {
             id: "x".into(),
             name: "x".into(),
             builtin: false,
             settings: serde_json::from_value(json!({
-                "export.dxf_version": "R12",
                 "nest.quality": "bogus",
+                "nest.rotation": "step5",
                 "spacing.part_mm": 9.0
             }))
             .unwrap(),
         };
-        let s = with_preset(&app, &p);
-        assert_eq!(s.export.dxf_version, DxfVersionChoice::R12);
-        assert_eq!(s.nest.quality, Quality::Normal);
+        let mut job = Job::new(&app);
+        apply_to_job(&app, &p, &mut job);
+        assert_eq!(job.quality, Quality::Normal);
+        assert_eq!(job.rotation, Rotation::Step5);
+        assert_eq!(job.spacing, None);
+        let all = [preset("Fast"), p];
+        assert_eq!(
+            matching_preset(&app, &all, &job).map(|p| &*p.name),
+            Some("x")
+        );
+        job.rotation = Rotation::Step1;
+        assert_eq!(matching_preset(&app, &all, &job), None);
+    }
+
+    #[test]
+    fn only_settings_exports_are_imported() {
+        let app = AppSettings::default();
+        assert_eq!(settings_from_export(&app.to_json()).unwrap(), app);
+        assert!(settings_from_export("{}").is_err());
+        assert!(settings_from_export("nope").is_err());
     }
 }

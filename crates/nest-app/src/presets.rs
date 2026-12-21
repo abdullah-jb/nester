@@ -35,10 +35,18 @@ pub enum Effect {
 
 #[derive(Default)]
 pub struct State {
-    /// Built-in and user presets, as stored.
+    /// Built-in presets, then the user's (a copy of `AppSettings::presets`).
     pub list: Vec<Preset>,
     /// The name being typed.
     pub name: String,
+}
+
+/// The name to show: built-in presets are translated.
+pub fn display_name(c: Ctx, p: &Preset) -> String {
+    match p.id.strip_prefix("builtin-preset-") {
+        Some(id) => c.tr(&format!("preset-name-{id}")),
+        None => p.name.clone(),
+    }
 }
 
 impl State {
@@ -95,7 +103,7 @@ pub fn page<'a>(state: &'a State, c: Ctx<'a>, active: Option<&str>) -> Element<'
     let mut col = column![muted(c, c.tr("preset-help"))].spacing(theme::S2);
     for p in &state.list {
         let is_active = active == Some(p.id.as_str());
-        let mut r = row![text(p.name.clone()).size(theme::FONT_M)]
+        let mut r = row![text(display_name(c, p)).size(theme::FONT_M)]
             .spacing(theme::S2)
             .align_y(Alignment::Center);
         if p.builtin {

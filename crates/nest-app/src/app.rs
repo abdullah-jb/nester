@@ -67,6 +67,8 @@ pub enum Tab {
     Nesting,
     Import,
     Export,
+    Machine,
+    Presets,
     View,
     Features,
     Materials,
@@ -75,11 +77,13 @@ pub enum Tab {
 }
 
 impl Tab {
-    pub const ALL: [Tab; 9] = [
+    pub const ALL: [Tab; 11] = [
         Tab::General,
         Tab::Nesting,
         Tab::Import,
         Tab::Export,
+        Tab::Machine,
+        Tab::Presets,
         Tab::View,
         Tab::Features,
         Tab::Materials,
@@ -93,6 +97,8 @@ impl Tab {
             Tab::Nesting => "tab-nesting",
             Tab::Import => "tab-import",
             Tab::Export => "tab-export",
+            Tab::Machine => "tab-machine",
+            Tab::Presets => "tab-presets",
             Tab::View => "tab-view",
             Tab::Features => "tab-features",
             Tab::Materials => "tab-materials",
@@ -208,6 +214,8 @@ pub enum Message {
     PinQuick(String, bool),
     ResetPage(Tab),
     ResetAll,
+    /// Search, presets, machine, wizard and settings files (see `comfort_ui`).
+    Comfort(crate::comfort_ui::Msg),
     // general
     ToggleMode,
     ToggleLang,
@@ -390,12 +398,14 @@ pub struct App {
     pub validating: bool,
     pub window: Size,
     pub fit_pending: bool,
+    pub comfort: crate::comfort_ui::State,
 }
 
 const SCENE_INTERVAL: Duration = Duration::from_millis(250);
 
 impl App {
     pub fn new() -> (App, Task<Message>) {
+        let first_run = persist::path().is_some_and(|p| !p.exists());
         let (settings, problem) = persist::load();
         let tokens = tokens_for(&settings);
         let job = Job::new(&settings);
@@ -440,6 +450,7 @@ impl App {
             validating: false,
             window: Size::new(settings.layout.window.0, settings.layout.window.1),
             fit_pending: true,
+            comfort: crate::comfort_ui::State::new(&settings, first_run),
             settings,
         };
         if let Some(p) = problem {
@@ -474,7 +485,7 @@ impl App {
         self.i18n.t(k)
     }
 
-    fn save_settings(&mut self) {
+    pub(crate) fn save_settings(&mut self) {
         if let Err(e) = persist::save(&self.settings) {
             let m = self.i18n.ta("toast-settings-save", &[("e", e.into())]);
             self.toast(ToastKind::Error, m, None);
@@ -1618,6 +1629,10 @@ impl App {
                         s.default_sheet = d.default_sheet;
                     }
                     Tab::QuickBar => s.quick_bar = d.quick_bar,
+                    Tab::Machine => {
+                        self.comfort.machine.update(crate::machine::Msg::Reset, s);
+                    }
+                    Tab::Presets => {}
                 }
                 self.bufs.clear();
                 self.i18n.lang = self.settings.general.language;
@@ -1626,13 +1641,18 @@ impl App {
             }
             Message::ResetAll => {
                 let recent = std::mem::take(&mut self.settings.recent);
+                // saved presets are the user's work, not settings to reset (R2)
+                let presets = std::mem::take(&mut self.settings.presets);
                 self.settings = AppSettings::default();
                 self.settings.recent = recent;
+                self.settings.presets = presets;
+                self.comfort.machine.clear();
                 self.bufs.clear();
                 self.i18n.lang = self.settings.general.language;
                 self.tokens = tokens_for(&self.settings);
                 self.settings_changed();
             }
+            Message::Comfort(m) => return self.comfort_update(m),
             Message::ToggleMode => {
                 self.settings.general.ui_mode = match self.settings.general.ui_mode {
                     UiMode::Simple => UiMode::Advanced,
@@ -1687,7 +1707,7 @@ impl App {
         Task::none()
     }
 
-    fn settings_changed(&mut self) {
+    pub(crate) fn settings_changed(&mut self) {
         self.save_settings();
         if self.canvas_mode == CanvasMode::Parts {
             self.rebuild_scene();
@@ -1900,6 +1920,14 @@ impl App {
     }
 
     fn on_key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Message> {
+        if self.comfort.wizard.is_some() && self.import.is_none() {
+            return match key.as_ref() {
+                Key::Named(Named::Escape) => {
+                    self.comfort_update(crate::comfort_ui::Msg::Wizard(crate::wizard::Msg::Skip))
+                }
+                _ => Task::none(),
+            };
+        }
         let ctrl = mods.command();
         let msg = match key.as_ref() {
             Key::Named(Named::Escape) => {
@@ -2017,7 +2045,7 @@ impl App {
     }
 }
 
-fn tokens_for(s: &AppSettings) -> Tokens {
+pub(crate) fn tokens_for(s: &AppSettings) -> Tokens {
     match s.general.theme {
         ThemeChoice::Light => theme::LIGHT,
         ThemeChoice::Dark => theme::DARK,

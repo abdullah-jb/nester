@@ -4,25 +4,14 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod comfort_ui;
 mod dialogs;
 mod i18n;
 mod icons;
 mod importer;
-// wired into the app once the shared wiring branch is in (T4.5, T4.8)
-#[allow(dead_code)]
 mod machine;
-mod persist;
-#[allow(dead_code)]
 mod presets;
-mod scene;
-#[allow(dead_code)]
 mod settings_search;
-mod sheet_canvas;
-mod theme;
-mod tsv;
-mod view;
-mod widgets;
-#[allow(dead_code)]
 mod wizard;
 
 use app::App;
