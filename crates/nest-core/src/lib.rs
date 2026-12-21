@@ -7,6 +7,7 @@
 pub mod comfort;
 pub mod commands;
 pub mod crash;
+pub mod edit;
 pub mod i18n;
 pub mod job;
 pub mod layers;

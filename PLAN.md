@@ -1428,8 +1428,13 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [x] T2.8 · [x] T2.9 · [x] T2.10 · [ ] T2.11 (M1: built, waiting for owner check)
 **Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [x] T3.4 · [x] T3.5 · [x] T3.6 · [x] T3.7 · [x] T3.8 · [x] T3.9
 **Phase 4** — [ ] T4.0 (skipped at owner request, ADR-031) · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate (T4.1–T4.7 first pass built, waiting for owner check)
+<<<<<<< HEAD
 **Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
 **Phase 6** — [x] T6.1 · [ ] T6.2 (partly) · [ ] T6.3 (partly) · [x] T6.4 · [x] T6.5 · [x] T6.6 · [ ] gate (waiting for owner check on Windows)
+=======
+**Phase 5** — [x] T5.1 · [x] T5.2 · [x] T5.3 · [x] T5.4 · [x] T5.5 · [x] T5.6 · [x] T5.7 · [x] T5.8 · [ ] gate (built, waiting for owner check)
+**Phase 6** — [ ] T6.1 · [ ] T6.2 · [ ] T6.3 · [ ] T6.4 · [ ] T6.5 · [ ] gate
+>>>>>>> origin/claude/project-thread-vjqxkx
 **Phase 7** — [ ] T7.1 · [ ] T7.2 · [ ] T7.3 · [ ] T7.4
 
 **Notes log**
@@ -1478,6 +1483,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-22 · T4.5 (not ticked) · "changed" marker + reset on every settings row and "this job" on the quick bar, inch units (display and typing) and decimals, and the settings that had no effect: import tolerances, default units, layer rules, hidden layers, text, auto-orient, quantity pattern, start corner, fill direction, priority first, overwrite (ask/replace/keep both), check tolerance, shape cache, free core, thumbnails. Material renames now follow into the job. Open: reopen last + autosave (saving/opening jobs), spacing halo (canvas), combined export layout, splines as polylines, GPU/render quality. ADR-101.
 - 2026-12-22 · Plan edit (owner request, no code) · Detailed the parts library (§11.10, new T6.6, S18) and the gap filler (§9.1, F1.1–F1.4, S19), with their settings, planned schema additions, and edge cases. Phase order unchanged.
 
+- 2026-12-21 · T5.1–T5.8 · Manual editing (ADR-070): `nest-core/src/edit.rs` + canvas gestures, edit panel, keys, history list, edit.* settings. T5.5 places from the Unplaced list; dragging from the parts library waits for T6.1. Shortcuts are not remappable yet.
 ---
 
 ## 19. Out of scope (for now)
@@ -1611,9 +1617,12 @@ Each line needs a corpus file or a test (§14.2).
 - **Encoding:** before AutoCAD 2007 (`$ACADVER` < `AC1021`) text uses `$DWGCODEPAGE` (e.g. `ANSI_1252`, `ANSI_1256` for Arabic); 2007 and later use UTF-8.
 - **Writing:** R12 has no LWPOLYLINE (use POLYLINE/VERTEX with bulges); R2000 requires handles and owner references (the library or our writer must produce them); write coordinates with at least 6 decimals.
 - **Axes:** world is Y-up like DXF; only the screen flips Y.
+<<<<<<< HEAD
 - 2026-12-21 · T6.1 · Library screen: search, filters, sorting, grid and table, built-in views, category tree, tags, thumbnails, add by double-click or drag to the job panel, archive; ADR-050. Not yet: drag to the canvas.
 - 2026-12-21 · T6.2 · Partly: dedupe prompt on import, code and notes, replace drawing (new revision). Not yet: item-level overrides, revision history, "Update and re-validate".
 - 2026-12-21 · T6.3 · Partly: save (Ctrl+S), search, open, rename, duplicate, archive, repeat ×N, export again. Not yet: version list, setting "sent".
 - 2026-12-21 · T6.4 · Mark sheets cut, then nest what is left.
 - 2026-12-21 · T6.5 · Back up, restore, `.nestpkg` export and import, settings export and import.
 - 2026-12-21 · T6.6 · Categories, tags, rename one and many, batch edit, duplicate, export, permanent delete, add straight to the library, quick add (Ctrl+L).
+=======
+>>>>>>> origin/claude/project-thread-vjqxkx

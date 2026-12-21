@@ -666,6 +666,22 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Run | Nest freezes a plan (items, names, geometry) so edits during a run do not change it; edits after a result mark it stale (banner); Improve runs again with a new seed and keeps the better result; exact validation runs after every run and gates export | R8, R9, PLAN §11.6 |
 | Not yet done | TSV paste and batch edit (T4.4), settings search/export/import, presets UI and first-run wizard (T4.5), lock/move editing on the canvas, editors for machine profile (T4.8) | Next pass, after the owner's first check |
 
+---
+
+## ADR-070 — Manual editing core (T5.1–T5.8)
+
+**Status:** Accepted · **Date:** 2026-12-21 · **Deciders:** Claude (owner asked to finish the plan; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Where | `nest-core/src/edit.rs`: every operation is `Solution → Solution`, no UI | One undoable step per edit, testable headless |
+| Repeated sheets | An edit changes one physical sheet: it keeps its index with `repeat = 1`, the other copies follow it. A lock applies to all copies | Moving one part must not silently change the other sheets to be cut |
+| Invalid positions | Dragging uses magnetic drop or refuses; arrow nudges may overlap (red, and export stays blocked) | PLAN §11.4; nudging through a neighbour is a normal way to get to the other side |
+| Contact and snapping | The engine's conservative shapes and exact sweeps | An edited part is never closer than the spacing, so it passes the validator; the gap can exceed the spacing by a few hundredths of a mm |
+| Partial re-nest | Kept parts become engine `FixedSheet`s; the user's lock flags are restored afterwards | Locked parts never move |
+
+---
+
 ## ADR-080 — The GUI edits the job only through core commands (2026-12-21)
 
 - `App.doc` (job + layout) and `App.history` replace the GUI's own `Vec<Job>` undo stacks; `App::exec` is the one entry point for changes. `Command::Batch` groups several commands into one undo step.
@@ -673,6 +689,15 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 - A result is marked outdated by comparing the job with the one that was nested (`Job::same_layout_inputs`), so undoing a change clears the mark.
 - Import, checking and export run as `TaskManager` tasks; cancelling the import dialog stops reading files.
 - The library database is opened at start (`App.store`) with the daily backup; the app runs without it if it cannot be opened.
+
+## ADR-071 — Manual editing in the GUI (2026-12-21)
+
+- Canvas gestures and keys produce one `Command::EditResult` each, so every edit is one undo step; the history list jumps with `History::jump_to`.
+- In the Sheets view a left drag on empty space draws a selection box; panning is middle drag or Space + drag.
+- A rotated or mirrored part that no longer fits takes the nearest free place (with magnetic drop on), else stays and shows as an error.
+- Improve with locked parts, and every partial re-nest, send the kept parts to the engine as fixed sheets built from today's job, so added quantities are placed too. "Re-nest sheet" re-places that sheet's parts and may use free room on other sheets.
+- Nest (F5) starts from scratch, locked parts included; it can be undone.
+- Edit settings live in the edit panel of the properties column.
 
 ## ADR-081 — Spreadsheet paste maps columns first; batch edit is one command (2026-12-21)
 
