@@ -290,14 +290,23 @@ impl SheetState {
         out.clear();
         let c = self.container();
         let f = &self.frame;
+        let sf = f.fill_len(&s.bbox);
+        let sc = f.cross_len(&s.bbox);
+        let cl = f.cross_len(&c);
         out.push(f.offset_for(&s.bbox, &c, 1, 1));
+        // the far cross side of the sheet (gravity then pulls the shape back if there is room)
+        out.push(f.offset_for(&s.bbox, &c, 1, cl - sc - 1));
         for p in &self.placed {
             if let Some((ps, at)) = self.index.get(p.key) {
                 let r = ps.bbox.offset(at.x, at.y);
                 let (fnear, ffar) = f.fill_span(&r, &c);
                 let (cnear, cfar) = f.cross_span(&r, &c);
+                // beside: near-aligned and far-aligned along the other axis
                 out.push(f.offset_for(&s.bbox, &c, ffar + 1, cnear));
+                out.push(f.offset_for(&s.bbox, &c, ffar + 1, cfar - sc));
+                // above: near-aligned and far-aligned along the fill axis
                 out.push(f.offset_for(&s.bbox, &c, fnear, cfar + 1));
+                out.push(f.offset_for(&s.bbox, &c, ffar - sf, cfar + 1));
             }
         }
         // coarse grid over the used region (holes left behind), or the whole sheet while it is empty
@@ -307,7 +316,6 @@ impl SheetState {
             } else {
                 self.used
             };
-            let cl = f.cross_len(&c);
             for i in 0..GRID_SAMPLES {
                 for j in 0..GRID_SAMPLES {
                     out.push(f.offset_for(
@@ -416,7 +424,7 @@ impl SheetState {
             return ranked;
         }
         let mut cands = Vec::new();
-        let mut free: Vec<(Score, usize, IP)> = Vec::new();
+        let mut scored: Vec<(Score, usize, IP)> = Vec::new();
         let mut pool: Vec<(Score, usize, IP)> = Vec::new();
         let c = self.container();
         for (pi, ps) in poses.iter().enumerate() {
@@ -429,14 +437,21 @@ impl SheetState {
                 continue;
             }
             self.candidates(s, &mut cands);
-            free.clear();
-            for &at in &cands {
-                if !self.index.collides(s, at, &[]) {
-                    free.push((self.score(s, at), pi, at));
+            // score first (cheap), then test collisions best first and stop once enough are free: the
+            // same result as testing every candidate and keeping the best free ones
+            scored.clear();
+            scored.extend(cands.iter().map(|&at| (self.score(s, at), pi, at)));
+            scored.sort_unstable();
+            let mut kept = 0;
+            for &cand in &scored {
+                if kept == GRAVITY_PER_POSE {
+                    break;
+                }
+                if !self.index.collides(s, cand.2, &[]) {
+                    pool.push(cand);
+                    kept += 1;
                 }
             }
-            free.sort_unstable();
-            pool.extend(free.iter().take(GRAVITY_PER_POSE));
         }
         pool.sort_unstable();
         for &(_, pi, at) in pool.iter().take(GRAVITY_CANDIDATES) {
