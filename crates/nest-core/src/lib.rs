@@ -12,6 +12,7 @@ pub mod layers;
 pub mod library;
 pub mod library_ops;
 pub mod model;
+pub mod paste;
 pub mod project;
 pub mod recovery;
 pub mod settings;

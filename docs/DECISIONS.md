@@ -673,3 +673,9 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 - A result is marked outdated by comparing the job with the one that was nested (`Job::same_layout_inputs`), so undoing a change clears the mark.
 - Import, checking and export run as `TaskManager` tasks; cancelling the import dialog stops reading files.
 - The library database is opened at start (`App.store`) with the daily backup; the app runs without it if it cannot be opened.
+
+## ADR-081 — Spreadsheet paste maps columns first; batch edit is one command (2026-12-21)
+
+- Pasting shows a preview where each column is given a meaning (name, quantity, priority, material). "Don't ask again" stores the mapping (`paste_mapping`) and applies it to later pastes with the same number of columns; a paste it matches nothing in asks again.
+- Rows are matched to parts by name only; unmatched rows and unknown materials are counted, never guessed.
+- Ctrl/Shift click selects several parts; each batch edit or paste is a single `Command::Batch`, so one undo reverts it.

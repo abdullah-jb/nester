@@ -155,6 +155,11 @@ mod tests {
                 .map(|o| format!("objective-{}", o.key())),
         );
         dynamic.extend(AutoMode::ALL.iter().map(|a| format!("auto-{}", a.key())));
+        dynamic.extend(
+            nest_core::paste::Role::ALL
+                .iter()
+                .map(|r| format!("col-{}", r.key())),
+        );
         dynamic.extend(["cut", "mark", "ignore"].map(|r| format!("role-{r}")));
         dynamic.extend(
             QUICK_KEYS

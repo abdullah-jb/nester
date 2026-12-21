@@ -1,8 +1,10 @@
 //! Application state, messages and update logic.
 
+use crate::batch::BatchMsg;
 use crate::i18n::I18n;
 use crate::importer::{ImportFile, ImportMsg, ImportSession};
 use crate::library_ui::{LibMsg, LibraryState};
+use crate::paste_dialog::{PasteMsg, PasteState};
 use crate::persist;
 use crate::scene::{Camera, ItemGeo, Scene};
 use crate::sheet_canvas::{CanvasCache, CanvasMsg};
@@ -22,7 +24,7 @@ use nest_engine::optimize::CancelToken;
 use nest_engine::problem::UnplacedReason;
 use nest_engine::solution::Solution;
 use nest_engine::validate::ValidationReport;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError};
@@ -47,6 +49,8 @@ pub enum Field {
     JobName,
     Customer,
     Filter,
+    BatchQty,
+    BatchPriority,
     MatName(usize),
     MatThk(usize),
     MatDensity(usize),
@@ -109,6 +113,7 @@ pub enum Modal {
     Settings(Tab),
     Export,
     Shortcuts,
+    Paste,
 }
 
 /// What the canvas shows.
@@ -157,8 +162,8 @@ pub enum Message {
     ItemMaterial(u64, Option<String>),
     ItemGrain(u64, GrainChoice),
     ClearJob,
-    PasteQty,
-    PastedQty(Option<String>),
+    Paste(PasteMsg),
+    Batch(BatchMsg),
     // fields
     Edit(Field, String),
     // quick bar / job settings
@@ -376,6 +381,11 @@ pub struct App {
     pub geo: Vec<Arc<ItemGeo>>,
     pub bufs: HashMap<Field, String>,
     pub selected: Option<u64>,
+    /// Parts selected together for batch edit (Ctrl/Shift click).
+    pub multi: BTreeSet<u64>,
+    /// Keyboard modifiers held right now.
+    pub mods: keyboard::Modifiers,
+    pub paste: Option<PasteState>,
     pub result: Option<NestResult>,
     pub stale: bool,
     pub run: Option<Running>,
@@ -427,6 +437,9 @@ impl App {
             geo: Vec::new(),
             bufs: HashMap::new(),
             selected: None,
+            multi: BTreeSet::new(),
+            mods: keyboard::Modifiers::default(),
+            paste: None,
             result: None,
             stale: false,
             run: None,
@@ -486,55 +499,6 @@ impl App {
             let m = self.i18n.ta("toast-settings-save", &[("e", e.into())]);
             self.toast(ToastKind::Error, m, None);
         }
-    }
-
-    /// Applies quantities pasted from a spreadsheet (see `tsv`).
-    fn apply_qty_paste(&mut self, text: &str) {
-        let parsed = crate::tsv::parse(text);
-        let mut updates: Vec<(u64, u32)> = Vec::new();
-        let mut unmatched = 0usize;
-        for row in &parsed.rows {
-            let hits: Vec<u64> = self
-                .doc
-                .job
-                .items
-                .iter()
-                .filter(|i| crate::tsv::key(&i.name) == row.key)
-                .map(|i| i.uid)
-                .collect();
-            if hits.is_empty() {
-                unmatched += 1;
-            }
-            updates.extend(hits.into_iter().map(|u| (u, row.qty)));
-        }
-        let missed = unmatched + parsed.skipped;
-        if updates.is_empty() {
-            let text = self
-                .i18n
-                .ta("toast-paste-none", &[("missed", missed.into())]);
-            self.toast(ToastKind::Warning, text, None);
-            return;
-        }
-        // one undo step for the whole paste
-        let mut commands = Vec::new();
-        for (uid, qty) in updates {
-            commands.extend(self.item_cmd(uid, ItemEdit::Qty(qty)));
-            self.bufs.remove(&Field::ItemQty(uid));
-        }
-        let changed = commands.len();
-        if changed > 0 {
-            self.exec(Command::Batch { commands });
-        }
-        let text = self.i18n.ta(
-            "toast-paste-qty",
-            &[("n", changed.into()), ("missed", missed.into())],
-        );
-        let kind = if missed > 0 {
-            ToastKind::Warning
-        } else {
-            ToastKind::Success
-        };
-        self.toast(kind, text, None);
     }
 
     pub fn toast(&mut self, kind: ToastKind, text: String, folder: Option<PathBuf>) {
@@ -617,6 +581,8 @@ impl App {
 
     /// Brings the views up to date after `doc` changed (command, undo or redo).
     pub(crate) fn after_change(&mut self) {
+        let items = &self.doc.job.items;
+        self.multi.retain(|u| items.iter().any(|i| i.uid == *u));
         self.sync_geo();
         self.sync_result();
         if self.canvas_mode == CanvasMode::Parts || self.result.is_none() {
@@ -1276,9 +1242,16 @@ impl App {
                     }
                 }
             },
-            Message::SelectItem(u) => {
-                self.selected = if self.selected == u { None } else { u };
-            }
+            Message::SelectItem(u) => match u {
+                Some(u) => self.click_item(u),
+                None => {
+                    self.selected = None;
+                    self.clear_multi();
+                }
+            },
+            Message::Batch(m) => self.update_batch(m),
+            Message::Paste(m) => return self.update_paste(m),
+            Message::Modifiers(m) => self.mods = m,
             Message::QtyStep(uid, d) => {
                 let field = Field::ItemQty(uid);
                 if let Some(it) = self.doc.job.items.iter().find(|i| i.uid == uid) {
@@ -1322,10 +1295,6 @@ impl App {
             Message::ItemRotation(uid, r) => self.edit_item(uid, ItemEdit::Rotation(r)),
             Message::ItemMaterial(uid, mat) => self.edit_item(uid, ItemEdit::Material(mat)),
             Message::ItemGrain(uid, g) => self.edit_item(uid, ItemEdit::Grain(g)),
-            Message::PasteQty => {
-                return iced::clipboard::read().map(Message::PastedQty);
-            }
-            Message::PastedQty(text) => self.apply_qty_paste(text.as_deref().unwrap_or("")),
             Message::ClearJob => {
                 self.job_dir = None;
                 self.lib.forget_open_nest();
@@ -1386,7 +1355,6 @@ impl App {
                     q.selected = i.min(q.rows.rows.len().saturating_sub(1));
                 }
             }
-            Message::Modifiers(m) => self.lib.modifiers = m,
             Message::Canvas(cm) => match cm {
                 CanvasMsg::Pan(dx, dy) => self.camera.pan(dx, dy),
                 CanvasMsg::Zoom(f, p) => {
@@ -1470,6 +1438,7 @@ impl App {
             }
             Message::CloseModal => {
                 self.modal = None;
+                self.paste = None;
             }
             Message::BrowseExportFolder => {
                 return Task::perform(rfd::AsyncFileDialog::new().pick_folder(), |r| {
@@ -1840,7 +1809,7 @@ impl App {
             }
             Field::JobName => cmd = self.job_cmd(|j| j.name = s.clone()),
             Field::Customer => cmd = self.job_cmd(|j| j.customer = s.clone()),
-            Field::Filter => {}
+            Field::Filter | Field::BatchQty | Field::BatchPriority => {}
             Field::MatName(i) => {
                 if !s.trim().is_empty()
                     && let Some(m) = self.settings.materials.get_mut(*i)
@@ -1945,7 +1914,8 @@ impl App {
                 } else if self.run.is_some() {
                     Some(Message::Stop)
                 } else {
-                    self.selected.take();
+                    self.selected = None;
+                    self.clear_multi();
                     None
                 }
             }
@@ -1964,7 +1934,7 @@ impl App {
                 "z" => Some(Message::Undo),
                 "y" => Some(Message::Redo),
                 "v" if mods.shift() && self.modal.is_none() && !self.doc.job.items.is_empty() => {
-                    Some(Message::PasteQty)
+                    Some(Message::Paste(PasteMsg::Start))
                 }
                 "," => Some(Message::Open(Modal::Settings(Tab::General))),
                 "m" => Some(Message::ToggleMode),
@@ -2251,10 +2221,49 @@ mod tests {
             })
             .collect();
         app.exec(Command::AddItems { items });
-        let _ = app.update(Message::PastedQty(Some("a\t5\nb\t7".into())));
+        let _ = app.update(Message::Paste(PasteMsg::Text(Some("a\t5\nb\t7".into()))));
         let qty = |app: &App| app.doc.job.items.iter().map(|i| i.qty).collect::<Vec<_>>();
+        // the columns are confirmed first
+        assert_eq!(qty(&app), [1, 1]);
+        let _ = app.update(Message::Paste(PasteMsg::Apply));
         assert_eq!(qty(&app), [5, 7]);
         let _ = app.update(Message::Undo);
         assert_eq!(qty(&app), [1, 1]);
+    }
+
+    /// Ctrl/Shift clicks select several parts; one batch edit is one undo step.
+    #[test]
+    fn batch_edit_changes_every_selected_part_at_once() {
+        let (mut app, _) = App::new();
+        app.settings = AppSettings::default();
+        app.doc.job = Job::new(&app.settings);
+        let items: Vec<JobItem> = ["a", "b", "c"]
+            .iter()
+            .map(|name| {
+                let uid = app.doc.job.next_uid();
+                JobItem::new(uid, name, "f.dxf", &square(100.0), 1, 4, true).unwrap()
+            })
+            .collect();
+        let uids: Vec<u64> = items.iter().map(|i| i.uid).collect();
+        app.exec(Command::AddItems { items });
+        let qty = |app: &App| app.doc.job.items.iter().map(|i| i.qty).collect::<Vec<_>>();
+
+        let _ = app.update(Message::SelectItem(Some(uids[0])));
+        let _ = app.update(Message::Modifiers(keyboard::Modifiers::SHIFT));
+        let _ = app.update(Message::SelectItem(Some(uids[2])));
+        assert_eq!(app.multi.len(), 3);
+        let _ = app.update(Message::Modifiers(keyboard::Modifiers::COMMAND));
+        let _ = app.update(Message::SelectItem(Some(uids[1])));
+        assert_eq!(app.multi.len(), 2);
+
+        let _ = app.update(Message::Edit(Field::BatchQty, "8".into()));
+        let _ = app.update(Message::Batch(BatchMsg::ApplyQty));
+        assert_eq!(qty(&app), [8, 1, 8]);
+        let _ = app.update(Message::Undo);
+        assert_eq!(qty(&app), [1, 1, 1]);
+
+        let _ = app.update(Message::Batch(BatchMsg::Remove));
+        assert_eq!(app.doc.job.items.len(), 1);
+        assert!(app.multi.is_empty());
     }
 }

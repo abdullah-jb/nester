@@ -262,7 +262,6 @@ pub struct LibraryState {
     pub open_nest: Option<OpenNest>,
     /// Cut state of the open nest's sheet layouts.
     pub sheet_status: Vec<SheetStatus>,
-    pub modifiers: keyboard::Modifiers,
     generation: u64,
     inbox: Inbox,
     /// Requests not answered yet.
@@ -1357,7 +1356,7 @@ impl App {
     }
 
     fn press(&mut self, id: Id) {
-        let m = self.lib.modifiers;
+        let m = self.mods;
         if m.command() {
             if !self.lib.selected.remove(&id) {
                 self.lib.selected.insert(id.clone());
