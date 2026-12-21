@@ -746,12 +746,15 @@ impl App {
                     strong(n.nest.name.clone(), theme::FONT_M),
                     muted(
                         c,
-                        format!(
-                            "{} · {} · {}",
-                            n.customer,
+                        [
+                            n.customer.clone(),
                             n.stats.materials.join(", "),
-                            n.nest.updated_at.get(..10).unwrap_or_default()
-                        )
+                            n.nest.updated_at.get(..10).unwrap_or_default().to_owned(),
+                        ]
+                        .into_iter()
+                        .filter(|s| !s.is_empty())
+                        .collect::<Vec<_>>()
+                        .join(" · ")
                     ),
                 ]
                 .spacing(2)

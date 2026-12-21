@@ -46,10 +46,22 @@ lib-used-no = ولا مرة استخدمت
 lib-size = القياس (ملم)
 lib-min = من
 lib-max = إلى
-lib-count = { $n } قطعة
+lib-count =
+    { $n ->
+        [one] قطعة واحدة
+        [two] قطعتين
+        [few] { $n } قطع
+       *[other] { $n } قطعة
+    }
 lib-empty = ما في قطع هون. أضف ملفات، أو اسحب ملفات ومجلدات DXF على النافذة.
 lib-more = اعرض { $n } كمان
-lib-jobs = { $n } شغلات
+lib-jobs =
+    { $n ->
+        [one] شغلة واحدة
+        [two] شغلتين
+        [few] { $n } شغلات
+       *[other] { $n } شغلة
+    }
 lib-selected = محدد { $n }
 lib-add-to-job = أضف للشغلة
 lib-add-tags = إضافة وسوم
@@ -75,7 +87,13 @@ lib-status-sent = انبعتت للماكينة
 lib-status-partially-cut = مقصوصة جزئياً
 lib-status-cut = مقصوصة
 lib-no-nests = ما في تصفيطات محفوظة. صفّط شغلة واكبس Ctrl+S.
-lib-nest-facts = { $sheets } ألواح · { $util }%
+lib-nest-facts =
+    { $sheets ->
+        [one] لوح واحد · { $util }%
+        [two] لوحين · { $util }%
+        [few] { $sheets } ألواح · { $util }%
+       *[other] { $sheets } لوح · { $util }%
+    }
 lib-open = فتح
 lib-repeat = تكرار ×
 lib-open-now = المفتوحة هلأ: { $name }
@@ -105,7 +123,13 @@ lib-folder-categories = تصنيف لكل مجلد فرعي
 lib-copy-name = { $name } (نسخة)
 lib-unavailable = المكتبة مش متاحة.
 lib-error = المكتبة: { $e }
-lib-added-to-job = انضافت { $n } قطعة للشغلة
+lib-added-to-job =
+    { $n ->
+        [one] انضافت قطعة واحدة للشغلة
+        [two] انضافت قطعتين للشغلة
+        [few] انضافت { $n } قطع للشغلة
+       *[other] انضافت { $n } قطعة للشغلة
+    }
 lib-saved = انحفظت (النسخة { $v })
 lib-saved-parts = انضافت { $n } قطعة للمكتبة
 lib-already-there = { $n } قطع موجودة أصلاً بالمكتبة

@@ -46,10 +46,18 @@ lib-used-no = Never used
 lib-size = Size (mm)
 lib-min = min
 lib-max = max
-lib-count = { $n } parts
+lib-count =
+    { $n ->
+        [one] 1 part
+       *[other] { $n } parts
+    }
 lib-empty = No parts here. Add files, or drop DXF files and folders on this window.
 lib-more = Show { $n } more
-lib-jobs = { $n } jobs
+lib-jobs =
+    { $n ->
+        [one] 1 job
+       *[other] { $n } jobs
+    }
 lib-selected = { $n } selected
 lib-add-to-job = Add to job
 lib-add-tags = Add tags
@@ -75,7 +83,11 @@ lib-status-sent = Sent to the machine
 lib-status-partially-cut = Partly cut
 lib-status-cut = Cut
 lib-no-nests = No saved nests yet. Nest a job, then press Ctrl+S.
-lib-nest-facts = { $sheets } sheets · { $util }%
+lib-nest-facts =
+    { $sheets ->
+        [one] 1 sheet · { $util }%
+       *[other] { $sheets } sheets · { $util }%
+    }
 lib-open = Open
 lib-repeat = Repeat ×
 lib-open-now = Open now: { $name }
@@ -105,10 +117,22 @@ lib-folder-categories = One category per subfolder
 lib-copy-name = { $name } (copy)
 lib-unavailable = The library is not available.
 lib-error = Library: { $e }
-lib-added-to-job = Added { $n } pieces to the job
+lib-added-to-job =
+    { $n ->
+        [one] Added 1 piece to the job
+       *[other] Added { $n } pieces to the job
+    }
 lib-saved = Saved (version { $v })
-lib-saved-parts = Added { $n } parts to the library
-lib-already-there = { $n } parts were already in the library
+lib-saved-parts =
+    { $n ->
+        [one] Added 1 part to the library
+       *[other] Added { $n } parts to the library
+    }
+lib-already-there =
+    { $n ->
+        [one] 1 part was already in the library
+       *[other] { $n } parts were already in the library
+    }
 lib-nothing-to-save = Nest the job first, then save.
 lib-nest-first = The job changed. Nest it again, then save.
 lib-newer-revision = { $n } parts have a newer drawing in the library; this nest keeps the old one.

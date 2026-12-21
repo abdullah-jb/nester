@@ -422,6 +422,13 @@ impl App {
                         }),
                     ))
                 });
+                // the details of the selected part may have changed since it was picked
+                if let Some(id) = self.single_part().map(|r| r.part.id.clone()) {
+                    self.request(move |s| {
+                        let (jobs, nests) = s.part_usage(&id)?;
+                        Ok(Reply::Usage(id, jobs, nests))
+                    });
+                }
             }
             LibTab::Nests => {
                 let q = NestQuery {
