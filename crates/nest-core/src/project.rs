@@ -117,6 +117,9 @@ pub struct JobItem {
     pub metrics: ItemMetrics,
     /// Excluded from nesting without being removed.
     pub skip: bool,
+    /// The library part and revision this line came from.
+    #[serde(default)]
+    pub part: Option<crate::model::ItemRef>,
 }
 
 impl JobItem {
@@ -146,6 +149,7 @@ impl JobItem {
             symmetry,
             mirror_symmetric,
             skip: false,
+            part: None,
         })
     }
 }
