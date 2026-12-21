@@ -9,6 +9,9 @@
 pub mod actor;
 pub mod backup;
 pub mod blob;
+pub mod library;
+pub mod nests;
+pub mod package;
 
 use nest_core::layers::{Overrides, Preset, PromptMemory};
 use nest_core::library::{Material, SheetSize};
@@ -24,7 +27,10 @@ use std::path::{Path, PathBuf};
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 
 /// Migrations, in order. Index + 1 = schema version after applying it.
-const MIGRATIONS: &[&str] = &[include_str!("../migrations/0001_initial.sql")];
+const MIGRATIONS: &[&str] = &[
+    include_str!("../migrations/0001_initial.sql"),
+    include_str!("../migrations/0002_library.sql"),
+];
 
 /// Schema version this build writes.
 pub const SCHEMA_VERSION: u32 = MIGRATIONS.len() as u32;
@@ -41,6 +47,9 @@ pub enum StoreError {
     /// A JSON column is broken.
     #[error("stored settings: {0}")]
     Json(String),
+    /// The request breaks a library rule (empty name, deleting a used part…).
+    #[error("{0}")]
+    Invalid(String),
     /// The record does not exist.
     #[error("not found: {0}")]
     NotFound(String),
@@ -961,11 +970,13 @@ impl Store {
 // ---------------------------------------------------------------------------------------------------
 
 const PART_COLS: &str = "id, code, name, category_id, tags, notes, current_rev, archived, is_filler, \
-                         filler_priority, filler_max, created_at, updated_at";
+                         filler_priority, filler_max, created_at, updated_at, \
+                         filler_active, filler_max_per_sheet, filler_needed, filler_materials";
 const PART_COLS_P: &str = "p.id, p.code, p.name, p.category_id, p.tags, p.notes, p.current_rev, \
                            p.archived, p.is_filler, p.filler_priority, p.filler_max, p.created_at, \
-                           p.updated_at";
-const PART_COL_COUNT: usize = 13;
+                           p.updated_at, p.filler_active, p.filler_max_per_sheet, p.filler_needed, \
+                           p.filler_materials";
+const PART_COL_COUNT: usize = 17;
 
 fn part_row(r: &Row<'_>) -> rusqlite::Result<Result<LibraryPart>> {
     let tags: String = r.get(4)?;
@@ -983,10 +994,22 @@ fn part_row(r: &Row<'_>) -> rusqlite::Result<Result<LibraryPart>> {
         filler_max: r.get(10)?,
         created_at: r.get(11)?,
         updated_at: r.get(12)?,
+        filler_active: r.get(13)?,
+        filler_max_per_sheet: r.get(14)?,
+        filler_needed: r.get(15)?,
+        filler_materials: Vec::new(),
     };
-    Ok(serde_json::from_str::<Vec<String>>(&tags)
-        .map(|tags| LibraryPart { tags, ..p })
-        .map_err(|e| StoreError::Json(e.to_string())))
+    let materials: String = r.get(16)?;
+    let list = |s: &str| {
+        serde_json::from_str::<Vec<String>>(s).map_err(|e| StoreError::Json(e.to_string()))
+    };
+    Ok((|| {
+        Ok(LibraryPart {
+            tags: list(&tags)?,
+            filler_materials: list(&materials)?,
+            ..p
+        })
+    })())
 }
 
 #[allow(clippy::type_complexity)]
@@ -1041,12 +1064,16 @@ fn nest_row(r: &Row<'_>) -> rusqlite::Result<NestRecord> {
 fn upsert_part(c: &Connection, p: &LibraryPart) -> Result<()> {
     c.execute(
         "INSERT INTO parts(id, code, name, category_id, tags, notes, current_rev, archived, is_filler,
-           filler_priority, filler_max, created_at, updated_at)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)
+           filler_priority, filler_max, created_at, updated_at, filler_active,
+           filler_max_per_sheet, filler_needed, filler_materials)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)
          ON CONFLICT(id) DO UPDATE SET code = excluded.code, name = excluded.name,
            category_id = excluded.category_id, tags = excluded.tags, notes = excluded.notes,
            archived = excluded.archived, is_filler = excluded.is_filler,
            filler_priority = excluded.filler_priority, filler_max = excluded.filler_max,
+           filler_active = excluded.filler_active,
+           filler_max_per_sheet = excluded.filler_max_per_sheet,
+           filler_needed = excluded.filler_needed, filler_materials = excluded.filler_materials,
            updated_at = excluded.updated_at",
         params![
             p.id,
@@ -1061,7 +1088,11 @@ fn upsert_part(c: &Connection, p: &LibraryPart) -> Result<()> {
             p.filler_priority,
             p.filler_max,
             p.created_at,
-            p.updated_at
+            p.updated_at,
+            p.filler_active,
+            p.filler_max_per_sheet,
+            p.filler_needed,
+            json(&p.filler_materials)?
         ],
     )?;
     Ok(())

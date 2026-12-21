@@ -94,10 +94,26 @@ pub struct LibraryPart {
     pub filler_priority: Option<i32>,
     /// Filler maximum (v2).
     pub filler_max: Option<u32>,
+    /// Off = the filler part is paused.
+    #[serde(default = "yes")]
+    pub filler_active: bool,
+    /// Most copies on one physical sheet.
+    #[serde(default)]
+    pub filler_max_per_sheet: Option<u32>,
+    /// How many the shop still wants; `None` = no limit.
+    #[serde(default)]
+    pub filler_needed: Option<u32>,
+    /// Materials it may be cut from; empty = any.
+    #[serde(default)]
+    pub filler_materials: Vec<String>,
     /// Created.
     pub created_at: String,
     /// Last change.
     pub updated_at: String,
+}
+
+fn yes() -> bool {
+    true
 }
 
 impl LibraryPart {
@@ -116,6 +132,10 @@ impl LibraryPart {
             is_filler: false,
             filler_priority: None,
             filler_max: None,
+            filler_active: true,
+            filler_max_per_sheet: None,
+            filler_needed: None,
+            filler_materials: Vec::new(),
             created_at: now.clone(),
             updated_at: now,
         }

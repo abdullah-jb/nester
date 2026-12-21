@@ -3,6 +3,7 @@
 use crate::batch::BatchMsg;
 use crate::i18n::I18n;
 use crate::importer::{ImportFile, ImportMsg, ImportSession};
+use crate::library_ui::{LibMsg, LibraryState};
 use crate::paste_dialog::{PasteMsg, PasteState};
 use crate::persist;
 use crate::scene::{Camera, ItemGeo, Scene};
@@ -12,7 +13,7 @@ use iced::keyboard::{self, Key, key::Named};
 use iced::{Size, Subscription, Task};
 use nest_core::commands::{Command, Doc, History, ItemEdit, align_solution};
 use nest_core::library::{Material, Quality, SheetSize};
-use nest_core::project::{ExportOptions, GrainChoice, Job, JobItem, NestPlan, placed_counts};
+use nest_core::project::{ExportOptions, GrainChoice, Job, NestPlan, placed_counts};
 use nest_core::recovery::AppPaths;
 use nest_core::settings::{
     AppSettings, AutoMode, Language, ObjectiveChoice, Rotation, ThemeChoice, UiMode,
@@ -159,6 +160,11 @@ pub enum Message {
     DropHover(bool),
     OpenRecent(String),
     Import(ImportMsg),
+    // library
+    Library(LibMsg),
+    Save,
+    QuickMove(usize),
+    Modifiers(keyboard::Modifiers),
     // job table
     SelectItem(Option<u64>),
     QtyStep(u64, i64),
@@ -171,7 +177,6 @@ pub enum Message {
     ClearJob,
     Paste(PasteMsg),
     Batch(BatchMsg),
-    Modifiers(keyboard::Modifiers),
     // fields
     Edit(Field, String),
     // quick bar / job settings
@@ -242,7 +247,7 @@ pub enum Message {
 
 /// Background results.
 pub enum Bg {
-    Imported(Vec<ImportFile>),
+    Imported(Vec<ImportFile>, Vec<(String, String)>),
     Validated(u64, Vec<ValidationReport>),
     Exported(Result<Vec<PathBuf>, String>, PathBuf),
 }
@@ -381,9 +386,9 @@ pub struct App {
     runs: HashMap<u64, (Arc<RunCtx>, f64, u64)>,
     next_run: u64,
     /// The library database (`None` if it could not be opened; the app works without it).
-    #[allow(dead_code)] // read by the library screens
     pub store: Option<nest_store::actor::StoreHandle>,
     _store_actor: Option<nest_store::actor::StoreActor>,
+    pub lib: LibraryState,
     pub tasks: TaskManager,
     bg: Vec<BgTask>,
     pub job_dir: Option<PathBuf>,
@@ -446,6 +451,7 @@ impl App {
             next_run: 0,
             store: store_actor.as_ref().map(|a| a.handle()),
             _store_actor: store_actor,
+            lib: LibraryState::default(),
             tasks: TaskManager::new(),
             bg: Vec::new(),
             job_dir: None,
@@ -597,7 +603,7 @@ impl App {
     }
 
     /// Brings the views up to date after `doc` changed (command, undo or redo).
-    fn after_change(&mut self) {
+    pub(crate) fn after_change(&mut self) {
         let items = &self.doc.job.items;
         self.multi.retain(|u| items.iter().any(|i| i.uid == *u));
         self.sync_geo();
@@ -725,7 +731,7 @@ impl App {
 
     // ---------- import ----------
 
-    fn start_import(&mut self, paths: Vec<PathBuf>) {
+    pub(crate) fn start_import(&mut self, paths: Vec<PathBuf>) {
         let files = crate::importer::collect(&paths);
         if files.is_empty() {
             let m = self.tr("toast-no-dxf");
@@ -736,7 +742,7 @@ impl App {
             self.settings.push_recent(&p.display().to_string());
         }
         self.save_settings();
-        if self.job_dir.is_none() {
+        if !self.lib.open && self.job_dir.is_none() {
             self.job_dir = files[0].parent().map(PathBuf::from);
             let name = paths
                 .first()
@@ -756,6 +762,15 @@ impl App {
         }
         let opts = self.settings.import_options();
         let n = files.len();
+        let dest = if self.lib.open {
+            crate::importer::Dest::Library
+        } else {
+            crate::importer::Dest::Job
+        };
+        let lookup = self.store.clone();
+        let link = self.link_known_shapes();
+        let category = self.lib.category.clone().filter(|_| self.lib.open);
+        let folder_mode = self.settings.library.folders_as_categories;
         match &mut self.import {
             Some(s) => s.loading += n,
             None => {
@@ -764,6 +779,11 @@ impl App {
                     selected: 0,
                     loading: n,
                     only_when_needed: self.settings.import.dialog_only_when_needed,
+                    dest,
+                    category,
+                    categories: Vec::new(),
+                    tags: String::new(),
+                    folder_categories: folder_mode != AutoMode::Off,
                 })
             }
         }
@@ -776,7 +796,13 @@ impl App {
                 out.extend(crate::importer::load_all(chunk, &opts));
                 task.set_progress(out.len() as f32 / files.len() as f32);
             }
-            Ok(Bg::Imported(out))
+            for f in &mut out {
+                f.folders = crate::library_ui::subfolders(&paths, &f.path);
+            }
+            let categories = lookup.map_or_else(Vec::new, |store| {
+                crate::library_ui::match_library(&store, &mut out, link)
+            });
+            Ok(Bg::Imported(out, categories))
         });
     }
 
@@ -816,51 +842,12 @@ impl App {
             self.settings.import.dialog_only_when_needed = s.only_when_needed;
             self.save_settings();
         }
-        let mut added = 0usize;
-        let mut items = Vec::new();
-        let mut pieces = 0u64;
-        for f in &s.files {
-            for (k, p) in f.fi.parts.iter().enumerate() {
-                if !f.include.get(k).copied().unwrap_or(true) {
-                    continue;
-                }
-                let qty = f.qty.get(k).copied().unwrap_or(1);
-                let uid = self.doc.job.next_uid();
-                if let Some(it) = JobItem::new(
-                    uid,
-                    &p.name,
-                    &f.name,
-                    &p.geometry,
-                    qty,
-                    p.symmetry,
-                    p.mirror_symmetric,
-                ) {
-                    added += 1;
-                    pieces += u64::from(qty);
-                    items.push(it);
-                }
-            }
-        }
-        self.canvas_mode = if self.result.is_some() && !self.stale {
-            self.canvas_mode
-        } else {
-            CanvasMode::Parts
-        };
-        self.fit_pending = true;
-        if !items.is_empty() {
-            self.exec(Command::AddItems { items });
-        }
-        self.rebuild_scene();
-        let m = self.i18n.ta(
-            "toast-imported",
-            &[("parts", added.into()), ("pieces", pieces.into())],
-        );
-        self.toast(ToastKind::Success, m, None);
+        self.import_confirmed(&s);
     }
 
     // ---------- nesting ----------
 
-    fn start_nest(&mut self, improve: bool) {
+    pub(crate) fn start_nest(&mut self, improve: bool) {
         if self.run.is_some() {
             return;
         }
@@ -935,7 +922,7 @@ impl App {
             || ((sa.unplaced, sa.sheets) == (sb.unplaced, sb.sheets) && la < lb - 1e-6)
     }
 
-    fn set_solution(
+    pub(crate) fn set_solution(
         &mut self,
         ctx: Arc<RunCtx>,
         sol: Arc<Solution>,
@@ -1071,7 +1058,7 @@ impl App {
         }
     }
 
-    fn start_validation(&mut self) {
+    pub(crate) fn start_validation(&mut self) {
         // one check at a time; a layout that changes meanwhile is checked when it ends
         if self.validating {
             return;
@@ -1123,13 +1110,20 @@ impl App {
         }
         for ev in done {
             match ev {
-                Bg::Imported(files) => {
+                Bg::Imported(files, categories) => {
                     let n = files.len();
+                    let ask = self.settings.import.dedupe_library == AutoMode::Ask;
                     let auto = if let Some(s) = &mut self.import {
+                        s.categories = categories;
                         s.loading = s.loading.saturating_sub(n);
                         s.files.extend(files);
                         s.loading == 0
                             && s.only_when_needed
+                            && s.dest == crate::importer::Dest::Job
+                            && !(ask
+                                && s.files
+                                    .iter()
+                                    .any(|f| f.matches.iter().any(Option::is_some)))
                             && !s.files.iter().any(ImportFile::needs_attention)
                     } else {
                         false
@@ -1337,6 +1331,7 @@ impl App {
             Message::ItemGrain(uid, g) => self.edit_item(uid, ItemEdit::Grain(g)),
             Message::ClearJob => {
                 self.job_dir = None;
+                self.lib.forget_open_nest();
                 let uids: Vec<u64> = self.doc.job.items.iter().map(|i| i.uid).collect();
                 self.exec(Command::Batch {
                     commands: vec![
@@ -1382,10 +1377,18 @@ impl App {
             Message::Tick => {
                 self.poll_run();
                 self.poll_bg();
+                self.poll_library();
                 let now = Instant::now();
                 self.toasts.retain(|t| t.until > now);
             }
             Message::ApplyFix(fix) => self.apply_fix(fix),
+            Message::Library(m) => return self.library_update(m),
+            Message::Save => self.save_nest(false),
+            Message::QuickMove(i) => {
+                if let Some(q) = &mut self.lib.quick {
+                    q.selected = i.min(q.rows.rows.len().saturating_sub(1));
+                }
+            }
             Message::Canvas(cm) => match cm {
                 CanvasMsg::Pan(dx, dy) => self.camera.pan(dx, dy),
                 CanvasMsg::Zoom(f, p) => {
@@ -1717,6 +1720,29 @@ impl App {
         }
     }
 
+    /// Replaces every setting (settings import).
+    pub(crate) fn apply_settings(&mut self, s: AppSettings) {
+        self.settings = s;
+        self.bufs.clear();
+        self.i18n.lang = self.settings.general.language;
+        self.tokens = tokens_for(&self.settings);
+        self.settings_changed();
+    }
+
+    /// Records a layout that did not come from a run here (a saved nest) and shows it.
+    pub(crate) fn show_layout(&mut self, ctx: Arc<RunCtx>, solution: Solution) {
+        self.next_run += 1;
+        self.runs.insert(self.next_run, (ctx, 0.0, 0));
+        self.result = None;
+        self.canvas_mode = CanvasMode::Sheets;
+        self.fit_pending = true;
+        self.exec(Command::ApplyResult {
+            solution: Some(Box::new(solution)),
+            run: self.next_run,
+            old: None,
+        });
+    }
+
     pub(crate) fn settings_changed(&mut self) {
         self.i18n.units = self.settings.general.units;
         self.save_settings();
@@ -1998,6 +2024,13 @@ impl App {
                 _ => Task::none(),
             };
         }
+        if let Some(m) = self.library_key(&key, mods) {
+            return self.update(m);
+        }
+        // the library screen covers the job: its shortcuts must not reach the job behind it
+        if self.lib.open && self.import.is_none() {
+            return Task::none();
+        }
         let ctrl = mods.command();
         let msg = match key.as_ref() {
             Key::Named(Named::Escape) => {
@@ -2071,14 +2104,21 @@ impl App {
                 let global = modifiers.command()
                     || matches!(
                         key.as_ref(),
-                        Key::Named(Named::Escape | Named::F5 | Named::PageDown | Named::PageUp)
+                        Key::Named(
+                            Named::Escape
+                                | Named::F5
+                                | Named::PageDown
+                                | Named::PageUp
+                                | Named::ArrowUp
+                                | Named::ArrowDown
+                        )
                     );
                 (status == iced::event::Status::Ignored || global)
                     .then_some(Message::Key(key, modifiers))
             }
             _ => None,
         })];
-        if self.run.is_some() || self.busy() || !self.toasts.is_empty() {
+        if self.run.is_some() || self.busy() || self.lib.waiting > 0 || !self.toasts.is_empty() {
             subs.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick));
         }
         Subscription::batch(subs)
@@ -2170,6 +2210,7 @@ pub fn open_folder(dir: &std::path::Path) {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nest_core::project::JobItem;
 
     fn square(mm: f64) -> nest_geom::PartGeometry {
         use nest_geom::{Contour, Edge, Island, P2};
