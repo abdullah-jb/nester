@@ -1720,6 +1720,9 @@ impl App {
         let mut after = self.doc.job.clone();
         let tags = clean_tags(&session.tags.split([',', '،']).collect::<Vec<_>>());
         let mut new = Vec::new();
+        // "Add filler parts" in the filler manager marks what it imports
+        let mark = std::mem::take(&mut self.filler.mark_imports) && !to_job;
+        let mut known_ids = Vec::new();
         let (mut added, mut pieces, mut linked) = (0usize, 0u64, 0usize);
         for f in &session.files {
             for (k, p) in f.fi.parts.iter().enumerate() {
@@ -1741,6 +1744,9 @@ impl App {
                     .filter(|_| f.link.get(k).copied().unwrap_or(false));
                 if let Some(m) = known {
                     linked += 1;
+                    if mark {
+                        known_ids.push(m.id.clone());
+                    }
                     if to_job
                         && add_to_job(
                             &mut after,
@@ -1765,6 +1771,7 @@ impl App {
                     continue;
                 }
                 let mut part = LibraryPart::new(&name);
+                part.is_filler = mark;
                 part.tags.clone_from(&tags);
                 part.category_id.clone_from(&session.category);
                 let mut rev = PartRevision::new(
@@ -1819,6 +1826,13 @@ impl App {
         } else if linked > 0 {
             let m = self.i18n.ta("lib-already-there", &[("n", linked.into())]);
             self.toast(ToastKind::Warning, m, None);
+        }
+        if !known_ids.is_empty() {
+            let edit = nest_store::library::BatchEdit {
+                filler: Some(true),
+                ..nest_store::library::BatchEdit::default()
+            };
+            self.request(move |s| s.batch_edit(&known_ids, &edit).map(|()| Reply::Done(None)));
         }
         if !new.is_empty() && self.store.is_some() {
             let done = (!to_job).then_some(("lib-saved-parts", new.len()));

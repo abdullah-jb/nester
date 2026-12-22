@@ -62,7 +62,7 @@ fn status_label(c: Ctx, s: NestStatus) -> String {
     c.tr(&format!("lib-status-{}", s.key().replace('_', "-"))) // i18n-ok: key
 }
 
-fn thumb<'a>(c: Ctx<'a>, geo: Option<&Arc<ItemGeo>>, size: f32) -> Element<'a, Message> {
+pub(crate) fn thumb<'a>(c: Ctx<'a>, geo: Option<&Arc<ItemGeo>>, size: f32) -> Element<'a, Message> {
     match geo {
         Some(g) => canvas(Thumb {
             geo: g.clone(),
@@ -224,9 +224,7 @@ impl App {
             (PartView::Archived, "lib-view-archived"),
         ];
         // the filler mark belongs to the gap filler (features.filler)
-        if self.settings.features.filler
-            && (l.view == PartView::Filler || l.page.rows.iter().any(|r| r.part.is_filler))
-        {
+        if self.settings.features.filler {
             views.push((PartView::Filler, "lib-view-filler"));
         }
         for (v, key) in views {
@@ -432,6 +430,10 @@ impl App {
         let mut col = column![filters].spacing(theme::S2).padding(theme::S3);
         if !l.selected.is_empty() {
             col = col.push(self.lib_selection_bar(c));
+        }
+        // the filler manager (§9.1.2) is the Filler view as a table
+        if self.settings.features.filler && l.view == PartView::Filler {
+            return col.push(self.filler_table(c)).into();
         }
         if l.page.rows.is_empty() {
             col = col.push(

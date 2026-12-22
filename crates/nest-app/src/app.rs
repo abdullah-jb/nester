@@ -115,6 +115,7 @@ pub enum Modal {
     Export,
     Shortcuts,
     Paste,
+    FillerJob,
 }
 
 /// What the canvas shows.
@@ -838,6 +839,7 @@ impl App {
     /// Stops reading files (the import dialog was cancelled).
     fn cancel_import(&mut self) {
         self.import = None;
+        self.filler.mark_imports = false;
         let tasks = &self.tasks;
         self.bg.retain(|t| {
             let import = matches!(t.kind, BgKind::Import(_));
@@ -1489,6 +1491,7 @@ impl App {
                 self.modal = Some(m);
             }
             Message::CloseModal => {
+                self.filler.dialog = None;
                 self.modal = None;
                 self.paste = None;
             }
@@ -1704,7 +1707,7 @@ impl App {
                     self.after_change();
                 }
             }
-            Message::Filler(m) => self.filler_update(m),
+            Message::Filler(m) => return self.filler_update(m),
             Message::Key(key, mods) => return self.on_key(key, mods),
             Message::WindowResized(sz) => {
                 self.window = sz;

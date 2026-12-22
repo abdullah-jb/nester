@@ -1477,7 +1477,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-21 · T4.4 (partial) · Quantity paste from Excel/CSV on the job table (button + Ctrl+Shift+V): rows matched by part name (case-insensitive, `.dxf` optional), unmatched rows reported, one undo step; English + Arabic. Column-mapping step and batch edit still open.
 - 2026-12-22 · Plan edit (owner request, no code) · Detailed the parts library (§11.10, new T6.6, S18) and the gap filler (§9.1, F1.1–F1.4, S19), with their settings, planned schema additions, and edge cases. Phase order unchanged.
 - 2026-12-21 · F1.1 · `nest_engine::filler` (dead zones / all free space, by priority / balanced, limits, repeated sheets, remove), `nest_core::filler` (materials, job ticks and limits, still needed, manifest section), `filler.*` settings, `nest-cli nest --filler`. Screens (F1.2–F1.3) follow the library branch. ADR-060.
-- 2026-12-22 · F1.2/F1.3 (partial) · Filler mark and limits in the library, *Fill gaps* with preview, apply and remove as one undo step, `filler.after_nest`. Still open: the filler manager table, per-job limits and switch in the job screen, removing from one sheet only.
+- 2026-12-22 · F1.2/F1.3 (partial) · Filler mark and limits in the library, *Fill gaps* with preview, apply and remove as one undo step, `filler.after_nest`. Then the filler manager table (priority by up/down buttons instead of dragging), per-job switch and limits, fill or remove on one sheet; screens checked on a virtual display.
 
 ---
 

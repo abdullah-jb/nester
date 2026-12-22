@@ -182,6 +182,8 @@ impl Scene {
                 let placed = sheet_parts(sh);
                 let net: f64 = placed
                     .iter()
+                    // filler never counts towards the job's figures (§9.1.6)
+                    .filter(|(i, _)| *i < job_parts)
                     .filter_map(|(i, _)| plan.parts.get(*i))
                     .map(|p| p.geometry.net_area())
                     .sum();
@@ -193,7 +195,7 @@ impl Scene {
                     repeat: sh.repeat,
                     utilization: if w * h > 0.0 { net / (w * h) } else { 0.0 },
                     used_length: sh.used_length,
-                    parts: placed.len(),
+                    parts: placed.iter().filter(|(i, _)| *i < job_parts).count(),
                     material: gp.material_label.clone(),
                     remnant: sh.remnant,
                 });

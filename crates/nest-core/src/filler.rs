@@ -200,6 +200,46 @@ impl NestPlan {
         self.attach_fillers(job, s, parts);
     }
 
+    /// [`NestPlan::add_fillers`] for a layout that keeps some of its filler pieces: the parts they refer
+    /// to (`keep`, in the order of their ids) stay in front. A kept part that may not be placed any more
+    /// gets a limit of zero.
+    pub fn add_fillers_keeping(
+        &mut self,
+        job: &Job,
+        s: &AppSettings,
+        library: &[FillerPart],
+        keep: &[FillerPart],
+    ) {
+        self.add_fillers(job, s, library);
+        if keep.is_empty() {
+            return;
+        }
+        let mut fresh = match self.filler.take() {
+            Some(old) => {
+                self.parts.truncate(old.first);
+                old.parts
+            }
+            None => Vec::new(),
+        };
+        let mut parts: Vec<FillerPart> = keep
+            .iter()
+            .map(|k| {
+                match fresh
+                    .iter()
+                    .position(|n| n.id == k.id && n.geometry == k.geometry)
+                {
+                    Some(i) => fresh.remove(i),
+                    None => FillerPart {
+                        max_per_job: Some(0),
+                        ..k.clone()
+                    },
+                }
+            })
+            .collect();
+        parts.append(&mut fresh);
+        self.attach_fillers(job, s, parts);
+    }
+
     /// Appends already resolved filler parts (their limits applied), e.g. the ones a saved layout uses.
     pub(crate) fn attach_fillers(&mut self, job: &Job, s: &AppSettings, parts: Vec<FillerPart>) {
         let f = &s.filler;
