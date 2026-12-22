@@ -11,8 +11,8 @@ use crate::sheet_canvas::Thumb;
 use crate::theme::{self, Btn};
 use crate::view::{Choice, rotation_label, styled_pick};
 use crate::widgets::{
-    Ctx, body, field, icon, icon_button, mini_button, muted, num_input, section, segmented, strong,
-    text_button,
+    Ctx, body, field, icon, icon_button, ltr, mini_button, muted, num_input, section, segmented,
+    strong, text_button,
 };
 use iced::widget::{
     Space, button, canvas, center, checkbox, column, container, mouse_area, opaque, row,
@@ -611,10 +611,14 @@ impl App {
                 .push(muted(
                     c,
                     format!(
-                        "{} × {} mm · {:.0} mm²",
-                        fmt_num((r.width * 10.0).round() / 10.0),
-                        fmt_num((r.height * 10.0).round() / 10.0),
-                        r.net_area
+                        "{} {mm} · {:.0} {mm}²",
+                        ltr(&format!(
+                            "{} × {}",
+                            fmt_num((r.width * 10.0).round() / 10.0),
+                            fmt_num((r.height * 10.0).round() / 10.0)
+                        )),
+                        r.net_area,
+                        mm = c.tr("unit-mm")
                     ),
                 ))
                 .push(muted(

@@ -8,7 +8,7 @@ use crate::sheet_canvas::{CanvasLabels, Display, SheetCanvas, Thumb};
 use crate::shortcuts::Action;
 use crate::theme::{self, Btn};
 use crate::widgets::{
-    Ctx, body, field, icon, icon_button, metric, mini_button, muted, num_input, pill, section,
+    Ctx, body, field, icon, icon_button, ltr, metric, mini_button, muted, num_input, pill, section,
     segmented, strong, tip, tool_button,
 };
 use iced::widget::{
@@ -977,9 +977,6 @@ impl App {
             unit: c.tr("unit-now"),
             units: c.units,
             decimals: c.decimals,
-            angle: c.tr("cv-angle"),
-            mirrored: c.tr("cv-mirrored"),
-            size: c.tr("cv-size"),
         };
         let names = self.canvas_names();
         let cv = canvas(SheetCanvas {
@@ -1083,6 +1080,9 @@ impl App {
             .spacing(theme::S2)
             .width(Length::Fill)
             .height(Length::Fill);
+        if let Some(card) = self.hover_card(c) {
+            overlay = overlay.push(card);
+        }
         overlay = overlay.push(Space::new().height(Length::Fill));
         if self.canvas_mode == CanvasMode::Sheets && !self.scene.sheets.is_empty() {
             overlay = overlay.push(self.sheet_strip(c));
@@ -1111,6 +1111,56 @@ impl App {
             );
         }
         layers.width(Length::Fill).height(Length::Fill).into()
+    }
+
+    /// Name, size and angle of the part under the pointer. A widget above the canvas, because text
+    /// drawn by the canvas itself (part numbers) would show through a card drawn there.
+    fn hover_card<'a>(&'a self, c: Ctx<'a>) -> Option<Element<'a, Message>> {
+        let t = c.t;
+        let part = self.scene.parts.get(self.hover_part?)?;
+        let g = self.canvas_geo().get(part.item)?;
+        let name = self
+            .canvas_names()
+            .into_iter()
+            .nth(part.item)
+            .unwrap_or_default();
+        let mut col = column![
+            text(format!("#{}  {name}", part.item + 1))
+                .size(theme::FONT_M)
+                .font(theme::INTER_SEMIBOLD),
+            muted(
+                c,
+                format!(
+                    "{} {} {}",
+                    c.tr("cv-size"),
+                    c.size(g.bbox.width(), g.bbox.height()),
+                    c.tr("unit-now")
+                )
+            ),
+        ]
+        .spacing(2);
+        if part.sheet.is_some() {
+            let mirrored = if part.mirrored {
+                format!("  ·  {}", c.tr("cv-mirrored"))
+            } else {
+                String::new()
+            };
+            col = col.push(muted(
+                c,
+                format!(
+                    "{} {}{mirrored}",
+                    c.tr("cv-angle"),
+                    ltr(&format!("{:.1}°", part.angle))
+                ),
+            ));
+        }
+        Some(
+            container(col)
+                .padding([8, 10])
+                .max_width(320)
+                .style(theme::card(t))
+                .into(),
+        )
     }
 
     fn sheet_strip<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
@@ -1151,8 +1201,8 @@ impl App {
                         },
                     }),
                 text(format!(
-                    "{:.1} %  ·  {}",
-                    util * 100.0,
+                    "{}  ·  {}",
+                    ltr(&format!("{:.1} %", util * 100.0)),
                     c.i.ta("n-parts", &[("n", sh.parts.into())])
                 ))
                 .size(theme::FONT_XS)
@@ -1392,15 +1442,19 @@ impl App {
                     metric(
                         c,
                         match c.units {
-                            Units::Mm => format!("{:.1} m", stats.0 / 1000.0),
-                            Units::Inch => format!("{:.1} ft", stats.0 / 304.8),
+                            Units::Mm => format!("{:.1} {}", stats.0 / 1000.0, c.tr("unit-m")),
+                            Units::Inch => format!("{:.1} {}", stats.0 / 304.8, c.tr("unit-ft")),
                         },
                         c.tr("rp-cut")
                     ),
                     metric(c, stats.2.to_string(), c.tr("rp-pierces")),
                 ]);
                 col = col.push(row![
-                    metric(c, format!("{:.0} kg", r.weight), c.tr("rp-weight")),
+                    metric(
+                        c,
+                        format!("{:.0} {}", r.weight, c.tr("unit-kg")),
+                        c.tr("rp-weight")
+                    ),
                     metric(
                         c,
                         format!("{} {}", c.len(stats.1), c.tr("unit-now")),
@@ -1516,9 +1570,9 @@ impl App {
                     col = col.push(section(c, c.tr("rp-layouts")));
                     for (i, sh) in self.scene.sheets.iter().enumerate() {
                         let mut line = format!(
-                            "S{}  ·  {:.1} %  ·  {}",
+                            "S{}  ·  {}  ·  {}",
                             i + 1,
-                            sh.utilization * 100.0,
+                            ltr(&format!("{:.1} %", sh.utilization * 100.0)),
                             c.i.ta("n-parts", &[("n", sh.parts.into())])
                         );
                         if sh.repeat > 1 {
@@ -1601,7 +1655,7 @@ impl App {
                     .color(t.muted),
             );
             right = right.push(
-                text(format!("{:.1} %", s.utilization_net * 100.0))
+                text(ltr(&format!("{:.1} %", s.utilization_net * 100.0)))
                     .size(theme::FONT_S)
                     .color(t.muted),
             );

@@ -35,6 +35,8 @@ pub enum CanvasMsg {
     Resized(Size),
     /// A click on a part (scene part index) or on nothing.
     Click(Option<usize>),
+    /// The part under the pointer changed; its details are shown by the window, above the canvas.
+    Hover(Option<usize>),
     /// Editing: the left button went down on a part or on empty space.
     Press {
         at: P2,
@@ -146,9 +148,6 @@ pub struct CanvasLabels {
     pub unit: String,
     pub units: Units,
     pub decimals: u8,
-    pub angle: String,
-    pub mirrored: String,
-    pub size: String,
 }
 
 impl CanvasLabels {
@@ -602,11 +601,11 @@ impl SheetCanvas<'_> {
             }
             // title above the sheet
             let title = format!(
-                "{} {}  ·  {}  ·  {:.1} %{}",
+                "{} {}  ·  {}  ·  {}{}",
                 self.labels.sheet,
                 i + 1,
                 sh.material,
-                sh.utilization * 100.0,
+                crate::widgets::ltr(&format!("{:.1} %", sh.utilization * 100.0)),
                 if sh.repeat > 1 {
                     format!("  ·  ×{}", sh.repeat)
                 } else {
@@ -796,71 +795,13 @@ impl SheetCanvas<'_> {
         // hover
         if state.drag.is_none()
             && let Some(hv) = state.hover
-            && let Some(sp) = self.scene.parts.get(hv)
+            && let Some(path) = self.part_path(hv, size)
         {
-            if let Some(path) = self.part_path(hv, size) {
-                frame.fill(&path, theme::with_alpha(Color::WHITE, 0.18));
-                frame.stroke(
-                    &path,
-                    Stroke::default().with_color(Color::WHITE).with_width(1.5),
-                );
-            }
-            if let Some(pos) = cursor.position_in(bounds) {
-                let name = self.names.get(sp.item).map_or("", String::as_str);
-                let g = self.geo.get(sp.item);
-                let dims = g.map_or(String::new(), |g| {
-                    format!(
-                        "{} {} × {} {}",
-                        self.labels.size,
-                        self.labels.len(g.bbox.width()),
-                        self.labels.len(g.bbox.height()),
-                        self.labels.unit
-                    )
-                });
-                let mut lines = vec![format!("#{}  {}", sp.item + 1, name), dims];
-                if sp.sheet.is_some() {
-                    lines.push(format!(
-                        "{} {:.1}°{}",
-                        self.labels.angle,
-                        sp.angle,
-                        if sp.mirrored {
-                            format!("  ·  {}", self.labels.mirrored)
-                        } else {
-                            String::new()
-                        }
-                    ));
-                }
-                let bw = 240.0;
-                let bh = 12.0 + lines.len() as f32 * 18.0;
-                let mut x = pos.x + 16.0;
-                let mut y = pos.y + 16.0;
-                if x + bw > size.width {
-                    x = pos.x - bw - 12.0;
-                }
-                if y + bh > size.height {
-                    y = pos.y - bh - 12.0;
-                }
-                let r = Path::rounded_rectangle(Point::new(x, y), Size::new(bw, bh), 6.0.into());
-                frame.fill(&r, theme::with_alpha(t.surface3, 0.96));
-                frame.stroke(&r, Stroke::default().with_color(t.border).with_width(1.0));
-                for (k, l) in lines.into_iter().enumerate() {
-                    frame.fill_text(Text {
-                        content: ltr(l),
-                        position: Point::new(x + 10.0, y + 8.0 + k as f32 * 18.0),
-                        color: if k == 0 { t.text } else { t.muted },
-                        size: Pixels(theme::FONT_M),
-                        font: if k == 0 {
-                            theme::INTER_SEMIBOLD
-                        } else {
-                            theme::INTER
-                        },
-                        shaping: Shaping::Advanced,
-                        align_x: TextAlign::Left,
-                        max_width: TEXT_MAX_W,
-                        ..Text::default()
-                    });
-                }
-            }
+            frame.fill(&path, theme::with_alpha(Color::WHITE, 0.18));
+            frame.stroke(
+                &path,
+                Stroke::default().with_color(Color::WHITE).with_width(1.5),
+            );
         }
         // cursor position (mm) and scale bar, bottom right (the sheet strip sits bottom left)
         let mut info = String::new();
@@ -1061,7 +1002,7 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
                 let Some(p) = cursor.position_in(bounds) else {
                     let had = state.hover.take().is_some();
-                    return had.then(Action::request_redraw);
+                    return had.then(|| Action::publish(CanvasMsg::Hover(None)));
                 };
                 let world = self.camera.to_world(p, bounds.width, bounds.height);
                 let free = state.mods.alt();
@@ -1092,13 +1033,17 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
                         }
                     });
                 }
-                state.hover = self.scene.hit(world, self.geo);
+                let under = self.scene.hit(world, self.geo);
+                let changed = std::mem::replace(&mut state.hover, under) != under;
                 if self.edit.as_ref().is_some_and(|e| e.measure.is_some()) {
                     return Some(Action::publish(CanvasMsg::Measure {
                         at: world,
                         click: false,
                         free,
                     }));
+                }
+                if changed {
+                    return Some(Action::publish(CanvasMsg::Hover(under)));
                 }
                 // the overlay follows the cursor (coordinates, tooltip)
                 Some(Action::request_redraw())
@@ -1112,10 +1057,14 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
                 Some(Action::publish(CanvasMsg::Zoom(1.18f64.powf(f64::from(dy)), p)).and_capture())
             }
             Event::Mouse(mouse::Event::CursorLeft) => {
-                state.hover = None;
+                let had = state.hover.take().is_some();
                 // a gesture in progress survives leaving the canvas; it ends on release
                 state.space = false;
-                Some(Action::request_redraw())
+                Some(if had {
+                    Action::publish(CanvasMsg::Hover(None))
+                } else {
+                    Action::request_redraw()
+                })
             }
             _ => None,
         }

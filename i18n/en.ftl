@@ -100,7 +100,10 @@ item-priority = Priority
 item-grain = Grain
 item-skip = Leave out
 item-include = Include
-item-facts = Area { $area } { $unit }² · cut { $cut } { $unit } · { $pierces } pierces · { $file }
+item-facts = Area { $area } { $unit }² · cut { $cut } { $unit } · { $pierces ->
+        [one] 1 pierce
+       *[other] { $pierces } pierces
+    } · { $file }
 grain-none = Free
 grain-0-180 = 0° or 180°
 grain-fixed = Fixed 0°
@@ -627,7 +630,9 @@ about-title = About
 about-version = Version
 about-copyright = © 2026 Abdallah. All rights reserved.
 about-third-party = Third-party software
-about-third-party-text = Built with open-source components, including jagua-rs (MPL-2.0, unmodified, https://github.com/JeroenGar/jagua-rs), Iced, and the Inter, Noto Sans Arabic and Lucide fonts.
+about-third-party-text = 
+    Built with open-source components, including jagua-rs (MPL-2.0, unmodified), Iced, and the Inter, Noto Sans Arabic and Lucide fonts.
+    github.com/JeroenGar/jagua-rs
 about-open-licenses = Open the licence texts
 about-no-licenses = The licence texts are included with the installed and portable versions.
 search-title = Search results
@@ -636,6 +641,9 @@ search-title = Search results
 unit-mm = mm
 unit-in = in
 unit-now = { $unit }
+unit-m = m
+unit-ft = ft
+unit-kg = kg
 unit-choice-mm = Millimetres
 unit-choice-inch = Inches
 set-units = Units

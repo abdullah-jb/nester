@@ -485,6 +485,8 @@ pub struct App {
     pub comfort: crate::comfort_ui::State,
     /// Autosave and crash recovery.
     pub recover: crate::autosave::State,
+    /// The canvas part under the pointer (scene index).
+    pub hover_part: Option<usize>,
     /// The action waiting for its new key in Settings → Shortcuts.
     pub shortcut_capture: Option<Action>,
     /// Manual editing of the sheets.
@@ -552,6 +554,7 @@ impl App {
             fit_pending: true,
             comfort: crate::comfort_ui::State::new(&settings, first_run),
             recover: crate::autosave::State::new(&settings),
+            hover_part: None,
             shortcut_capture: None,
             edit: crate::editing_ui::EditUi::default(),
             settings,
@@ -1519,6 +1522,7 @@ impl App {
                         self.fit_all();
                     }
                 }
+                CanvasMsg::Hover(part) => self.hover_part = part,
                 CanvasMsg::Click(hit) => {
                     let uid = hit
                         .and_then(|i| self.scene.parts.get(i).map(|p| p.item))

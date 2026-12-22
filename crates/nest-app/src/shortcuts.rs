@@ -143,9 +143,9 @@ impl Combo {
     pub fn text(&self) -> String {
         let mut s = String::new();
         for (on, name) in [
-            (self.ctrl, "Ctrl+"),
-            (self.shift, "Shift+"),
-            (self.alt, "Alt+"),
+            (self.ctrl, "Ctrl+"),   // i18n-ok: key names as printed on the keyboard
+            (self.shift, "Shift+"), // i18n-ok: key names
+            (self.alt, "Alt+"),     // i18n-ok: key names
         ] {
             if on {
                 s.push_str(name);
