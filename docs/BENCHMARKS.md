@@ -115,3 +115,33 @@ Notes:
   give a slightly better layout but cost ~10× the time.
 - For scale only (not a target): published best strip densities on these instances are much higher (often
   85–90 %). The quick suite is for regressions; quality work comes later (PLAN §8).
+
+## 2026-12-22 — T7.1 performance pass (release, cloud container, Xeon 2.1 GHz)
+
+Base `04279b4` against the performance changes (ADR-120), same machine.
+
+**Same layouts:** the 16 instances of the full suite give the same sheets, lengths and utilization, and
+three `nest-cli nest` runs with iteration limits write byte-identical DXFs. Full suite 30.9 s → 21.2 s
+(`corpus-1x` 2.87 → 1.52 s, `corpus-4x` 10.83 → 5.96 s).
+
+**PLAN §13** (`nest-cli perf`: 500 pieces, 50 parts, 90°, Fast; "typical" = 13 sheets, "small parts" = all
+on one sheet):
+
+| Operation (target) | Before, typical / small | After, typical / small | After, 2 cores |
+|---|---|---|---|
+| Import 100 DXF files (≤ 3 s) | 0.16 / 0.09 s | 0.16 / 0.08 s | 0.15 / 0.08 s |
+| First complete result (≤ 2 s) | 2.19 / 1.54 s | 0.57 / 0.53 s | 0.96 / 0.83 s |
+| Fast quality finishes (≤ 5 s) | 5.79 / 14.12 s | 4.95 / 5.01 s | 4.94 / 5.00 s |
+| Exact check of all sheets (≤ 1 s) | < 0.01 s | < 0.01 s | < 0.01 s |
+| Export DXF + manifest (≤ 1 s) | 0.01 s | 0.01 s | 0.01 s |
+| Drag start (UI thread ≤ 50 ms) | 138 / 349 ms | 5 / 5 ms | 4 / 3 ms |
+| Drag step, worst (≤ 16 ms) | 13.5 / 9.0 ms | 2.2 / 2.6 ms | 2.2 / 1.6 ms |
+| Peak memory (≤ 1 GB) | 13 MB | 14 MB | 13 MB |
+
+Library search over 10,000 parts (`nest-store` test, release): 0.3–5 ms (target ≤ 100 ms).
+
+Fast quality against the old build (synthetic corpus, seven quantity and sheet choices): same sheet count
+and utilization, last sheet equal or a few mm shorter, always within 5 s (old: up to 11.7 s).
+
+**Still open:** the same measurements on the reference and minimum PCs (Windows: `nest-cli perf`), cold
+start, canvas frame rate, and S10 by hand (Fast quality, live collision and thumbnails off).

@@ -10,6 +10,7 @@ use crate::shapes::ShapeCache;
 use nest_geom::ops::GeomError;
 use nest_geom::{IP, MilliDeg, Pose, Um};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// A locked placement ready to insert: item index, pose shape, offset.
 type LockedPlacement = (usize, PoseShape, IP);
@@ -112,6 +113,40 @@ pub struct Cost {
     pub compact: i128,
 }
 
+/// `f(0..n)` on up to `threads` threads, results in index order.
+fn par_map<R: Send>(threads: usize, n: usize, f: impl Fn(usize) -> R + Sync) -> Vec<R> {
+    if threads <= 1 || n <= 1 {
+        return (0..n).map(f).collect();
+    }
+    let next = AtomicUsize::new(0);
+    let mut done: Vec<(usize, R)> = std::thread::scope(|sc| {
+        let workers: Vec<_> = (0..threads.min(n))
+            .map(|_| {
+                sc.spawn(|| {
+                    let mut out = Vec::new();
+                    loop {
+                        let i = next.fetch_add(1, Ordering::Relaxed);
+                        if i >= n {
+                            return out;
+                        }
+                        out.push((i, f(i)));
+                    }
+                })
+            })
+            .collect();
+        workers
+            .into_iter()
+            .flat_map(|w| match w.join() {
+                Ok(out) => out,
+                // a panic in `f` goes on to the caller
+                Err(p) => std::panic::resume_unwind(p),
+            })
+            .collect()
+    });
+    done.sort_unstable_by_key(|x| x.0);
+    done.into_iter().map(|x| x.1).collect()
+}
+
 /// A material group ready to nest.
 #[derive(Debug)]
 pub struct Problem {
@@ -144,6 +179,15 @@ pub struct Problem {
 impl Problem {
     /// Prepares a group: shapes, containers, fit tables and locked sheets.
     pub fn new(req: GroupRequest, cache: Arc<ShapeCache>) -> Result<Problem, EngineError> {
+        Problem::new_parallel(req, cache, 1)
+    }
+
+    /// [`Problem::new`] with the items prepared on up to `threads` threads (same result).
+    pub fn new_parallel(
+        req: GroupRequest,
+        cache: Arc<ShapeCache>,
+        threads: usize,
+    ) -> Result<Problem, EngineError> {
         if req.sheets.is_empty() {
             return Err(EngineError::NoSheets);
         }
@@ -161,49 +205,60 @@ impl Problem {
         // pair clustering (PLAN §8.9): composites are appended after the plain items
         let mut items = req.items;
         let mut members: Vec<Option<[Member; 2]>> = vec![None; items.len()];
-        if let Some(min) = req.cfg.pair_min_qty {
-            for i in 0..items.len() {
-                let id = items[i].id;
-                let locked = req
-                    .fixed
-                    .iter()
-                    .flat_map(|f| f.placements.iter())
-                    .filter(|(it, _)| *it == id)
-                    .count() as u32;
-                let free = items[i].qty_min.saturating_sub(locked);
-                if free < min.max(2) {
-                    continue;
-                }
-                if let Some(pair) = find_pair(&items[i], &cache, spacing)? {
-                    let n = free / 2;
-                    let composite = ItemSpec {
-                        id,
-                        shapes: pair.shapes,
-                        qty_min: n,
-                        qty_max: n,
-                        priority: items[i].priority,
-                        angles: pair.angles,
-                    };
-                    // a pair that fits no sheet kind would strand parts that fit alone
-                    let ps = pose_shapes(&composite, &cache, spacing)?;
-                    let fits = containers.iter().any(|c| {
-                        let index = LayoutIndex::with_container(c.clone(), req.cfg.margins, None);
-                        SheetState::new(index, frame).fits_somewhere(&ps)
-                    });
-                    if !fits {
-                        continue;
-                    }
-                    items[i].qty_min -= 2 * n;
-                    items[i].qty_max = items[i].qty_max.saturating_sub(2 * n);
-                    items.push(composite);
-                    members.push(Some(pair.members));
-                }
+        // shapes of every item (and its pair) are independent: prepare them in parallel
+        let prepared = par_map(threads, items.len(), |i| {
+            let item = &items[i];
+            let poses = pose_shapes(item, &cache, spacing)?;
+            let Some(min) = req.cfg.pair_min_qty else {
+                return Ok((poses, None));
+            };
+            let locked = req
+                .fixed
+                .iter()
+                .flat_map(|f| f.placements.iter())
+                .filter(|(it, _)| *it == item.id)
+                .count() as u32;
+            let free = item.qty_min.saturating_sub(locked);
+            if free < min.max(2) {
+                return Ok((poses, None));
+            }
+            let Some(pair) = find_pair(item, &cache, spacing)? else {
+                return Ok((poses, None));
+            };
+            let n = free / 2;
+            let composite = ItemSpec {
+                id: item.id,
+                shapes: pair.shapes,
+                qty_min: n,
+                qty_max: n,
+                priority: item.priority,
+                angles: pair.angles,
+            };
+            // a pair that fits no sheet kind would strand parts that fit alone
+            let ps = pose_shapes(&composite, &cache, spacing)?;
+            let fits = containers.iter().any(|c| {
+                let index = LayoutIndex::with_container(c.clone(), req.cfg.margins, None);
+                SheetState::new(index, frame).fits_somewhere(&ps)
+            });
+            Ok::<_, GeomError>((poses, fits.then_some((composite, ps, pair.members))))
+        });
+        let mut poses = Vec::with_capacity(items.len());
+        let mut composites = Vec::new();
+        for (i, r) in prepared.into_iter().enumerate() {
+            let (ps, pair) = r?;
+            poses.push(ps);
+            if let Some((composite, ps, m)) = pair {
+                let n = composite.qty_min;
+                items[i].qty_min -= 2 * n;
+                items[i].qty_max = items[i].qty_max.saturating_sub(2 * n);
+                composites.push((composite, ps, m));
             }
         }
-        let poses = items
-            .iter()
-            .map(|it| pose_shapes(it, &cache, spacing))
-            .collect::<Result<Vec<_>, _>>()?;
+        for (composite, ps, m) in composites {
+            items.push(composite);
+            poses.push(ps);
+            members.push(Some(m));
+        }
         // grid cell ≈ median shape size
         let mut sizes: Vec<Um> = poses
             .iter()

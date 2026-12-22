@@ -20,8 +20,10 @@ use std::sync::Arc;
 /// Identifies a placement in a [`LayoutIndex`].
 pub type PlacementKey = u64;
 
-/// Poles compared per pair of shapes (the largest ones).
-const POLE_PAIRS: usize = 4;
+/// Poles compared per pair of shapes (the largest ones); no more are computed per shape.
+pub(crate) const POLE_PAIRS: usize = 4;
+/// Hulls with at most this many vertices are scanned; larger ones are walked to the farthest vertex.
+const SCAN_VERTICES: usize = 8;
 
 /// A direction of motion along an axis.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -71,8 +73,15 @@ impl Dir {
     }
 
     /// `r` swept by `t` in this direction.
-    fn sweep(self, r: IRect, t: Um) -> IRect {
-        r.union(r.offset(self.step(IP::new(0, 0), t).x, self.step(IP::new(0, 0), t).y))
+    fn sweep(self, mut r: IRect, t: Um) -> IRect {
+        debug_assert!(t >= 0 && !r.is_empty());
+        match self {
+            Dir::Right => r.max.x += t,
+            Dir::Left => r.min.x -= t,
+            Dir::Up => r.max.y += t,
+            Dir::Down => r.min.y -= t,
+        }
+        r
     }
 }
 
@@ -175,20 +184,47 @@ fn polys_meet(a: Ring, b: Ring) -> bool {
 }
 
 /// Every point of `o` (at `d_o`) lies strictly outside one edge line of the convex CCW polygon `h` (at
-/// `d_h`).
+/// `d_h`). Both are convex hulls (CCW, no collinear points).
 fn edge_separates(h: &IPoly, d_h: IP, o: &IPoly, d_o: IP) -> bool {
     let d = sub(d_o, d_h);
     let n = h.pts.len();
-    'edges: for i in 0..n {
+    let m = o.pts.len();
+    // `side(i, j)` ≥ 0: vertex j of `o` is on the inner side of edge i of `h` (or on its line)
+    let side = |i: usize, j: usize| {
         let (p, q) = (h.pts[i], h.pts[(i + 1) % n]);
-        for &v in &o.pts {
-            if orient(p, q, v.offset(d.x, d.y)) >= 0 {
-                continue 'edges;
-            }
-        }
-        return true;
+        orient(p, q, o.pts[j].offset(d.x, d.y))
+    };
+    if m <= SCAN_VERTICES {
+        return (0..n).any(|i| (0..m).all(|j| side(i, j) < 0));
     }
-    false
+    // Large hulls: climb to the vertex farthest toward the inner side, starting from the previous
+    // edge's one (on a convex polygon a local maximum is the maximum, so this is exact).
+    let mut j = 0;
+    (0..n).any(|i| {
+        let mut best = side(i, j);
+        let mut steps = 0;
+        // counter-clockwise, ties included to cross a flat bottom
+        while best < 0 && steps < m {
+            let next = if j + 1 == m { 0 } else { j + 1 };
+            let v = side(i, next);
+            if v < best {
+                break;
+            }
+            (j, best) = (next, v);
+            steps += 1;
+        }
+        // clockwise, when the maximum is behind
+        while best < 0 && steps < 2 * m {
+            let prev = if j == 0 { m - 1 } else { j - 1 };
+            let v = side(i, prev);
+            if v <= best {
+                break;
+            }
+            (j, best) = (prev, v);
+            steps += 1;
+        }
+        best < 0
+    })
 }
 
 /// Convex hulls are strictly separated (exact separating-axis test on hull edges).
@@ -858,6 +894,50 @@ mod tests {
             p.build_shape(angle, false, spacing)
                 .unwrap_or_else(|e| panic!("{e:?}")),
         )
+    }
+
+    #[test]
+    fn hull_separation_matches_the_plain_scan() {
+        let mut rng = crate::optimize::Rng::new(9);
+        let mut hull = |spread: usize| {
+            let n = 3 + rng.below(60);
+            // points on a ring (many hull vertices) or anywhere in a box
+            let ring = rng.below(2) == 0;
+            let pts: Vec<IP> = (0..n)
+                .map(|_| {
+                    if ring {
+                        let a = rng.unit() * std::f64::consts::TAU;
+                        let r = spread as f64 / 2.0;
+                        IP::new((r * a.cos()).round() as Um, (r * a.sin()).round() as Um)
+                    } else {
+                        IP::new(rng.below(spread) as Um, rng.below(spread) as Um)
+                    }
+                })
+                .collect();
+            nest_geom::surrogate::convex_hull(pts)
+        };
+        let mut separated = 0;
+        for k in 0..20_000 {
+            // small spreads give many collinear and touching cases
+            let spread = [12, 200, 100_000][k % 3];
+            let (a, b) = (hull(spread), hull(spread));
+            if a.pts.len() < 3 || b.pts.len() < 3 {
+                continue;
+            }
+            let shift = (spread as Um) * (k as Um % 5 - 2) / 2;
+            let (da, db) = (IP::new(0, 0), IP::new(shift, shift / 3));
+            let plain = (0..a.pts.len()).any(|i| {
+                let (p, q) = (a.pts[i], a.pts[(i + 1) % a.pts.len()]);
+                b.pts.iter().all(|v| orient(p, q, v.offset(db.x, db.y)) < 0)
+            });
+            assert_eq!(
+                edge_separates(&a, da, &b, db),
+                plain,
+                "case {k}: {a:?} {b:?}"
+            );
+            separated += usize::from(plain);
+        }
+        assert!(separated > 1_000, "{separated}");
     }
 
     #[test]

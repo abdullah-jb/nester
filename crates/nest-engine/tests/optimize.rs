@@ -6,6 +6,7 @@ mod common;
 use common::{item, rect_geom};
 use nest_engine::angles::RotationMode;
 use nest_engine::collide::Margins;
+use nest_engine::engine::{RunOptions, nest};
 use nest_engine::model::{ItemSpec, NestConfig, SheetSpec};
 use nest_engine::optimize::{CancelToken, Limits, OptConfig, improve};
 use nest_engine::problem::{GroupRequest, Problem};
@@ -244,4 +245,100 @@ fn run_reports_events_and_finishes() {
     bad.sheets.clear();
     let ev: Vec<EngineEvent> = run(vec![bad], opts, CancelToken::new()).iter().collect();
     assert!(matches!(ev.last(), Some(EngineEvent::Failed(_))));
+}
+
+fn request(items: Vec<ItemSpec>, pair_min_qty: Option<u32>) -> GroupRequest {
+    GroupRequest {
+        group: 1,
+        sheets: vec![SheetSpec::rectangle(1, 1_000_000, 600_000)],
+        items,
+        fixed: Vec::new(),
+        cfg: NestConfig {
+            margins: Margins {
+                spacing: 3_000,
+                edge_margin: 5_000,
+                zone_margin: 5_000,
+            },
+            pair_min_qty,
+            ..NestConfig::default()
+        },
+        fillers: Vec::new(),
+    }
+}
+
+fn polygon_geom(pts: &[(f64, f64)]) -> PartGeometry {
+    let pts: Vec<P2> = pts.iter().map(|&(x, y)| P2::new(x, y)).collect();
+    let mut isl = Island {
+        outer: Contour::polygon(&pts),
+        holes: Vec::new(),
+    };
+    isl.normalize();
+    PartGeometry {
+        islands: vec![isl],
+        ..PartGeometry::default()
+    }
+}
+
+/// An L with arms of length `a` and thickness `t`: two of them nest into one another.
+fn ell(a: f64, t: f64) -> PartGeometry {
+    polygon_geom(&[(0.0, 0.0), (a, 0.0), (a, t), (t, t), (t, a), (0.0, a)])
+}
+
+#[test]
+fn preparing_items_in_parallel_gives_the_same_problem() {
+    let items = || {
+        let mut v = job(1);
+        for (id, a, t) in [(6, 200.0, 60.0), (7, 160.0, 50.0), (8, 100.0, 30.0)] {
+            v.push(item(id, ell(a, t), 12, RotationMode::Step90));
+        }
+        v
+    };
+    let cache = || Arc::new(ShapeCache::new(128 << 20));
+    let one = Problem::new(request(items(), Some(10)), cache()).unwrap();
+    let four = Problem::new_parallel(request(items(), Some(10)), cache(), 4).unwrap();
+    // several pairs, so their order matters
+    assert!(one.members.iter().filter(|m| m.is_some()).count() > 1);
+    assert_eq!(one.members, four.members);
+    assert_eq!(one.default_order(), four.default_order());
+    let a = one.solution(&one.construct(&one.default_order()));
+    let b = four.solution(&four.construct(&four.default_order()));
+    assert_eq!(a, b);
+}
+
+#[test]
+fn a_used_up_time_limit_also_stops_the_finishing_passes() {
+    // one sheet that compaction shortens
+    let items = || {
+        let triangle = polygon_geom(&[(0.0, 0.0), (300.0, 0.0), (0.0, 200.0)]);
+        vec![
+            item(1, triangle, 6, RotationMode::Step90),
+            item(2, ell(240.0, 70.0), 4, RotationMode::Step90),
+            item(3, rect_geom(90.0, 60.0, None), 6, RotationMode::Step90),
+        ]
+    };
+    let run = |limits: Limits| {
+        let opts = RunOptions {
+            limits,
+            seed: Some(1),
+            ..RunOptions::default()
+        };
+        let (tx, _rx) = std::sync::mpsc::channel();
+        nest(vec![request(items(), None)], opts, &CancelToken::new(), &tx).unwrap()
+    };
+    let constructed = {
+        let p = Problem::new(request(items(), None), Arc::new(ShapeCache::new(128 << 20))).unwrap();
+        p.solution(&p.construct(&p.default_order()))
+    };
+    // no iterations and all the time it needs: the sheet is compacted
+    let finished = run(Limits {
+        time: None,
+        iterations: Some(0),
+    });
+    assert!(finished.groups[0].sheets[0].used_length < constructed.sheets[0].used_length);
+    // no time left: neither improvement nor compaction runs
+    let out_of_time = run(Limits {
+        time: Some(Duration::ZERO),
+        iterations: None,
+    });
+    assert_eq!(out_of_time.groups[0], constructed);
 }

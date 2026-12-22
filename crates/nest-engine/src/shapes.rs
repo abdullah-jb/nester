@@ -7,6 +7,7 @@
 //! µm (≤ 0.71 µm, covered by SAFETY), rebuild bbox, hull and poles. Every collision shape contains the
 //! original material grown by `spacing/2`.
 
+use crate::collide::POLE_PAIRS;
 use crate::edges::EdgeGrid;
 use nest_geom::ops::{self, GeomError};
 use nest_geom::polygonize::{ARC_TOL_MM, conservative, to_ipoly};
@@ -145,7 +146,14 @@ impl PartShapes {
             })
             .collect();
         let polys = ops::normalize(&polys)?;
-        let pl = poles(&polys, PoleOptions::default());
+        // collision tests compare only the first `POLE_PAIRS`: computing more would be wasted
+        let pl = poles(
+            &polys,
+            PoleOptions {
+                max_poles: POLE_PAIRS,
+                ..PoleOptions::default()
+            },
+        );
         let p = Arc::new(Prepared { polys, poles: pl });
         if let Ok(mut m) = self.prepared.lock() {
             m.insert(spacing, p.clone());

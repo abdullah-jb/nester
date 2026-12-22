@@ -285,7 +285,7 @@ impl SheetState {
         }
     }
 
-    /// Candidate offsets for a shape (deduplicated, fixed order).
+    /// Candidate offsets for a shape (fixed order; may repeat a position).
     fn candidates(&self, s: &CollisionShape, out: &mut Vec<IP>) {
         out.clear();
         let c = self.container();
@@ -319,8 +319,6 @@ impl SheetState {
                 }
             }
         }
-        let mut seen = std::collections::HashSet::with_capacity(out.len());
-        out.retain(|p| seen.insert(*p));
     }
 
     /// Slides a free shape toward the start corner until it is stable.
@@ -430,12 +428,14 @@ impl SheetState {
             }
             self.candidates(s, &mut cands);
             // Score every candidate first (cheap), then run the collision test in score order and stop
-            // after the first GRAVITY_PER_POSE free ones. `(score, at)` is a total order (candidates are
-            // distinct), so this keeps exactly the same candidates, in the same order, as testing all of
-            // them and sorting the free ones.
+            // after the first GRAVITY_PER_POSE free ones. The score depends only on the position, so
+            // `(score, at)` is a total order with repeated positions side by side: dropping them after
+            // the sort keeps exactly the same candidates, in the same order, as testing all of them and
+            // sorting the free ones.
             scored.clear();
             scored.extend(cands.iter().map(|&at| (self.score(s, at), at)));
             scored.sort_unstable();
+            scored.dedup();
             let free = scored
                 .iter()
                 .filter(|&&(_, at)| !self.index.collides(s, at, &[]))

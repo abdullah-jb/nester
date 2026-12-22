@@ -1486,6 +1486,8 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-22 · Spacing halo and combined export · `view.show_spacing_halo` draws half the spacing around each part (follows a drag); `export.layout = combined` writes one DXF with each layout once (the manifest gives the repeat counts). Not done: `export.splines` (the importer already turns splines into arcs), `view.color_by` order/status, `view.render_quality`, `view.gpu`, dead zones (with the filler screens).
 - 2026-12-22 · T4.8 ticked, T4.5 partly · Display options: colour by cut state (`view.color_by = status`), `view.render_quality`, `view.gpu = off` (Nest restarts itself on the CPU renderer). ADR-104. T4.5 stays open: some v1 keys have no behaviour (`view.color_by = order` needs order batching, v2; dead zones with the filler screens; `export.splines`), and preset files do not apply `import.*`/`export.*`.
 - 2026-12-21 · T5.1–T5.8 · Manual editing (ADR-070): `nest-core/src/edit.rs` + canvas gestures, edit panel, keys, history list, edit.* settings. T5.5 places from the Unplaced list; dragging from the parts library waits for T6.1. Shortcuts are not remappable yet.
+- 2026-12-22 · T7.1 (not ticked) · `nest-cli perf` measures §13. About 2× faster nesting with the same layouts, Fast quality now ends within 5 s, drag start 350 → 5 ms (ADR-120, BENCHMARKS.md). Open: numbers from the reference and minimum PCs, cold start, canvas fps, S10 by hand.
+
 ---
 
 ## 19. Out of scope (for now)

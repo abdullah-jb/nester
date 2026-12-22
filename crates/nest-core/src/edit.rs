@@ -7,7 +7,7 @@
 //! Locked parts are never moved by any operation.
 
 use crate::commands::PlacementRef;
-use crate::job::{group_request_of, sheet_parts};
+use crate::job::sheet_parts;
 use crate::project::NestPlan;
 use nest_engine::collide::{Dir, LayoutIndex};
 use nest_engine::model::Placement;
@@ -17,8 +17,9 @@ use nest_engine::shapes::{CollisionShape, ShapeCache};
 use nest_engine::solution::{GroupSolution, SheetLayout, Solution, Stats, Unplaced};
 use nest_geom::orig::BBox;
 use nest_geom::{Affine2, IP, MilliDeg, P2, PartGeometry, Pose, Um};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 /// Shape cache of the editor.
 const CACHE_BYTES: usize = 128 << 20;
@@ -186,7 +187,7 @@ impl Editor {
             .groups
             .iter()
             .map(|g| {
-                let request = group_request_of(g.group, &plan.parts, &g.members, &g.settings);
+                let request = plan.request(g);
                 let frame = Frame {
                     corner: request.cfg.start_corner,
                     fill: request.cfg.fill_dir,
@@ -240,6 +241,31 @@ impl Editor {
             .map_err(|e| EditError::Geom(e.to_string()))
     }
 
+    /// Prepares the outlines of the parts on a sheet on all cores (already done after a run; a nest
+    /// that was opened from the library prepares them here, at the first edit).
+    fn prepare(g: &Group, layout: &SheetLayout) {
+        let used: HashSet<u64> = layout.placements.iter().map(|p| p.item).collect();
+        let todo: Vec<_> = g
+            .request
+            .items
+            .iter()
+            .filter(|i| used.contains(&i.id))
+            .collect();
+        let threads = std::thread::available_parallelism().map_or(1, |n| n.get());
+        let spacing = g.request.cfg.margins.spacing;
+        let next = AtomicUsize::new(0);
+        std::thread::scope(|sc| {
+            for _ in 0..threads.min(todo.len()) {
+                sc.spawn(|| {
+                    while let Some(item) = todo.get(next.fetch_add(1, Ordering::Relaxed)) {
+                        // a failure shows again, and is reported, when the shape is asked for
+                        let _ = item.shapes.prepared(spacing);
+                    }
+                });
+            }
+        });
+    }
+
     fn empty_index(g: &Group) -> EditResult<LayoutIndex> {
         let spec = g.request.sheets.first().ok_or(EditError::Missing)?;
         LayoutIndex::new(&spec.outline, &spec.forbidden, g.request.cfg.margins, None)
@@ -250,6 +276,7 @@ impl Editor {
     pub fn index(&self, sol: &Solution, group: usize, sheet: usize) -> EditResult<SheetIndex> {
         let g = self.group(sol, group)?;
         let layout = Self::layout(sol, group, sheet)?;
+        Self::prepare(g, layout);
         let mut index = Self::empty_index(g)?;
         let (mut shapes, mut poses, mut locked) = (Vec::new(), Vec::new(), Vec::new());
         for (i, p) in layout.placements.iter().enumerate() {

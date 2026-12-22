@@ -885,3 +885,21 @@ With `export.layout = combined` the DXF holds every sheet layout once, side by s
 |---|---|---|
 | Adding while a layout is shown | The layout stays on screen; new pieces are unplaced until re-nested ("re-nest unlocked", S4) or placed | Locked and good parts are kept |
 | Putting a part on a sheet | "Put on the sheet" in the library, then a click per piece at the nearest free spot; Esc stops. Each piece is one undo step | The library covers the canvas, so a direct drag from it is not possible; it would need a docked library panel |
+
+## ADR-120 — Performance pass (T7.1)
+
+Measured with `nest-cli perf` (new: the §13 operations on generated parts, through the calls the app makes)
+and `nest-cli bench`. Numbers in BENCHMARKS.md.
+
+| Choice | Decision | Why |
+|---|---|---|
+| Poles per shape | Only as many as collision tests compare (4), not "up to 16" (PLAN §8.2 step 5) | Poles only prove a collision early; the other 12 were computed and never read. Same layouts |
+| Convex-hull separation | Large hulls are climbed to their farthest vertex instead of scanning every vertex for every edge | Exact on convex polygons; a disc has about a hundred hull vertices. Same layouts (property test against the plain scan) |
+| Preparing items | `Problem::new_parallel`: poses and pair search of each item on the run's threads, applied in item order | Same result for any thread count (tested); first result 2.2 s → 0.6 s |
+| Candidate positions | Duplicates are dropped after sorting, not with a hash set | Same candidates in the same order |
+| Time limit | Sheet elimination and compaction stop at the group's time limit. They keep a reserve out of it (estimated from the construction time, at most 3/10), also after a slow construction | They ran unbounded after the limit: Fast quality took 6–14 s. Runs limited by iterations only are unchanged |
+| Editor shapes | A `NestPlan` keeps the prepared part shapes; the engine run and the editor share them. A nest opened from the library prepares them on all cores at the first edit | Starting a drag took 85–350 ms on the interface thread |
+
+With a time limit, a last sheet that needs more than the reserve is now compacted less than before, in
+exchange for finishing on time; on the test jobs the last sheet was never longer (BENCHMARKS.md). The
+construction itself is not bounded by the limit (§8.11 `SearchEnded` applies only to later searches).

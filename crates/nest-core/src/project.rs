@@ -2,7 +2,8 @@
 //! engine request per material group, validation, and export to a folder.
 
 use crate::job::{
-    JobPart, JobSettings, VALIDATION_TOL_MM, group_request_of, sheet_parts, validate_members,
+    JobPart, JobSettings, ShapeStore, VALIDATION_TOL_MM, group_request_in, sheet_parts,
+    validate_members,
 };
 use crate::library::{Material, Quality, SheetSize, fmt_num};
 use crate::settings::{
@@ -417,6 +418,7 @@ impl Job {
             n => n as usize,
         };
         let mut plan = NestPlan {
+            shapes: ShapeStore::default(),
             parts,
             filler: None,
             groups,
@@ -464,15 +466,19 @@ pub struct NestPlan {
     pub opts: RunOptions,
     /// Gap filling ([`NestPlan::add_fillers`]).
     pub filler: Option<crate::filler::PlanFill>,
+    /// Part shapes prepared for this plan's requests.
+    pub(crate) shapes: ShapeStore,
 }
 
 impl NestPlan {
     /// Engine requests.
     pub fn requests(&self) -> Vec<GroupRequest> {
-        self.groups
-            .iter()
-            .map(|g| group_request_of(g.group, &self.parts, &g.members, &g.settings))
-            .collect()
+        self.groups.iter().map(|g| self.request(g)).collect()
+    }
+
+    /// The engine request of one group.
+    pub(crate) fn request(&self, g: &GroupPlan) -> GroupRequest {
+        group_request_in(&self.shapes, g.group, &self.parts, &g.members, &g.settings)
     }
 
     /// The plan of an engine group.

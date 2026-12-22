@@ -7,6 +7,7 @@ mod job {
     pub use nest_core::job::*;
 }
 mod nest_cmd;
+mod perf_cmd;
 mod render_cmd;
 
 use clap::{Parser, Subcommand, ValueEnum};
@@ -230,6 +231,15 @@ enum Command {
         #[arg(long)]
         only: Option<String>,
     },
+    /// Time the operations of PLAN §13 on this machine with generated parts.
+    Perf {
+        /// Engine threads (0 = as the app: logical cores - 1).
+        #[arg(long, default_value_t = 0)]
+        threads: usize,
+        /// Write the results as JSON.
+        #[arg(long)]
+        json: Option<PathBuf>,
+    },
 }
 
 fn main() -> anyhow::Result<()> {
@@ -357,6 +367,9 @@ fn main() -> anyhow::Result<()> {
                 fill_balanced,
             };
             nest_cmd::run(&paths, &args)?;
+        }
+        Command::Perf { threads, json } => {
+            print!("{}", perf_cmd::run_perf(threads, json.as_deref())?);
         }
         Command::Bench {
             suite,

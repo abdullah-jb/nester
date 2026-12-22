@@ -4,6 +4,10 @@ All notable changes to this project are documented here. Format: [Keep a Changel
 
 ## [Unreleased]
 
+### Changed
+- T7.1: nesting is about twice as fast with the same layouts; a time-limited run now ends on time; starting
+  to drag a part no longer pauses; `nest-cli perf` times the operations of the plan's performance targets.
+
 ### Added
 - T7.2: Windows installer (Inno Setup) and portable zip, built and checked in CI; draft release on version tags;
   About screen with version, commit and third-party notices; application icon.

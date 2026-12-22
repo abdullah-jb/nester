@@ -16,7 +16,8 @@ use nest_engine::validate::{
     ValidationParams, ValidationPlacement, ValidationReport, ValidationSheet, validate,
 };
 use nest_geom::{Affine2, PartGeometry, Um};
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 /// `validate.tolerance_um` default (1 µm), in mm.
@@ -160,8 +161,42 @@ pub fn group_request(parts: &[JobPart], s: &JobSettings) -> GroupRequest {
     group_request_of(1, parts, &all, s)
 }
 
+/// Prepared part shapes kept with a plan, by part index, so that the engine run and the editor share
+/// the preparation work (inflating, simplifying and filling each outline with poles). Clones share it.
+#[derive(Clone, Debug, Default)]
+pub struct ShapeStore(Arc<Mutex<HashMap<usize, Arc<PartShapes>>>>);
+
+impl ShapeStore {
+    /// The shapes of part `i`; built anew when nothing is stored for this geometry.
+    fn get(&self, i: usize, geometry: &PartGeometry) -> Arc<PartShapes> {
+        let build = || Arc::new(PartShapes::new(i as u64, geometry.clone()));
+        let Ok(mut map) = self.0.lock() else {
+            return build();
+        };
+        match map.get(&i) {
+            Some(s) if s.geometry == *geometry => s.clone(),
+            _ => {
+                let s = build();
+                map.insert(i, s.clone());
+                s
+            }
+        }
+    }
+}
+
 /// The engine request for the parts `members` (indices into `parts`; item id = index), as group `group`.
 pub fn group_request_of(
+    group: u64,
+    parts: &[JobPart],
+    members: &[usize],
+    s: &JobSettings,
+) -> GroupRequest {
+    group_request_in(&ShapeStore::default(), group, parts, members, s)
+}
+
+/// [`group_request_of`] reusing the part shapes of `store`.
+pub fn group_request_in(
+    store: &ShapeStore,
     group: u64,
     parts: &[JobPart],
     members: &[usize],
@@ -171,7 +206,7 @@ pub fn group_request_of(
         .iter()
         .filter_map(|&i| parts.get(i).map(|p| (i, p)))
         .map(|(i, p)| {
-            let shapes = Arc::new(PartShapes::new(i as u64, p.geometry.clone()));
+            let shapes = store.get(i, &p.geometry);
             let req = AngleRequest {
                 mode: p.rotation.unwrap_or(s.rotation),
                 smart: s.smart_angles,
@@ -360,6 +395,40 @@ pub fn parse_rotation(s: &str) -> Result<RotationMode, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nest_geom::{Contour, Island, P2};
+
+    #[test]
+    fn requests_of_one_store_share_their_part_shapes() {
+        let geometry = |side: f64| PartGeometry {
+            islands: vec![Island {
+                outer: Contour::polygon(&[
+                    P2::new(0.0, 0.0),
+                    P2::new(side, 0.0),
+                    P2::new(side, side),
+                    P2::new(0.0, side),
+                ]),
+                holes: Vec::new(),
+            }],
+            ..PartGeometry::default()
+        };
+        let mut parts: Vec<JobPart> = JobPart::centred("a".into(), &geometry(100.0), 1, 4)
+            .into_iter()
+            .collect();
+        let store = ShapeStore::default();
+        let s = JobSettings::default();
+        let shapes = |parts: &[JobPart]| {
+            group_request_in(&store, 1, parts, &[0], &s).items[0]
+                .shapes
+                .clone()
+        };
+        let first = shapes(&parts);
+        assert!(Arc::ptr_eq(&first, &shapes(&parts)));
+        // another part at the same index gets shapes of its own
+        parts[0].geometry = geometry(50.0);
+        let other = shapes(&parts);
+        assert!(!Arc::ptr_eq(&first, &other));
+        assert_eq!(other.geometry, parts[0].geometry);
+    }
 
     #[test]
     fn parses_sizes_and_rotations() {

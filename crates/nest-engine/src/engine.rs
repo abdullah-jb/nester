@@ -1,8 +1,8 @@
 //! Run API (PLAN §6.5): nests every material group on a background thread and reports events.
 
-use crate::finish::{eliminate, last_sheet};
+use crate::finish::{COMPACT_STEPS, eliminate, last_sheet};
 use crate::optimize::{CancelToken, Limits, OptConfig, Rng, improve};
-use crate::problem::{EngineError, GroupRequest, Problem};
+use crate::problem::{EngineError, GroupRequest, Layout, LayoutSheet, Problem};
 use crate::shapes::ShapeCache;
 use crate::solution::{GroupSolution, Solution};
 use std::sync::Arc;
@@ -93,6 +93,16 @@ impl Default for RunOptions {
     }
 }
 
+/// Time kept from a group's share for sheet elimination and last-sheet compaction: about the cost of
+/// packing the last sheet again `COMPACT_STEPS` times, at most three tenths of the share.
+fn finishing_reserve(start: &Layout, built: Duration, share: Duration) -> Duration {
+    let placed = |s: &LayoutSheet| s.state.placed.len();
+    let all: usize = start.sheets.iter().map(placed).sum();
+    let last = start.sheets.last().map_or(0, placed);
+    let estimate = built.mul_f64(COMPACT_STEPS as f64 * last as f64 / all.max(1) as f64);
+    estimate.clamp(share / 50, share.mul_f64(0.3))
+}
+
 /// Starts a run on a background thread; events arrive on the returned channel, `Finished` or `Failed`
 /// last.
 pub fn run(
@@ -127,12 +137,15 @@ pub fn nest(
     let cache = Arc::new(ShapeCache::new(opts.cache_bytes));
     let problems = groups
         .into_iter()
-        .map(|g| Problem::new(g, cache.clone()))
+        .map(|g| Problem::new_parallel(g, cache.clone(), opts.threads))
         .collect::<Result<Vec<_>, _>>()?;
-    let mut layouts: Vec<_> = problems
+    let (mut layouts, built): (Vec<_>, Vec<_>) = problems
         .iter()
-        .map(|p| p.construct(&p.default_order()))
-        .collect();
+        .map(|p| {
+            let t = Instant::now();
+            (p.construct(&p.default_order()), t.elapsed())
+        })
+        .unzip();
     let snapshot = |sols: &[GroupSolution]| {
         Arc::new(Solution {
             groups: sols.to_vec(),
@@ -165,12 +178,15 @@ pub fn nest(
     };
     let mut iterations = 0u64;
     for (g, p) in problems.iter().enumerate() {
+        // this group's share of the time left; part of it is kept for the finishing passes
+        let share = opts.limits.time.map(|t| {
+            let left = t.saturating_sub(t0.elapsed());
+            let rest: usize = counts[g..].iter().sum::<usize>().max(1);
+            left.mul_f64(counts[g] as f64 / rest as f64)
+        });
+        let keep = share.map(|s| finishing_reserve(&layouts[g], built[g], s));
         let limits = Limits {
-            time: opts.limits.time.map(|t| {
-                let left = t.saturating_sub(t0.elapsed());
-                let rest: usize = counts[g..].iter().sum::<usize>().max(1);
-                left.mul_f64(counts[g] as f64 / rest as f64)
-            }),
+            time: share.zip(keep).map(|(s, k)| s.saturating_sub(k)),
             iterations: iter_share[g],
         };
         let cfg = OptConfig {
@@ -180,6 +196,7 @@ pub fn nest(
             seed: seed.wrapping_add(g as u64),
         };
         let start = std::mem::take(&mut layouts[g]);
+        let searched = Instant::now();
         let base = iterations;
         let (best, n) = improve(p, start, &cfg, cancel, |l, pr| {
             if pr.improved {
@@ -193,8 +210,13 @@ pub fn nest(
             });
         });
         iterations += n;
-        // sheet elimination and the last-sheet strategy (PLAN §8.7)
-        let stop = || cancel.is_cancelled();
+        // sheet elimination and the last-sheet strategy (PLAN §8.7). With a time limit they stop when
+        // the group's share is used up, but always get their reserve, also after a slow construction.
+        let deadline = share.zip(keep).and_then(|(s, k)| {
+            // `None` (no deadline) only for a limit too large to add to the clock
+            Some(searched.checked_add(s)?.max(Instant::now().checked_add(k)?))
+        });
+        let stop = || cancel.is_cancelled() || deadline.is_some_and(|d| Instant::now() >= d);
         let mut rng = Rng::new(
             seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)
                 .wrapping_add(g as u64),
