@@ -1429,7 +1429,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [x] T1.11 · [x] T1.12
 **Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [x] T2.8 · [x] T2.9 · [x] T2.10 · [ ] T2.11 (M1: built, waiting for owner check)
 **Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [x] T3.4 · [x] T3.5 · [x] T3.6 · [x] T3.7 · [x] T3.8 · [x] T3.9
-**Phase 4** — [ ] T4.0 (skipped at owner request, ADR-031) · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate (T4.1–T4.7 first pass built, waiting for owner check)
+**Phase 4** — [ ] T4.0 (skipped at owner request, ADR-031) · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 (partly) · [ ] T4.6 · [ ] T4.7 · [x] T4.8 · [ ] gate (T4.1–T4.7 first pass built, waiting for owner check)
 **Phase 5** — [x] T5.1 · [x] T5.2 · [x] T5.3 · [x] T5.4 · [x] T5.5 · [x] T5.6 · [x] T5.7 · [x] T5.8 · [ ] gate (built, waiting for owner check)
 **Phase 6** — [x] T6.1 · [x] T6.2 · [ ] T6.3 (partly) · [x] T6.4 · [x] T6.5 · [x] T6.6 · [ ] gate (waiting for owner check on Windows)
 **Phase 7** — [ ] T7.1 · [ ] T7.2 · [ ] T7.3 · [ ] T7.4
@@ -1483,6 +1483,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 
 - 2026-12-22 · Autosave and reopen (PLAN §12) · Recovery file of unsaved work (timer, after a run, on close), Restore / Discard question with "don't ask again", reopen last job, new `general.restore_work`. ADR-102. Not tried on Windows.
 - 2026-12-22 · Spacing halo and combined export · `view.show_spacing_halo` draws half the spacing around each part (follows a drag); `export.layout = combined` writes one DXF with each layout once (the manifest gives the repeat counts). Not done: `export.splines` (the importer already turns splines into arcs), `view.color_by` order/status, `view.render_quality`, `view.gpu`, dead zones (with the filler screens).
+- 2026-12-22 · T4.8 ticked, T4.5 partly · Display options: colour by cut state (`view.color_by = status`), `view.render_quality`, `view.gpu = off` (Nest restarts itself on the CPU renderer). ADR-104. T4.5 stays open: some v1 keys have no behaviour (`view.color_by = order` needs order batching, v2; dead zones with the filler screens; `export.splines`), and preset files do not apply `import.*`/`export.*`.
 - 2026-12-21 · T5.1–T5.8 · Manual editing (ADR-070): `nest-core/src/edit.rs` + canvas gestures, edit panel, keys, history list, edit.* settings. T5.5 places from the Unplaced list; dragging from the parts library waits for T6.1. Shortcuts are not remappable yet.
 ---
 

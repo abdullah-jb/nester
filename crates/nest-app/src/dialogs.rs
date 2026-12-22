@@ -1,7 +1,9 @@
 //! Settings window (PLAN §4.5), export dialog (§10.2, T4.7) and the shortcut sheet (§11.4).
 
 use crate::app::{App, Field, Message, Tab};
+use crate::comfort_ui::Msg;
 use crate::icons;
+use crate::settings_more::Change;
 use crate::theme::{self, Btn};
 use crate::view::{Choice, objective_label, quality_label, rotation_label, styled_pick};
 use crate::widgets::{
@@ -14,8 +16,8 @@ use iced::widget::{
 use iced::{Alignment, Element, Length};
 use nest_core::library::{Quality, SheetSize, fmt_num};
 use nest_core::settings::{
-    AppSettings, AutoMode, ColorBy, ContoursChoice, DxfVersionChoice, Language, ObjectiveChoice,
-    QUICK_KEYS, Rotation, ThemeChoice, UiMode,
+    AppSettings, AutoMode, ColorBy, ContoursChoice, DxfVersionChoice, GpuChoice, Language,
+    ObjectiveChoice, QUICK_KEYS, RenderQuality, Rotation, ThemeChoice, UiMode,
 };
 
 fn switch<'a>(c: Ctx<'a>, on: bool, f: crate::app::BoolRef) -> Element<'a, Message> {
@@ -466,10 +468,37 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                     c,
                     &[
                         (ColorBy::Item, c.tr("view-color-item")),
+                        (ColorBy::Status, c.tr("view-color-status")),
                         (ColorBy::Mono, c.tr("view-color-mono"))
                     ],
                     s.view.color_by,
                     Message::SetColorBy
+                )
+            ),
+            app.row(
+                c,
+                "view-quality",
+                c.tr("view-quality-help"),
+                segmented(
+                    c,
+                    &[RenderQuality::Auto, RenderQuality::High, RenderQuality::Low]
+                        .map(|q| (q, c.tr(quality_key(q)))),
+                    s.view.render_quality,
+                    |q| Message::Comfort(Msg::Change(Change::Quality(q)))
+                )
+            ),
+            app.row(
+                c,
+                "view-gpu",
+                c.tr("view-gpu-help"),
+                segmented(
+                    c,
+                    &[
+                        (GpuChoice::Auto, c.tr("auto-auto")),
+                        (GpuChoice::Off, c.tr("auto-off"))
+                    ],
+                    s.view.gpu,
+                    |g| Message::Comfort(Msg::Change(Change::Gpu(g)))
                 )
             ),
         ]
@@ -1037,4 +1066,12 @@ pub fn about<'a>(c: Ctx<'a>) -> Element<'a, Message> {
         None => col.push(muted(c, c.tr("about-no-licenses"))),
     };
     container(scrollable(col)).padding(theme::S6).into()
+}
+
+fn quality_key(q: RenderQuality) -> &'static str {
+    match q {
+        RenderQuality::Auto => "auto-auto",
+        RenderQuality::High => "view-quality-high",
+        RenderQuality::Low => "view-quality-low",
+    }
 }

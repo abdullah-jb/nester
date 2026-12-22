@@ -1675,6 +1675,8 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
     put("view.show_ids", v.show_ids.into());
     put("view.show_machine_origin", v.show_machine_origin.into());
     put("view.show_spacing_halo", v.show_spacing_halo.into());
+    put("view.render_quality", json_str(&v.render_quality));
+    put("view.gpu", json_str(&v.gpu));
     for (k, v) in &a.unknown {
         if k.contains('.') {
             o.0.insert(k.clone(), v.clone());

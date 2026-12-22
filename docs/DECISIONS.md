@@ -817,3 +817,9 @@ With `export.layout = combined` the DXF holds every sheet layout once, side by s
 **Context:** with the tiny-skia renderer, a drop-down whose value changed from outside (language switch, undo) showed the new text drawn over the top half of the old one. `iced_tiny_skia` 0.14.1 computes the damaged area of cached text from its anchor point and ignores vertical centering, so only the lower half of the line is repainted.
 **Decision:** `theme::pick` takes the shown value and adds an invisible amount (under 0.125 px) derived from it to the corner radius. The changed outline makes the renderer repaint the whole box.
 **Consequences:** remove the workaround once an Iced update fixes the damage area. The wgpu renderer repaints whole frames and was never affected.
+
+## ADR-104: Display options
+
+- `view.color_by = status` colours parts by their sheet: cut or pending (the nest's cut marks). `order` belongs to order batching (v2) and is read as `item`.
+- `view.render_quality`: `low` draws parts under 12 px as boxes, leaves out marking and part outlines, and turns anti-aliasing off (from the next start); `high` keeps detail down to 1 px; `auto` coarsens only above 3000 placed parts. The thresholds are not measured on the owner's PC yet.
+- `view.gpu = off`: Iced picks its renderer from `ICED_BACKEND` at start-up and the workspace forbids `unsafe` (needed to set it in-process), so Nest starts itself once more with `ICED_BACKEND=tiny-skia` and waits for it.
