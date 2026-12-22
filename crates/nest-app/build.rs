@@ -4,11 +4,10 @@
 fn main() {
     git_commit();
     println!("cargo:rerun-if-changed=assets/icon/nester.ico");
-    #[cfg(windows)]
     windows_icon("assets/icon/nester.ico");
 }
 
-#[cfg(windows)]
+/// Checks the target, not the build machine, so a cross build from Linux (mingw) gets the icon too.
 fn windows_icon(path: &str) {
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
         return;

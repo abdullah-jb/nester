@@ -21,8 +21,8 @@ nest-engine.workspace = true
 nest-render.workspace = true
 nest-core.workspace = true
 
-# Embeds the app icon as the .exe icon (build.rs); Windows only.
-[target.'cfg(windows)'.build-dependencies]
+# Embeds the app icon as the .exe icon (build.rs); used for Windows targets only.
+[build-dependencies]
 winresource = "0.1"
 
 [dev-dependencies]
