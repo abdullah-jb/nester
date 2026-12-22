@@ -410,6 +410,13 @@ pub struct General {
     pub decimals: u8,
     /// `general.units` (display and typed input only; files and geometry stay in mm).
     pub units: Units,
+    /// `general.reopen_last`: open the last job again on start.
+    pub reopen_last: bool,
+    /// `general.autosave_interval_s` (0 = no autosave).
+    pub autosave_interval_s: u32,
+    /// `general.restore_work`: what to do with work that was not saved when the app stopped
+    /// unexpectedly: restore it (`Auto`), ask, or start without it (`Off`).
+    pub restore_work: AutoMode,
 }
 
 impl Default for General {
@@ -422,6 +429,9 @@ impl Default for General {
             tooltips: true,
             decimals: 2,
             units: Units::Mm,
+            reopen_last: true,
+            autosave_interval_s: 60,
+            restore_work: AutoMode::Ask,
         }
     }
 }
@@ -845,6 +855,7 @@ impl AppSettings {
         }
         g.ui_scale = g.ui_scale.clamp(0.8, 2.0);
         g.decimals = g.decimals.min(4);
+        g.autosave_interval_s = g.autosave_interval_s.min(3600);
         let i = &mut self.import;
         for (v, lo, hi, d) in [
             (&mut i.curve_tolerance_mm, 0.001, 1.0, 0.01),

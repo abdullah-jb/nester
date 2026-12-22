@@ -748,3 +748,12 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Overwrite | Default `ask`: the export dialog asks "Keep both / Replace" with "Don't ask again". An unanswered ask never replaces a file | R4; never lose a file |
 | Not offered | Settings with no code behind them (combined layout, splines as polylines, GPU, render quality, spacing halo, reopen last, autosave interval) | A switch that does nothing would mislead |
 
+
+## ADR-102: Autosave, restore and reopening the last job
+
+- The open job is written to `recovery\<job_id>.json.zst` (`unsaved` for a job that was never saved) while it differs from the library; a normal save removes the file.
+- `recovery\session.json` records which saved nest was open and whether the window closed normally.
+- On start: after a normal close with `general.reopen_last` on, unsaved work comes back without a question. Otherwise `general.restore_work` decides (`ask` by default, `auto`, `off`). With nothing unsaved, `reopen_last` opens the last saved nest.
+- "Discard" renames the recovery file to `.old` instead of deleting it.
+- A layout that is out of date or still running is not stored; the job is.
+- Only the first window reads or writes recovery files (`InstanceLock`).

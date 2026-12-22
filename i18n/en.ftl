@@ -650,3 +650,18 @@ set-tolerance = Check tolerance (µm)
 set-tolerance-help = How much short of the spacing the final check accepts. 1 is recommended.
 set-thumbnails = Part pictures in the list
 mat-duplicate = Two materials have the same name and thickness; only the first is used.
+
+## Autosave and recovery
+
+set-reopen-last = Reopen last job on start
+set-autosave = Autosave
+set-autosave-help = Keeps a recovery copy of work that is not saved in the library yet.
+set-autosave-every = { $n } s
+set-restore-work = Unsaved work after a crash
+set-restore-work-help = Restore it (Auto), ask first, or start without it (Off).
+restore-title = Unsaved work found
+restore-question = "{ $name }" has changes that were not saved. Restore them?
+restore-yes = Restore
+restore-no = Discard
+toast-autosave-failed = Autosave failed: { $e }
+toast-recovery-damaged = The recovery file could not be read: { $e }

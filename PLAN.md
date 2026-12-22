@@ -220,6 +220,7 @@ Shown on **Settings → Features**. Each row: name, one-line description, switch
 | `general.ui_mode` | `simple` | A | S | `simple` / `advanced` |
 | `general.reopen_last` | true | A | Adv | Reopen the last job on start |
 | `general.autosave_interval_s` | 60 | A | Adv | 0 = off |
+| `general.restore_work` | Ask | A | Adv | `Auto` restore / `Ask` / `Off`: unsaved work after a crash |
 | `general.tooltips` | true | A | S | |
 | `general.ui_scale` | 1.0 | A | S | 0.8–2.0, for small or high-resolution monitors |
 
@@ -1483,6 +1484,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-22 · T4.5 (not ticked) · "changed" marker + reset on every settings row and "this job" on the quick bar, inch units (display and typing) and decimals, and the settings that had no effect: import tolerances, default units, layer rules, hidden layers, text, auto-orient, quantity pattern, start corner, fill direction, priority first, overwrite (ask/replace/keep both), check tolerance, shape cache, free core, thumbnails. Material renames now follow into the job. Open: reopen last + autosave (saving/opening jobs), spacing halo (canvas), combined export layout, splines as polylines, GPU/render quality. ADR-101.
 - 2026-12-22 · Plan edit (owner request, no code) · Detailed the parts library (§11.10, new T6.6, S18) and the gap filler (§9.1, F1.1–F1.4, S19), with their settings, planned schema additions, and edge cases. Phase order unchanged.
 
+- 2026-12-22 · Autosave and reopen (PLAN §12) · Recovery file of unsaved work (timer, after a run, on close), Restore / Discard question with "don't ask again", reopen last job, new `general.restore_work`. ADR-102. Not tried on Windows.
 - 2026-12-21 · T5.1–T5.8 · Manual editing (ADR-070): `nest-core/src/edit.rs` + canvas gestures, edit panel, keys, history list, edit.* settings. T5.5 places from the Unplaced list; dragging from the parts library waits for T6.1. Shortcuts are not remappable yet.
 ---
 

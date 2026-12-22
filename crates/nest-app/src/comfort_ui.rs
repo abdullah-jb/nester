@@ -216,6 +216,7 @@ impl App {
                 self.settings.import.dialog_only_when_needed = false;
                 self.settings.paste_mapping = None;
                 self.settings.export.overwrite = OverwriteChoice::Ask;
+                self.settings.general.restore_work = nest_core::settings::AutoMode::Ask;
                 self.save_settings();
                 self.say("toast-prompts-reset");
             }

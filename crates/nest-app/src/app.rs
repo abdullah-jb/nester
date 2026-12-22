@@ -161,6 +161,7 @@ pub enum Message {
     OpenRecent(String),
     Import(ImportMsg),
     // library
+    Autosave(crate::autosave::Msg),
     Library(LibMsg),
     Save,
     QuickMove(usize),
@@ -436,6 +437,8 @@ pub struct App {
     pub window: Size,
     pub fit_pending: bool,
     pub comfort: crate::comfort_ui::State,
+    /// Autosave and crash recovery.
+    pub recover: crate::autosave::State,
     /// Manual editing of the sheets.
     pub edit: crate::editing_ui::EditUi,
 }
@@ -499,6 +502,7 @@ impl App {
             window: Size::new(settings.layout.window.0, settings.layout.window.1),
             fit_pending: true,
             comfort: crate::comfort_ui::State::new(&settings, first_run),
+            recover: crate::autosave::State::new(&settings),
             edit: crate::editing_ui::EditUi::default(),
             settings,
         };
@@ -512,10 +516,11 @@ impl App {
         }
         // files given on the command line (PLAN §11.8)
         let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
+        let task = app.recover_on_start(!args.is_empty());
         if !args.is_empty() {
             app.start_import(args);
         }
-        (app, Task::none())
+        (app, task)
     }
 
     pub fn title(&self) -> String {
@@ -625,6 +630,7 @@ impl App {
         self.multi.retain(|u| items.iter().any(|i| i.uid == *u));
         self.sync_geo();
         self.sync_result();
+        self.autosave_changed();
         if self.canvas_mode == CanvasMode::Parts || self.result.is_none() {
             self.rebuild_scene();
         }
@@ -1087,6 +1093,7 @@ impl App {
                 )
             };
             self.toast(ToastKind::Success, m, None);
+            self.autosave_after_run();
         }
     }
 
@@ -1415,6 +1422,7 @@ impl App {
             }
             Message::ApplyFix(fix) => self.apply_fix(fix),
             Message::Library(m) => return self.library_update(m),
+            Message::Autosave(m) => return self.autosave_update(m),
             Message::Save => self.save_nest(false),
             Message::QuickMove(i) => {
                 if let Some(q) = &mut self.lib.quick {
@@ -1786,6 +1794,7 @@ impl App {
 
     pub(crate) fn settings_changed(&mut self) {
         self.i18n.units = self.settings.general.units;
+        self.autosave_settings_changed();
         self.save_settings();
         if self.canvas_mode == CanvasMode::Parts {
             self.rebuild_scene();
@@ -2057,6 +2066,9 @@ impl App {
     }
 
     fn on_key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Message> {
+        if self.recover.prompt.is_some() {
+            return Task::none();
+        }
         if self.comfort.wizard.is_some() && self.import.is_none() {
             return match key.as_ref() {
                 Key::Named(Named::Escape) => {
@@ -2129,7 +2141,17 @@ impl App {
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
-        let mut subs = vec![iced::event::listen_with(|ev, status, _| match ev {
+        let mut subs = vec![
+            iced::window::close_requests()
+                .map(|_| Message::Autosave(crate::autosave::Msg::Closing)),
+        ];
+        if self.recover.pending() {
+            subs.push(
+                iced::time::every(Duration::from_secs(1))
+                    .map(|_| Message::Autosave(crate::autosave::Msg::Tick)),
+            );
+        }
+        subs.push(iced::event::listen_with(|ev, status, _| match ev {
             iced::Event::Window(iced::window::Event::FileDropped(p)) => Some(Message::Dropped(p)),
             iced::Event::Window(iced::window::Event::FileHovered(_)) => {
                 Some(Message::DropHover(true))
@@ -2161,7 +2183,7 @@ impl App {
                     .then_some(Message::Key(key, modifiers))
             }
             _ => None,
-        })];
+        }));
         if self.run.is_some() || self.busy() || self.lib.waiting > 0 || !self.toasts.is_empty() {
             subs.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick));
         }

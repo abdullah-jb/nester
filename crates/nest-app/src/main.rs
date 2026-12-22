@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod autosave;
 mod batch;
 mod comfort_ui;
 mod dialogs;
@@ -43,5 +44,6 @@ fn main() -> iced::Result {
         .default_font(theme::INTER)
         .window_size(iced::Size::new(w.max(900.0), h.max(600.0)))
         .antialiasing(true)
+        .exit_on_close_request(false)
         .run()
 }

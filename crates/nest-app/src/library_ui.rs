@@ -651,6 +651,9 @@ impl App {
             Vec::new()
         };
         self.lib.open = false;
+        if repeat <= 1 {
+            self.autosave_saved();
+        }
         if !newer.is_empty() {
             let m = self
                 .i18n
@@ -660,7 +663,7 @@ impl App {
     }
 
     /// Replaces the open job (one undo step); the result is cleared.
-    fn load_job(&mut self, job: Job) {
+    pub(crate) fn load_job(&mut self, job: Job) {
         let uids = self.doc.job.items.iter().map(|i| i.uid).collect();
         self.selected = None;
         self.bufs.clear();
@@ -776,6 +779,7 @@ impl App {
                     name,
                 });
                 self.lib.sheet_status = Vec::new();
+                self.autosave_saved();
                 let m = self
                     .i18n
                     .ta("lib-saved", &[("v", u64::from(saved.version).into())]);

@@ -118,7 +118,9 @@ impl App {
         if let Some(q) = self.quick_box(c) {
             layers.push(q);
         }
-        if let Some(s) = &self.import {
+        if let Some(q) = self.restore_question(c) {
+            layers.push(modal(c, q, 520.0, 210.0, None));
+        } else if let Some(s) = &self.import {
             layers.push(modal(
                 c,
                 s.view(c).map(Message::Import),
