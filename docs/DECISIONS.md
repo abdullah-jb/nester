@@ -679,3 +679,9 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 - Pasting shows a preview where each column is given a meaning (name, quantity, priority, material). "Don't ask again" stores the mapping (`paste_mapping`) and applies it to later pastes with the same number of columns; a paste it matches nothing in asks again.
 - Rows are matched to parts by name only; unmatched rows and unknown materials are counted, never guessed.
 - Ctrl/Shift click selects several parts; each batch edit or paste is a single `Command::Batch`, so one undo reverts it.
+
+## ADR-082: Drop-down outline carries a trace of its value (CPU renderer)
+**Status:** accepted (2026-12-22).
+**Context:** with the tiny-skia renderer, a drop-down whose value changed from outside (language switch, undo) showed the new text drawn over the top half of the old one. `iced_tiny_skia` 0.14.1 computes the damaged area of cached text from its anchor point and ignores vertical centering, so only the lower half of the line is repainted.
+**Decision:** `theme::pick` takes the shown value and adds an invisible amount (under 0.125 px) derived from it to the corner radius. The changed outline makes the renderer repaint the whole box.
+**Consequences:** remove the workaround once an Iced update fixes the damage area. The wgpu renderer repaints whole frames and was never affected.
