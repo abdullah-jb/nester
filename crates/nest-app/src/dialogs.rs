@@ -1117,9 +1117,14 @@ pub fn about<'a>(c: Ctx<'a>) -> Element<'a, Message> {
         )),
         muted(c, c.tr("about-copyright")),
         section(c, c.tr("about-third-party")),
-        body(c.tr("about-third-party-text")),
     ]
-    .spacing(theme::S3);
+    .spacing(theme::S3)
+    .width(Length::Fill);
+    // a fixed width: inside a scrollable, a filling right-to-left paragraph is laid out wider than
+    // the card and loses its right end. One widget per line (the address is left to right).
+    for line in c.tr("about-third-party-text").lines() {
+        col = col.push(body(line.to_owned()).width(Length::Fixed(460.0)));
+    }
     col = match notices {
         Some(p) => col.push(
             button(body(c.tr("about-open-licenses")))

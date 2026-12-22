@@ -512,8 +512,9 @@ impl SheetCanvas<'_> {
                     frame.fill_rectangle(rp, rsize, theme::with_alpha(t.secondary, alpha));
                     if rsize.width > 90.0 && rsize.height > 40.0 {
                         frame.fill_text(Text {
+                            // the size stays one left-to-right unit after an Arabic word
                             content: ltr(format!(
-                                "{} {} × {}",
+                                "{} \u{2066}{} × {}\u{2069}\u{200F}",
                                 self.labels.remnant,
                                 self.labels.len(rl),
                                 self.labels.len(rw)

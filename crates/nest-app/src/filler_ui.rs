@@ -817,7 +817,10 @@ impl App {
                 thumb(c, self.lib.shapes.get(&(p.id.clone(), p.current_rev)), 48.0),
                 column![
                     body(p.name.as_str()),
-                    muted(c, format!("{:.0} × {:.0} mm", r.width, r.height)), // i18n-ok: numbers
+                    muted(
+                        c,
+                        format!("{} {}", c.size(r.width, r.height), c.tr("unit-now"))
+                    ),
                 ]
                 .width(Length::Fixed(150.0)),
                 container(

@@ -19,7 +19,6 @@ use iced::widget::{
     scrollable, stack, text, text_input,
 };
 use iced::{Alignment, Element, Length};
-use nest_core::library::fmt_num;
 use nest_core::model::{Id, NestStatus, SheetStatus};
 use nest_core::project::GrainChoice;
 use nest_core::settings::{LibraryDoubleClick, LibrarySort, LibraryView, Rotation};
@@ -472,7 +471,7 @@ impl App {
         let id = r.part.id.clone();
         let selected = l.selected.contains(&id);
         let geo = l.shapes.get(&(id.clone(), r.part.current_rev));
-        let size = size_text(r.width, r.height);
+        let size = size_text(c, r.width, r.height);
         let name: Element<'a, Message> = match &l.rename {
             Some((RenameTarget::Part(p), value)) if *p == id => {
                 input(c, String::new(), value, Length::Fill, LibMsg::RenameText)
@@ -614,14 +613,10 @@ impl App {
                 .push(muted(
                     c,
                     format!(
-                        "{} {mm} · {:.0} {mm}²",
-                        ltr(&format!(
-                            "{} × {}",
-                            fmt_num((r.width * 10.0).round() / 10.0),
-                            fmt_num((r.height * 10.0).round() / 10.0)
-                        )),
-                        r.net_area,
-                        mm = c.tr("unit-mm")
+                        "{} {unit} · {} {unit}²",
+                        c.size(r.width, r.height),
+                        c.len_area(r.net_area),
+                        unit = c.tr("unit-now")
                     ),
                 ))
                 .push(muted(
@@ -783,7 +778,7 @@ impl App {
                         [
                             n.customer.clone(),
                             n.stats.materials.join(", "),
-                            n.nest.updated_at.get(..10).unwrap_or_default().to_owned(),
+                            n.nest.updated_at.get(..10).map(ltr).unwrap_or_default(),
                         ]
                         .into_iter()
                         .filter(|s| !s.is_empty())
@@ -840,9 +835,9 @@ impl App {
                     ("n", r.rev.into()),
                     (
                         "date",
-                        r.created_at.get(..10).unwrap_or_default().to_owned().into(),
+                        ltr(r.created_at.get(..10).unwrap_or_default()).into(),
                     ),
-                    ("size", size_text(r.width, r.height).into()),
+                    ("size", size_text(c, r.width, r.height).into()),
                 ],
             );
             let mut line = row![muted(c, text)]
@@ -1023,7 +1018,7 @@ impl App {
                             ("n", v.version.into()),
                             (
                                 "date",
-                                v.created_at.get(..10).unwrap_or_default().to_owned().into(),
+                                ltr(v.created_at.get(..10).unwrap_or_default()).into(),
                             ),
                             ("sheets", v.stats.sheets.into()),
                         ],
@@ -1249,7 +1244,7 @@ impl App {
                     row![
                         text(&r.part.name).size(theme::FONT_M).width(Length::Fill),
                         muted(c, r.part.code.clone().unwrap_or_default()),
-                        muted(c, size_text(r.width, r.height)),
+                        muted(c, size_text(c, r.width, r.height)),
                     ]
                     .spacing(theme::S3),
                 )
@@ -1302,6 +1297,6 @@ pub fn layered<'a>(
     }
 }
 
-fn size_text(width: f64, height: f64) -> String {
-    format!("{width:.0} × {height:.0} mm") // i18n-ok: numbers and unit
+fn size_text(c: Ctx, width: f64, height: f64) -> String {
+    format!("{} {}", c.size(width, height), c.tr("unit-now"))
 }
