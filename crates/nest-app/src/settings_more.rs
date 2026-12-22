@@ -107,6 +107,7 @@ pub fn reset_row(label: &str, s: &mut AppSettings, d: &AppSettings) -> bool {
         "view-ids" => view.show_ids,
         "view-origin" => view.show_machine_origin,
         "view-margins" => view.show_margins,
+        "view-halo" => view.show_spacing_halo,
         "view-color" => view.color_by,
         "feat-mirror" => features.mirror,
         "feat-grain" => features.grain,

@@ -125,6 +125,7 @@ pub const ENTRIES: &[Entry] = &[
     e(Tab::View, "view-ids", ""),
     e(Tab::View, "view-origin", ""),
     e(Tab::View, "view-margins", ""),
+    e(Tab::View, "view-halo", "view-halo-help"),
     e(Tab::View, "view-color", ""),
     e(Tab::Features, "feat-mirror", "feat-mirror-help"),
     e(Tab::Features, "feat-grain", "feat-grain-help"),

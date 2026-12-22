@@ -452,6 +452,14 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             ),
             app.row(
                 c,
+                "view-halo",
+                c.tr("view-halo-help"),
+                switch(c, s.view.show_spacing_halo, |a| &mut a
+                    .view
+                    .show_spacing_halo)
+            ),
+            app.row(
+                c,
                 "view-color",
                 String::new(),
                 segmented(

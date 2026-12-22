@@ -82,6 +82,8 @@ pub struct SceneSheet {
     pub size: (f64, f64),
     /// Edge margin, mm.
     pub edge: f64,
+    /// Spacing between parts, mm.
+    pub spacing: f64,
     /// Repeat count.
     pub repeat: u32,
     /// Utilization of this layout (net).
@@ -186,6 +188,7 @@ impl Scene {
                     origin,
                     size: (w, h),
                     edge: gp.settings.edge_margin,
+                    spacing: gp.settings.spacing,
                     repeat: sh.repeat,
                     utilization: if w * h > 0.0 { net / (w * h) } else { 0.0 },
                     used_length: sh.used_length,
