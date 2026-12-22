@@ -7,3 +7,4 @@ testdata/dxf/real/*
 /out/
 spikes/*/target/
 spikes/*/Cargo.lock
+/dist/

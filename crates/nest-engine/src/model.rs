@@ -8,6 +8,9 @@ use std::sync::Arc;
 
 /// Stable item id (from the job).
 pub type ItemId = u64;
+/// Ids at and above this are filler parts inside a stored solution, so they never collide with job item
+/// ids when rows are added or removed.
+pub const FILLER_ID_BASE: ItemId = 1 << 32;
 /// Stable sheet-spec id.
 pub type SheetSpecId = u64;
 
@@ -109,7 +112,7 @@ pub enum LastSheet {
     /// Push the parts to the start side so the remnant is one clean rectangle.
     #[default]
     Compact,
-    /// Compact, then fill dead zones with filler parts (v2; behaves like `Compact` until then).
+    /// Compact; [`crate::filler::fill`] may then fill this sheet like every other one.
     Fill,
     /// Keep the sheet as constructed.
     None,
@@ -158,6 +161,8 @@ pub struct Placement {
     pub pose: Pose,
     /// Locked by the user (kept as is when re-nesting).
     pub locked: bool,
+    /// A gap-filler part (PLAN §9.1): never counts toward job quantities.
+    pub filler: bool,
     /// Guests (part-in-part, v2) or pair members.
     pub children: Vec<Placement>,
 }

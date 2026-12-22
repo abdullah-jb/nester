@@ -17,7 +17,11 @@ nest-geom.workspace = true
 nest-dxf.workspace = true
 nest-engine.workspace = true
 nest-render.workspace = true
-iced = { version = "0.14", features = ["canvas", "advanced", "advanced-shaping", "smol"] }
+nest-store.workspace = true
+crossbeam-channel.workspace = true
+iced = { version = "0.14", features = ["canvas", "advanced", "advanced-shaping", "smol", "image-without-codecs"] }
+# PNG only: iced decodes the saved nest thumbnails with it.
+image = { version = "0.25", default-features = false, features = ["png"] }
 rfd = { version = "0.15", default-features = false, features = ["xdg-portal", "async-std"] }
 directories = "6"
 fluent-bundle = "0.16"
@@ -25,12 +29,13 @@ fluent-syntax = "0.12"
 unic-langid = "0.9"
 tiny-skia.workspace = true
 
+[dev-dependencies]
+tempfile = "3"
+regex.workspace = true
+
 # Embeds assets/icon/nester.ico as the .exe icon (build.rs); Windows only.
 [target.'cfg(windows)'.build-dependencies]
 winresource = "0.1"
-
-[dev-dependencies]
-regex.workspace = true
 
 [lints]
 workspace = true

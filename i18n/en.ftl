@@ -1,7 +1,7 @@
 # Nest — English UI strings (PLAN G12). Arabic lives in ar.ftl; a missing Arabic key falls back to this file.
 # Keys are grouped by screen. Sentence case, short, verbs on buttons (PLAN §11.9).
 
-app-name = Nest
+app-name = Nester
 
 ## Common
 cancel = Cancel
@@ -45,7 +45,7 @@ tip-settings = Settings (Ctrl+,)
 
 ## Quick bar
 qb-material = Material
-qb-sheet = Sheet (mm)
+qb-sheet = Sheet ({ $unit })
 qb-sheet-qty = Sheets available
 qb-rotation = Rotation
 qb-quality = Quality
@@ -100,7 +100,7 @@ item-priority = Priority
 item-grain = Grain
 item-skip = Leave out
 item-include = Include
-item-facts = Area { $area } mm² · cut { $cut } mm · { $pierces } pierces · { $file }
+item-facts = Area { $area } { $unit }² · cut { $cut } { $unit } · { $pierces } pierces · { $file }
 grain-none = Free
 grain-0-180 = 0° or 180°
 grain-fixed = Fixed 0°
@@ -137,7 +137,7 @@ empty-recent = Recent
 rp-job = Job
 rp-job-name = Job name
 rp-customer = Customer
-rp-job-line = { $material } · sheet { $sheet } mm · spacing { $spacing } mm · edge { $edge } mm
+rp-job-line = { $material } · sheet { $sheet } { $unit } · spacing { $spacing } { $unit } · edge { $edge } { $unit }
 rp-nesting = Nesting…
 rp-improving = Improving…
 rp-progress =
@@ -168,7 +168,7 @@ rp-val-bad = { $n ->
 }
 rp-unplaced = Not placed
 rp-layouts = Sheets
-rp-remnant = Clean remnant { $l } × { $w } mm
+rp-remnant = Clean remnant { $l } × { $w } { $unit }
 reason-too-large = Larger than the sheet.
 reason-rotation = Fits only at { $angle }°, which the rotation setting does not allow.
 reason-no-sheets = No sheets left.
@@ -213,9 +213,9 @@ toast-nest-done =
     }, { $util } % material used.
 toast-paste-none = No pasted row matched a part name. Copy two columns from Excel: part name and quantity.
 toast-paste-qty =
-    Updated { $n ->
-        [one] { $n } quantity
-       *[other] { $n } quantities
+    { $n ->
+        [one] Updated 1 part
+       *[other] Updated { $n } parts
     }{ $missed ->
         [0] .
        *[other] ; { $missed } rows were not matched.
@@ -234,6 +234,8 @@ toast-exported =
     } to { $folder }.
 toast-export-failed = Export failed: { $e }
 toast-settings-broken = The settings file could not be read ({ $e }). Defaults are used; the old file was kept as settings.broken.json.
+toast-library = The library could not be opened: { $e }
+toast-task-failed = A background task failed: { $e }
 toast-settings-save = Settings could not be saved: { $e }
 
 ## Import dialog
@@ -397,9 +399,9 @@ set-dedupe = Identical parts
 set-dedupe-help = Group them as one part with a quantity.
 set-auto-fix = Fix drawing problems
 set-auto-fix-help = Small gaps, duplicates, overlaps.
-set-join-tol = Join tolerance (mm)
+set-join-tol = Join tolerance ({ $unit })
 set-join-tol-help = Line ends closer than this are joined.
-set-gap-close = Close gaps up to (mm)
+set-gap-close = Close gaps up to ({ $unit })
 set-gap-close-help = Larger gaps are reported, never closed silently.
 auto-auto = Auto
 auto-ask = Ask
@@ -407,9 +409,18 @@ auto-off = Off
 view-ids = Part numbers
 view-origin = Machine origin marker
 view-margins = Edge margin line
+view-halo = Spacing halo
+view-halo-help = A band of half the spacing around each part. Where two bands touch, the parts are at the minimum distance.
 view-color = Colours
 view-color-item = One per part
 view-color-mono = Single colour
+view-color-status = Cut / pending
+view-quality = Drawing quality
+view-quality-help = Low leaves out detail for slow computers. Automatic does so only for very large layouts.
+view-quality-high = High
+view-quality-low = Low
+view-gpu = Graphics card
+view-gpu-help = Off draws with the processor. Takes effect the next time Nest starts.
 feat-help = Switch off what you do not use. A switched-off feature disappears completely; its data is kept.
 feat-mirror = Mirroring
 feat-mirror-help = Allow flipping parts.
@@ -423,6 +434,8 @@ feat-manifest = Parts list (CSV)
 feat-manifest-help = Which parts are on which sheet.
 feat-live-stats = Live statistics
 feat-live-stats-help = Sheets, utilization and check status in the status bar.
+feat-revisions = Drawing history
+feat-revisions-help = Older drawings of library parts, and a notice when a saved nest uses an old one.
 mat-help = Spacing left empty follows the thickness: max(2 mm, thickness).
 mat-name = Name
 mat-thk = Thickness
@@ -431,8 +444,8 @@ mat-spacing = Spacing
 mat-edge = Edge
 mat-add = Add material
 sheets-help = Length runs along X (the direction sheets fill), width along Y.
-sheets-length = Length (mm)
-sheets-width = Width (mm)
+sheets-length = Length ({ $unit })
+sheets-width = Width ({ $unit })
 sheets-default = Default
 sheets-is-default = Default
 sheets-make-default = Make default
@@ -460,4 +473,217 @@ item-name = Name
 sc-mode = Switch Simple / Advanced
 sc-help = This list
 sc-mouse-keys = Mouse
-sc-mouse = Drag to pan, wheel to zoom at the cursor, click a part to select it.
+sc-mouse = Wheel zooms at the cursor, middle drag (or Space + drag) pans, click selects, drag moves a part or draws a selection box.
+
+## Manual editing
+edit-no-selection = Select a part first
+edit-locked = The part is locked
+edit-not-allowed = This rotation is not allowed for the part (hold Alt to override)
+edit-no-room = There is no free place for it
+edit-other-material = A part cannot move to a sheet of another material
+edit-swap-two = Select exactly two parts to swap
+edit-failed = The edit failed
+ed-title = Edit sheets
+ed-hint = Click a part, or drag a box over several. Drag to move.
+ed-pose = x {$x}  ·  y {$y}  ·  {$a}°
+ed-gap = Gap between them: {$d} mm
+ed-rotate-ccw = Rotate (R)
+ed-rotate-cw = Rotate back
+ed-rotate-by = Rotate by °
+ed-lock = Lock (L)
+ed-remove = Remove (Del)
+ed-mirror = Mirror (M)
+ed-swap = Swap (S)
+ed-renest-selection = Re-nest selection
+ed-sheet = Sheet {$n}
+ed-compact = Compact (C)
+ed-renest-sheet = Re-nest sheet
+ed-lock-sheet = Lock sheet
+ed-unlock-sheet = Unlock sheet
+ed-add-sheet = Add sheet
+ed-renest = Re-nest unlocked
+ed-measure = Measure (D)
+ed-move-to = Move to sheet
+ed-place = Place
+ed-options = Editing options
+ed-history = History
+ed-compact-ask = Compact the sheet?
+ed-yes = Yes
+ed-no = No
+ed-never = Don't ask again
+ed-auto-off = Off
+ed-auto-ask = Ask
+ed-auto-auto = Automatic
+sc-nudge = Move the selected parts (Shift ×10, Ctrl ÷10)
+sc-push = Push until it touches
+sc-rotate = Rotate
+sc-mirror-lock-swap = Mirror, lock, swap
+sc-compact = Compact the sheet
+sc-renest = Re-nest unlocked parts
+sc-select-all = Select all on the sheet
+sc-measure = Measure
+sc-zoom-selection = Zoom to the selection
+sc-alt = Held while dragging: no snap, no collision check
+
+
+## Settings search, presets, first-run wizard, machine
+search-settings = Search settings…
+search-none = No setting matches.
+search-advanced = Advanced
+preset-help = A preset is a named set of run and export settings. Using one changes the open job only.
+preset-builtin = built in
+preset-use = Use
+preset-active = In use
+preset-export = Export to a file
+preset-import = Import…
+preset-name = Preset name
+preset-save = Save current as preset
+tab-presets = Presets
+tab-machine = Machine
+wiz-title = Welcome to Nest
+wiz-intro = Four quick choices. You can change them later in Settings.
+wiz-machine = Machine
+wiz-machine-help = Wood routers come in a later version.
+wiz-sheet = Usual sheet size ({ $unit })
+wiz-material = Usual material
+wiz-skip = Skip
+wiz-finish = Start
+machine-laser = Laser
+machine-help = How the DXF files are written for your machine.
+machine-origin = Zero point
+machine-origin-help = The sheet corner that becomes (0, 0).
+machine-rotate = Turn the output
+machine-rotate-help = Rotates the whole sheet in the exported file.
+machine-layer-cut = Cut layer
+machine-layer-mark = Marking layer
+machine-layer-sheet = Sheet outline layer
+machine-layer-invalid = Not a valid DXF layer name; the previous name is kept.
+machine-blocks = Parts as blocks
+machine-blocks-help = One block per part, inserted at each position.
+machine-reset = Restore laser defaults
+corner-bottom-left = Bottom left
+corner-bottom-right = Bottom right
+corner-top-left = Top left
+corner-top-right = Top right
+set-wizard = Run the setup wizard again
+set-prompts = Reset all prompts
+set-export-all = Export all settings…
+set-import-all = Import settings…
+qb-preset = Preset
+preset-name-fast = Fast
+preset-name-normal = Normal
+preset-name-max-quality = Max quality
+preset-name-overnight = Overnight
+preset-pick = Custom
+toast-preset-saved = Preset saved.
+toast-preset-imported = Preset "{ $name }" added.
+toast-settings-exported = Settings exported.
+toast-settings-imported = Settings imported.
+toast-prompts-reset = Questions you silenced will be asked again.
+toast-file-failed = The file could not be used: { $e }
+search-open = Open
+
+## Paste from a spreadsheet
+paste-title = Paste from a spreadsheet
+paste-help = Say what each column holds. Rows are matched to parts by name.
+paste-header = The first row is a header
+paste-remember = Don't ask again for pastes with the same columns
+paste-matches = Rows matched: { $n }. Not matched: { $missed }.
+paste-apply = Apply
+col-ignore = Not used
+col-name = Part name
+col-qty = Quantity
+col-priority = Priority
+col-material = Material
+
+## Batch edit
+batch-selected = { $n ->
+    [one] 1 part selected
+   *[other] { $n } parts selected
+}
+batch-apply = Apply to the selected parts
+batch-all = All
+batch-clear = Clear
+batch-help = Ctrl+click adds a part, Shift+click selects a range.
+## About
+tip-about = About
+about-title = About
+about-version = Version
+about-copyright = © 2026 Abdallah. All rights reserved.
+about-third-party = Third-party software
+about-third-party-text = Built with open-source components, including jagua-rs (MPL-2.0, unmodified, https://github.com/JeroenGar/jagua-rs), Iced, and the Inter, Noto Sans Arabic and Lucide fonts.
+about-open-licenses = Open the licence texts
+about-no-licenses = The licence texts are included with the installed and portable versions.
+search-title = Search results
+
+## Units, provenance and the remaining settings
+unit-mm = mm
+unit-in = in
+unit-now = { $unit }
+unit-choice-mm = Millimetres
+unit-choice-inch = Inches
+set-units = Units
+set-units-help = How lengths are shown and typed. Files stay in millimetres, and material names keep their thickness in mm.
+set-decimals = Decimals
+setting-changed = changed
+tip-reset-default = Back to the default
+set-start-corner = Start corner
+set-start-corner-help = The sheet corner where placing begins.
+set-fill-direction = Fill direction
+set-fill-direction-help = The way a sheet fills up.
+fill-x = Along the length
+fill-y = Along the width
+set-priority-first = Priority parts first
+set-priority-first-help = Off = part priorities are ignored.
+set-performance = Performance
+set-keep-core = Keep one core free
+set-keep-core-help = Keeps the interface smooth while nesting (when threads = 0).
+set-cache = Shape cache (MB)
+set-cache-help = More memory can speed up large jobs.
+set-default-units = Files without units
+set-default-units-help = The unit assumed when a DXF file does not say.
+set-text-mark = Import text as marking
+set-text-mark-help = Off = text is ignored.
+set-hidden-layers = Read hidden and frozen layers
+set-auto-orient = Straighten split parts
+set-auto-orient-help = Turns parts taken from an arranged file upright.
+set-curve-tol = Curve tolerance ({ $unit })
+set-curve-tol-help = How close arcs follow splines and ellipses.
+set-match-tol = Identical-part tolerance ({ $unit })
+set-match-tol-help = Shapes that differ less than this count as one part.
+set-qty-pattern = Quantity pattern
+set-qty-pattern-help = A regular expression on the file name; the first group is the quantity.
+set-qty-pattern-invalid = Not a usable pattern; the previous one is kept.
+set-layer-rules = Layer rules
+set-layer-rules-help = The first matching name decides; other layers are cut. * stands for any text.
+set-layer-rules-add = Add rule
+exp-overwrite = When a file exists
+overwrite-ask = Ask
+overwrite-replace = Replace
+overwrite-keep = Keep both
+overwrite-question = { $n ->
+    [one] 1 file with this name already exists.
+   *[other] { $n } files with these names already exist.
+}
+dont-ask-again = Don't ask again
+set-tolerance = Check tolerance (µm)
+set-tolerance-help = How much short of the spacing the final check accepts. 1 is recommended.
+set-thumbnails = Part pictures in the list
+mat-duplicate = Two materials have the same name and thickness; only the first is used.
+
+## Autosave and recovery
+
+set-reopen-last = Reopen last job on start
+set-autosave = Autosave
+set-autosave-help = Keeps a recovery copy of work that is not saved in the library yet.
+set-autosave-every = { $n } s
+set-restore-work = Unsaved work after a crash
+set-restore-work-help = Restore it (Auto), ask first, or start without it (Off).
+set-layout = One file for all sheets
+set-layout-help = Writes every sheet layout once, side by side, in one DXF. The manifest says how many times to cut each.
+restore-title = Unsaved work found
+restore-question = "{ $name }" has changes that were not saved. Restore them?
+restore-yes = Restore
+restore-no = Discard
+toast-autosave-failed = Autosave failed: { $e }
+toast-recovery-damaged = The recovery file could not be read: { $e }

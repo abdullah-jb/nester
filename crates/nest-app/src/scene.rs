@@ -82,6 +82,8 @@ pub struct SceneSheet {
     pub size: (f64, f64),
     /// Edge margin, mm.
     pub edge: f64,
+    /// Spacing between parts, mm.
+    pub spacing: f64,
     /// Repeat count.
     pub repeat: u32,
     /// Utilization of this layout (net).
@@ -121,6 +123,8 @@ pub struct ScenePart {
     pub angle: f64,
     /// Mirrored.
     pub mirrored: bool,
+    /// Placed by the gap filler (drawn in its own style).
+    pub filler: bool,
 }
 
 /// Everything the canvas draws.
@@ -168,6 +172,8 @@ impl Scene {
     pub fn from_solution(sol: &Solution, plan: &NestPlan, geo: &[Arc<ItemGeo>]) -> Scene {
         let mut s = Scene::default();
         let mut y = 0.0f64;
+        let sol = plan.resolve(sol);
+        let job_parts = plan.job_part_count();
         for g in &sol.groups {
             let Some(gp) = plan.group(g.group) else {
                 continue;
@@ -178,6 +184,8 @@ impl Scene {
                 let placed = sheet_parts(sh);
                 let net: f64 = placed
                     .iter()
+                    // filler never counts towards the job's figures (§9.1.6)
+                    .filter(|(i, _)| *i < job_parts)
                     .filter_map(|(i, _)| plan.parts.get(*i))
                     .map(|p| p.geometry.net_area())
                     .sum();
@@ -186,10 +194,11 @@ impl Scene {
                     origin,
                     size: (w, h),
                     edge: gp.settings.edge_margin,
+                    spacing: gp.settings.spacing,
                     repeat: sh.repeat,
                     utilization: if w * h > 0.0 { net / (w * h) } else { 0.0 },
                     used_length: sh.used_length,
-                    parts: placed.len(),
+                    parts: placed.iter().filter(|(i, _)| *i < job_parts).count(),
                     material: gp.material_label.clone(),
                     remnant: sh.remnant,
                 });
@@ -207,6 +216,7 @@ impl Scene {
                         sheet: Some(idx),
                         angle: (angle + 360.0) % 360.0,
                         mirrored,
+                        filler: item >= job_parts,
                     });
                 }
                 y -= h * (1.0 + SHEET_GAP);
@@ -252,6 +262,7 @@ impl Scene {
                 sheet: None,
                 angle: 0.0,
                 mirrored: false,
+                filler: false,
             });
             let qty = job.items.get(i).map_or(0, |it| it.qty);
             s.preview_labels

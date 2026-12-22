@@ -3,7 +3,8 @@
 
 use crate::import_cmd::{collect_files, options};
 use crate::job::{
-    JobPart, JobSettings, RunResult, reason_text, run_job, sheet_parts, validate_group,
+    JobPart, JobSettings, RunResult, group_request, group_request_of, reason_text, run_job,
+    sheet_parts, validate_group,
 };
 use anyhow::{Context, Result, bail};
 use nest_dxf::Severity;
@@ -12,6 +13,9 @@ use nest_dxf::write::{
     WriteOptions, expand_pattern, manifest_csv, manifest_rows, target_path, write_sheet,
 };
 use nest_engine::engine::{RunOptions, Summary};
+use nest_engine::filler::{Distribution, FillMode, FillOptions, FillerSpec, fill};
+use nest_engine::model::LastSheet;
+use nest_engine::optimize::CancelToken;
 use nest_engine::optimize::Limits;
 use nest_engine::solution::GroupSolution;
 use nest_render::{PlacedPart, SheetScene, Style, png, render_sheet};
@@ -53,6 +57,12 @@ pub struct NestArgs {
     pub png_width: u32,
     /// Open the output folder when done (Windows Explorer).
     pub open: bool,
+    /// DXF files or folders of filler parts (PLAN §9.1); empty = no filling.
+    pub filler: Vec<PathBuf>,
+    /// Fill all free space instead of the dead zones only.
+    pub fill_all: bool,
+    /// Give every filler part a share.
+    pub fill_balanced: bool,
 }
 
 /// Threads for `nest.threads = 0`: logical cores − 1, at least 1.
@@ -188,7 +198,13 @@ pub fn run(paths: &[PathBuf], a: &NestArgs) -> Result<()> {
         !parts.is_empty(),
         "no parts with a closed outline were found"
     );
-    let s = &a.settings;
+    let mut parts = parts;
+    let mut settings = a.settings.clone();
+    if !a.filler.is_empty() {
+        // the last sheet is compacted and then filled like the others (PLAN §8.7)
+        settings.last_sheet = LastSheet::Fill;
+    }
+    let s = &settings;
     let pieces: u32 = parts.iter().map(|p| p.qty).sum();
     let threads = auto_threads(a.threads);
     let opts = RunOptions {
@@ -220,6 +236,13 @@ pub fn run(paths: &[PathBuf], a: &NestArgs) -> Result<()> {
     })?;
     let Some(g) = res.solution.groups.first() else {
         bail!("the engine returned no layout");
+    };
+    let filled;
+    let g = if a.filler.is_empty() {
+        g
+    } else {
+        filled = add_filler(&mut parts, a, s, g)?;
+        &filled
     };
     let report = validate_group(&parts, s, g);
     print_summary(&parts, s, g, &res);
@@ -262,6 +285,7 @@ pub fn run(paths: &[PathBuf], a: &NestArgs) -> Result<()> {
         "utilization_net": g.stats.utilization_net,
         "last_sheet_used_length_mm": g.stats.last_sheet_used_length,
         "placed": g.stats.placed,
+        "filler": g.stats.filler_placed,
         "unplaced": g.unplaced.iter().map(|u| json!({
             "part": parts.get(u.item as usize).map(|p| p.name.clone()),
             "count": u.count,
@@ -281,6 +305,69 @@ pub fn run(paths: &[PathBuf], a: &NestArgs) -> Result<()> {
         bail!("validation failed: no DXF written (use --force to write anyway)");
     }
     Ok(())
+}
+
+/// Imports the filler parts, appends them to `parts` and fills the gaps.
+fn add_filler(
+    parts: &mut Vec<JobPart>,
+    a: &NestArgs,
+    s: &JobSettings,
+    g: &GroupSolution,
+) -> Result<GroupSolution> {
+    let files = collect_files(&a.filler)?;
+    anyhow::ensure!(!files.is_empty(), "no filler DXF files found");
+    println!("filler parts:");
+    let mut req = group_request(parts, s);
+    let first = parts.len();
+    let mut fillers = import_parts(&files, None)?;
+    for p in &mut fillers {
+        p.qty = 0;
+    }
+    parts.extend(fillers);
+    let all: Vec<usize> = (first..parts.len()).collect();
+    req.fillers = group_request_of(1, parts, &all, s)
+        .items
+        .into_iter()
+        .map(|i| FillerSpec {
+            id: i.id,
+            shapes: i.shapes,
+            angles: i.angles,
+            priority: i.priority,
+            max_per_sheet: None,
+            max_total: None,
+        })
+        .collect();
+    let opts = FillOptions {
+        mode: if a.fill_all {
+            FillMode::AllFreeSpace
+        } else {
+            FillMode::DeadZones
+        },
+        distribution: if a.fill_balanced {
+            Distribution::Balanced
+        } else {
+            Distribution::ByPriority
+        },
+        ..FillOptions::default()
+    };
+    let t = std::time::Instant::now();
+    let (out, report) = fill(g, &req, &opts, &CancelToken::new())?;
+    println!(
+        "filled: {} piece(s) in {:.1} s, utilization {:.1} % -> {:.1} %{}",
+        report.total(),
+        t.elapsed().as_secs_f64(),
+        out.stats.utilization_net * 100.0,
+        out.stats.utilization_with_filler() * 100.0,
+        if report.stopped_early {
+            " (time limit reached)"
+        } else {
+            ""
+        }
+    );
+    for (id, count) in &report.added {
+        println!("  {} × {count}", parts[*id as usize].name);
+    }
+    Ok(out)
 }
 
 /// Shows a folder in Windows Explorer (nothing elsewhere).
@@ -476,6 +563,9 @@ mod tests {
             force: false,
             png_width: 400,
             open: false,
+            filler: Vec::new(),
+            fill_all: false,
+            fill_balanced: false,
         }
     }
 
@@ -541,6 +631,26 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&out);
         let _ = std::fs::remove_dir_all(&out2);
+    }
+
+    #[test]
+    fn fills_the_gaps_with_filler_parts() {
+        let out = temp_dir("filler");
+        let mut a = args(&out);
+        a.filler = vec![corpus("simple_rect.dxf")];
+        a.fill_all = true;
+        run(&[corpus("plate_with_holes.dxf")], &a).unwrap();
+        let summary: serde_json::Value =
+            serde_json::from_str(&std::fs::read_to_string(out.join("nest-summary.json")).unwrap())
+                .unwrap();
+        assert_eq!(summary["validation_errors"], 0);
+        assert_eq!(summary["placed"], 7);
+        assert!(summary["filler"].as_u64().unwrap() > 0);
+        assert_eq!(
+            u64::from(pieces_in(&out)),
+            7 + summary["filler"].as_u64().unwrap()
+        );
+        let _ = std::fs::remove_dir_all(&out);
     }
 
     #[test]

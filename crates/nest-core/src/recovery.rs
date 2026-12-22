@@ -135,6 +135,34 @@ pub struct RecoveryFile {
     pub solution: Option<nest_engine::solution::Solution>,
 }
 
+/// The saved nest the open job belongs to.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SessionNest {
+    /// Job id.
+    pub job_id: String,
+    /// Nest id.
+    pub nest_id: String,
+    /// Nest name.
+    pub name: String,
+}
+
+/// What the app was doing: written while it runs and when it closes.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Session {
+    /// The window was closed normally (`false` while the app runs, so a crash leaves `false`).
+    pub clean: bool,
+    /// The saved nest that was open.
+    pub nest: Option<SessionNest>,
+}
+
+impl Session {
+    /// The recovery key of the open work.
+    pub fn key(&self) -> &str {
+        self.nest.as_ref().map_or("unsaved", |n| n.job_id.as_str())
+    }
+}
+
 /// A recovery file found on disk.
 #[derive(Clone, Debug, PartialEq)]
 pub struct RecoveryInfo {
@@ -219,6 +247,7 @@ impl Recovery {
             Doc {
                 job,
                 solution: f.solution,
+                run: 0,
             },
             info,
         ))
@@ -230,6 +259,28 @@ impl Recovery {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
             _ => Ok(()),
         }
+    }
+
+    /// Moves a recovery file out of the way instead of deleting it: the last one set aside is kept
+    /// as `<key>.old`.
+    pub fn set_aside(&self, key: &str) -> std::io::Result<()> {
+        let p = self.path(key);
+        match std::fs::rename(&p, p.with_extension("old")) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
+    }
+
+    /// What the app was doing when it was last running (`session.json`). Missing or damaged = `None`.
+    pub fn read_session(&self) -> Option<Session> {
+        let s = std::fs::read(self.dir.join("session.json")).ok()?;
+        serde_json::from_slice(&s).ok()
+    }
+
+    /// Writes `session.json` (atomic).
+    pub fn write_session(&self, s: &Session) -> std::io::Result<()> {
+        let json = serde_json::to_vec(s).map_err(std::io::Error::other)?;
+        write_atomic(&self.dir.join("session.json"), &json)
     }
 
     /// Every readable recovery file (damaged ones are skipped and left alone).
@@ -333,6 +384,16 @@ impl Autosaver {
         }
     }
 
+    /// Changes are waiting for the next autosave (and autosave is on).
+    pub fn pending(&self) -> bool {
+        self.interval.is_some() && self.dirty
+    }
+
+    /// Autosave is on.
+    pub fn enabled(&self) -> bool {
+        self.interval.is_some()
+    }
+
     /// The job was saved normally.
     pub fn saved(&mut self, now: Instant) {
         self.dirty = false;
@@ -397,6 +458,38 @@ mod tests {
     use super::*;
     use crate::project::{Job, JobItem};
     use crate::settings::AppSettings;
+
+    #[test]
+    fn session_and_set_aside() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = Recovery::new(dir.path());
+        assert_eq!(r.read_session(), None);
+        let s = Session {
+            clean: true,
+            nest: Some(SessionNest {
+                job_id: "j1".into(),
+                nest_id: "n1".into(),
+                name: "Gate".into(),
+            }),
+        };
+        r.write_session(&s).unwrap();
+        assert_eq!(r.read_session(), Some(s.clone()));
+        assert_eq!(s.key(), "j1");
+        assert_eq!(Session::default().key(), "unsaved");
+        std::fs::write(dir.path().join("session.json"), b"junk").unwrap();
+        assert_eq!(r.read_session(), None);
+
+        let doc = Doc {
+            job: Job::new(&AppSettings::default()),
+            solution: None,
+            run: 0,
+        };
+        r.save("unsaved", &doc).unwrap();
+        r.set_aside("unsaved").unwrap();
+        r.set_aside("unsaved").unwrap(); // nothing there: fine
+        assert!(r.load("unsaved").is_err() && r.list().is_empty());
+        assert!(dir.path().join("unsaved.json.old").exists());
+    }
     use nest_geom::{Contour, Edge, Island, P2, PartGeometry};
 
     pub(crate) fn sample_doc() -> Doc {
@@ -424,6 +517,7 @@ mod tests {
                 .push(JobItem::new(uid, &format!("p{i}"), "a.dxf", &g, 2 + i, 2, true).unwrap());
         }
         Doc {
+            run: 0,
             job,
             solution: None,
         }

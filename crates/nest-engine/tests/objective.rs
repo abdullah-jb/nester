@@ -31,6 +31,7 @@ fn problem(
             },
             ..NestConfig::default()
         },
+        fillers: Vec::new(),
     };
     Problem::new(req, Arc::new(ShapeCache::new(64 << 20))).unwrap()
 }

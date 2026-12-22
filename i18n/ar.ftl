@@ -1,6 +1,6 @@
 # Nest — النصوص العربية. أي مفتاح ناقص هون بينعرض بالإنجليزي من en.ftl.
 
-app-name = Nest
+app-name = Nester
 
 ## عام
 cancel = إلغاء
@@ -48,7 +48,7 @@ tip-settings = الإعدادات (Ctrl+,)
 
 ## الشريط السريع
 qb-material = المادة
-qb-sheet = الصفيحة (مم)
+qb-sheet = الصفيحة ({ $unit })
 qb-sheet-qty = عدد الصفائح المتوفرة
 qb-rotation = الدوران
 qb-quality = الجودة
@@ -96,7 +96,7 @@ item-priority = الأولوية
 item-grain = اتجاه الألياف
 item-skip = استبعاد
 item-include = تضمين
-item-facts = المساحة { $area } مم² · القص { $cut } مم · { $pierces } ثقب بداية · { $file }
+item-facts = المساحة { $area } { $unit }² · القص { $cut } { $unit } · { $pierces } ثقب بداية · { $file }
 grain-none = حر
 grain-0-180 = 0° أو 180°
 grain-fixed = ثابت 0°
@@ -133,7 +133,7 @@ empty-recent = الأخيرة
 rp-job = الشغلة
 rp-job-name = اسم الشغلة
 rp-customer = الزبون
-rp-job-line = { $material } · صفيحة { $sheet } مم · مسافة { $spacing } مم · حافة { $edge } مم
+rp-job-line = { $material } · صفيحة { $sheet } { $unit } · مسافة { $spacing } { $unit } · حافة { $edge } { $unit }
 rp-nesting = عم برتّب…
 rp-improving = عم بحسّن…
 rp-progress = { $t } ث من { $limit } ث · { $it } محاولة
@@ -158,7 +158,7 @@ rp-val-bad = { $n ->
 }
 rp-unplaced = ما انحطّت
 rp-layouts = الصفائح
-rp-remnant = باقي نظيف { $l } × { $w } مم
+rp-remnant = باقي نظيف { $l } × { $w } { $unit }
 reason-too-large = أكبر من الصفيحة.
 reason-rotation = بتركب بس على زاوية { $angle }°، وإعداد الدوران ما بيسمح فيها.
 reason-no-sheets = خلصت الصفائح.
@@ -189,20 +189,18 @@ toast-no-dxf = ما لقيت ملفات DXF هناك.
 toast-nothing-to-nest = ما في إشي للتعشيق. استورد قطع أول.
 toast-nest-done = خلص: { $sheets } صفائح، استغلال { $util } %.
 toast-paste-none = ولا سطر من اللي لصقته طابق اسم قطعة. انسخ عمودين من Excel: اسم القطعة والكمية.
-toast-paste-qty =
-    تم تعديل { $n } { $n ->
-        [one] كمية
-       *[other] كميات
-    }{ $missed ->
-        [0] .
-       *[other] ، و{ $missed } سطر ما طابق.
-    }
+toast-paste-qty = القطع المعدّلة: { $n }{ $missed ->
+    [0] .
+   *[other] ؛ أسطر غير مطابقة: { $missed }.
+}
 toast-improve-none = ما لقيت نتيجة أحسن. النتيجة الحالية باقية.
 toast-nest-failed = التعشيق ما قدر يبلش: { $e }
 toast-invalid = الفحص الدقيق لقى { $n } مشاكل. التصدير ممنوع لحد ما تنحل.
 toast-exported = انصدّر { $n } ملف صفائح على { $folder }.
 toast-export-failed = التصدير فشل: { $e }
 toast-settings-broken = ملف الإعدادات ما انقرأ ({ $e }). استعملت الافتراضي، والملف القديم محفوظ باسم settings.broken.json.
+toast-library = ما قدرنا نفتح المكتبة: { $e }
+toast-task-failed = فشلت مهمة بالخلفية: { $e }
 toast-settings-save = ما قدرت أحفظ الإعدادات: { $e }
 
 ## نافذة الاستيراد
@@ -331,9 +329,9 @@ set-dedupe = القطع المتطابقة
 set-dedupe-help = اجمعهم كقطعة وحدة مع كمية.
 set-auto-fix = تصليح مشاكل الرسمة
 set-auto-fix-help = فتحات صغيرة، خطوط مكررة، تداخلات.
-set-join-tol = سماحية الوصل (مم)
+set-join-tol = سماحية الوصل ({ $unit })
 set-join-tol-help = أطراف الخطوط الأقرب من هيك بتنوصل.
-set-gap-close = سكّر الفتحات لحد (مم)
+set-gap-close = سكّر الفتحات لحد ({ $unit })
 set-gap-close-help = الفتحات الأكبر بنبلّغ عنها، وما بنسكّرها بالسر.
 auto-auto = تلقائي
 auto-ask = اسأل
@@ -341,9 +339,18 @@ auto-off = إيقاف
 view-ids = أرقام القطع
 view-origin = علامة نقطة الأصل
 view-margins = خط هامش الحافة
+view-halo = هالة المسافة
+view-halo-help = شريط بعرض نص المسافة حوالين كل قطعة. لما شريطين يتلامسوا، القطعتين على أقل مسافة.
 view-color = الألوان
 view-color-item = لون لكل قطعة
 view-color-mono = لون واحد
+view-color-status = مقصوص / باقي
+view-quality = جودة الرسم
+view-quality-help = "منخفض" بيشيل تفاصيل للأجهزة البطيئة. "تلقائي" بيعمل هيك بس للتوزيعات الكبيرة كتير.
+view-quality-high = عالي
+view-quality-low = منخفض
+view-gpu = كرت الشاشة
+view-gpu-help = "إيقاف" بيرسم بالمعالج. بيتطبّق المرة الجاية لما تفتح البرنامج.
 feat-help = طفّي اللي ما بتستعمله. الميزة المطفية بتختفي كلياً، وبياناتها بتضل محفوظة.
 feat-mirror = العكس (مرآة)
 feat-mirror-help = السماح بقلب القطع.
@@ -357,6 +364,8 @@ feat-manifest = قائمة القطع (CSV)
 feat-manifest-help = أي قطع على أي صفيحة.
 feat-live-stats = إحصائيات مباشرة
 feat-live-stats-help = الصفائح والاستغلال وحالة الفحص بشريط الحالة.
+feat-revisions = سجل الرسمة
+feat-revisions-help = رسمات القطع القديمة، وتنبيه لما تصفيطة محفوظة تستعمل رسمة قديمة.
 mat-help = المسافة إذا فاضية بتمشي حسب السماكة: الأكبر بين 2 مم والسماكة.
 mat-name = الاسم
 mat-thk = السماكة
@@ -365,8 +374,8 @@ mat-spacing = المسافة
 mat-edge = الحافة
 mat-add = أضف مادة
 sheets-help = الطول على محور X (اتجاه تعبئة الصفائح)، والعرض على محور Y.
-sheets-length = الطول (مم)
-sheets-width = العرض (مم)
+sheets-length = الطول ({ $unit })
+sheets-width = العرض ({ $unit })
 sheets-default = الافتراضي
 sheets-is-default = الافتراضي
 sheets-make-default = اجعله الافتراضي
@@ -394,4 +403,215 @@ item-name = الاسم
 sc-mode = تبديل بين البسيط والمتقدم
 sc-help = هاي القائمة
 sc-mouse-keys = الماوس
-sc-mouse = اسحب للتحريك، العجلة للتكبير عند المؤشر، واضغط على قطعة لتحديدها.
+sc-mouse = العجلة تكبّر عند المؤشر، السحب بالزر الأوسط (أو Space مع السحب) يحرك العرض، الضغط يحدد، والسحب يحرك قطعة أو يرسم مربع تحديد.
+
+## Manual editing
+edit-no-selection = اختر قطعة أولاً
+edit-locked = القطعة مقفلة
+edit-not-allowed = هذا الدوران غير مسموح لهذه القطعة (اضغط Alt لتجاوز القاعدة)
+edit-no-room = لا يوجد مكان فارغ لها
+edit-other-material = لا يمكن نقل القطعة إلى صفيحة من مادة أخرى
+edit-swap-two = اختر قطعتين بالضبط للتبديل
+edit-failed = فشل التعديل
+ed-title = تعديل الصفائح
+ed-hint = اضغط على قطعة، أو ارسم مربعاً حول عدة قطع. اسحب للتحريك.
+ed-pose = x {$x}  ·  y {$y}  ·  {$a}°
+ed-gap = المسافة بينهما: {$d} مم
+ed-rotate-ccw = تدوير (R)
+ed-rotate-cw = تدوير عكسي
+ed-rotate-by = تدوير بزاوية °
+ed-lock = قفل (L)
+ed-remove = إزالة (Del)
+ed-mirror = عكس (M)
+ed-swap = تبديل (S)
+ed-renest-selection = إعادة ترتيب المحدد
+ed-sheet = الصفيحة {$n}
+ed-compact = ضغط (C)
+ed-renest-sheet = إعادة ترتيب الصفيحة
+ed-lock-sheet = قفل الصفيحة
+ed-unlock-sheet = فك قفل الصفيحة
+ed-add-sheet = إضافة صفيحة
+ed-renest = إعادة ترتيب غير المقفل
+ed-measure = قياس (D)
+ed-move-to = نقل إلى صفيحة
+ed-place = ضعها
+ed-options = خيارات التعديل
+ed-history = السجل
+ed-compact-ask = ضغط الصفيحة؟
+ed-yes = نعم
+ed-no = لا
+ed-never = لا تسأل مرة أخرى
+ed-auto-off = متوقف
+ed-auto-ask = اسأل
+ed-auto-auto = تلقائي
+sc-nudge = تحريك القطع المحددة (Shift ×10، Ctrl ÷10)
+sc-push = دفع حتى التلامس
+sc-rotate = تدوير
+sc-mirror-lock-swap = عكس، قفل، تبديل
+sc-compact = ضغط الصفيحة
+sc-renest = إعادة ترتيب غير المقفل
+sc-select-all = تحديد كل قطع الصفيحة
+sc-measure = قياس
+sc-zoom-selection = تكبير على المحدد
+sc-alt = مع السحب: بدون التقاط ولا فحص تصادم
+
+
+## Settings search, presets, first-run wizard, machine
+search-settings = ابحث في الإعدادات…
+search-none = ما في إعداد بطابق.
+search-advanced = متقدم
+preset-help = الإعداد الجاهز مجموعة إعدادات تشغيل وتصدير إلها اسم. استخدامه بغيّر الشغلة المفتوحة بس.
+preset-builtin = جاهز بالبرنامج
+preset-use = استخدم
+preset-active = مستخدم
+preset-export = صدّر لملف
+preset-import = استيراد…
+preset-name = اسم الإعداد الجاهز
+preset-save = احفظ الحالي كإعداد جاهز
+tab-presets = الإعدادات الجاهزة
+tab-machine = الماكينة
+wiz-title = أهلا في Nest
+wiz-intro = أربع اختيارات سريعة، وبتقدر تغيّرها بعدين من الإعدادات.
+wiz-machine = الماكينة
+wiz-machine-help = ماكينة الخشب جاية بنسخة لاحقة.
+wiz-sheet = مقاس اللوح المعتاد ({ $unit })
+wiz-material = المادة المعتادة
+wiz-skip = تخطّي
+wiz-finish = ابدأ
+machine-laser = ليزر
+machine-help = كيف بتنكتب ملفات DXF لماكينتك.
+machine-origin = نقطة الصفر
+machine-origin-help = زاوية اللوح اللي بتصير (0, 0).
+machine-rotate = لف المخرجات
+machine-rotate-help = بلف اللوح كله بالملف المصدَّر.
+machine-layer-cut = طبقة القص
+machine-layer-mark = طبقة التعليم
+machine-layer-sheet = طبقة حدود اللوح
+machine-layer-invalid = اسم طبقة غير صالح في DXF؛ بضل الاسم السابق.
+machine-blocks = القطع كبلوكات
+machine-blocks-help = بلوك لكل قطعة، وبنحط بكل موضع.
+machine-reset = رجّع إعدادات الليزر الأصلية
+corner-bottom-left = أسفل اليسار
+corner-bottom-right = أسفل اليمين
+corner-top-left = أعلى اليسار
+corner-top-right = أعلى اليمين
+set-wizard = شغّل معالج الإعداد من جديد
+set-prompts = رجّع كل الأسئلة
+set-export-all = صدّر كل الإعدادات…
+set-import-all = استورد إعدادات…
+qb-preset = إعداد جاهز
+preset-name-fast = سريع
+preset-name-normal = عادي
+preset-name-max-quality = أعلى جودة
+preset-name-overnight = طول الليل
+preset-pick = مخصص
+toast-preset-saved = انحفظ الإعداد الجاهز.
+toast-preset-imported = انضاف الإعداد الجاهز "{ $name }".
+toast-settings-exported = انصدّرت الإعدادات.
+toast-settings-imported = انستوردت الإعدادات.
+toast-prompts-reset = الأسئلة اللي سكّتّها رح ترجع تنسأل.
+toast-file-failed = ما قدرنا نستخدم الملف: { $e }
+search-open = افتح
+
+## Paste from a spreadsheet
+paste-title = لصق من جدول
+paste-help = حدّد شو في بكل عمود. الأسطر بتنربط بالقطع حسب الاسم.
+paste-header = السطر الأول عناوين
+paste-remember = لا تسألني مرة تانية للصق بنفس الأعمدة
+paste-matches = أسطر مطابقة: { $n }. غير مطابقة: { $missed }.
+paste-apply = تطبيق
+col-ignore = غير مستخدم
+col-name = اسم القطعة
+col-qty = الكمية
+col-priority = الأولوية
+col-material = المادة
+
+## Batch edit
+batch-selected = القطع المحددة: { $n }
+batch-apply = طبّق على القطع المحددة
+batch-all = الكل
+batch-clear = إلغاء التحديد
+batch-help = ‏Ctrl+نقرة بتضيف قطعة، وShift+نقرة بتحدد مجموعة متتالية.
+## About
+tip-about = حول البرنامج
+about-title = حول البرنامج
+about-version = الإصدار
+about-copyright = © 2026 Abdallah. جميع الحقوق محفوظة.
+about-third-party = برمجيات الأطراف الثالثة
+about-third-party-text = مبني باستخدام مكونات مفتوحة المصدر، منها jagua-rs (رخصة MPL-2.0، بدون تعديل، https://github.com/JeroenGar/jagua-rs) وIced وخطوط Inter وNoto Sans Arabic وLucide.
+about-open-licenses = فتح نصوص التراخيص
+about-no-licenses = نصوص التراخيص مرفقة مع النسخة المثبّتة والنسخة المحمولة.
+search-title = نتائج البحث
+
+## Units, provenance and the remaining settings
+unit-mm = مم
+unit-in = إنش
+unit-now = { $unit }
+unit-choice-mm = مليمتر
+unit-choice-inch = إنش
+set-units = الوحدات
+set-units-help = كيف بتنعرض وبتنكتب الأطوال. الملفات بتضل بالمليمتر، وأسماء المواد بتضل سماكتها بالمليمتر.
+set-decimals = الخانات العشرية
+setting-changed = متغيّر
+tip-reset-default = رجّع للافتراضي
+set-start-corner = زاوية البداية
+set-start-corner-help = زاوية اللوح اللي بيبلش منها الترتيب.
+set-fill-direction = اتجاه التعبئة
+set-fill-direction-help = كيف بيتعبى اللوح.
+fill-x = مع الطول
+fill-y = مع العرض
+set-priority-first = القطع المستعجلة أولاً
+set-priority-first-help = مطفي = أولويات القطع ما بتنحسب.
+set-performance = الأداء
+set-keep-core = خلّي نواة فاضية
+set-keep-core-help = بتضل الواجهة سلسة وقت التعشيق (لما الخيوط = 0).
+set-cache = ذاكرة الأشكال (MB)
+set-cache-help = ذاكرة أكتر ممكن تسرّع الشغلات الكبيرة.
+set-default-units = ملفات بدون وحدة
+set-default-units-help = الوحدة المفترضة لما ملف DXF ما بيحدد.
+set-text-mark = استورد النص كتعليم
+set-text-mark-help = مطفي = النص بينتجاهل.
+set-hidden-layers = اقرأ الطبقات المخفية والمجمّدة
+set-auto-orient = عدّل القطع المفصولة
+set-auto-orient-help = بيعدّل القطع المأخوذة من ملف مرتّب.
+set-curve-tol = دقة المنحنيات ({ $unit })
+set-curve-tol-help = قديش الأقواس بتلحق المنحنيات والقطوع الناقصة.
+set-match-tol = سماحية تطابق القطع ({ $unit })
+set-match-tol-help = الأشكال اللي فرقها أقل من هيك بتنحسب قطعة وحدة.
+set-qty-pattern = نمط الكمية
+set-qty-pattern-help = تعبير نمطي على اسم الملف؛ أول مجموعة هي الكمية.
+set-qty-pattern-invalid = نمط غير صالح؛ بضل النمط السابق.
+set-layer-rules = قواعد الطبقات
+set-layer-rules-help = أول اسم بطابق هو اللي بقرر؛ باقي الطبقات قص. النجمة * يعني أي نص.
+set-layer-rules-add = أضف قاعدة
+exp-overwrite = إذا الملف موجود
+overwrite-ask = اسأل
+overwrite-replace = استبدل
+overwrite-keep = خلّي التنين
+overwrite-question = { $n ->
+    [one] في ملف بنفس الاسم.
+    [two] في ملفين بنفس الأسماء.
+   *[other] في { $n } ملفات بنفس الأسماء.
+}
+dont-ask-again = لا تسألني كمان
+set-tolerance = سماحية الفحص (µm)
+set-tolerance-help = قديش بيقبل الفحص النهائي نقص عن المسافة. المنصوح 1.
+set-thumbnails = صور القطع بالقائمة
+mat-duplicate = في مادتين بنفس الاسم والسماكة؛ بس الأولى بتنستعمل.
+
+## الحفظ التلقائي والاسترجاع
+
+set-reopen-last = فتح آخر شغلة عند التشغيل
+set-autosave = حفظ تلقائي
+set-autosave-help = بيحتفظ بنسخة استرجاع للشغل اللي لسا ما انحفظ بالمكتبة.
+set-autosave-every = { $n } ث
+set-restore-work = شغل مش محفوظ بعد إغلاق مفاجئ
+set-restore-work-help = رجّعه (تلقائي)، أو اسأل أول، أو ابدأ بدونه (إيقاف).
+set-layout = ملف واحد لكل الصفايح
+set-layout-help = بيكتب كل توزيعة صفيحة مرة وحدة، جنب بعض، بملف DXF واحد. ملف الجرد (manifest) بيحكي كم مرة تنقص كل وحدة.
+restore-title = في شغل مش محفوظ
+restore-question = "{ $name }" فيها تعديلات ما انحفظت. بدك ترجعها؟
+restore-yes = رجّع
+restore-no = تجاهل
+toast-autosave-failed = فشل الحفظ التلقائي: { $e }
+toast-recovery-damaged = ما قدرنا نقرا ملف الاسترجاع: { $e }

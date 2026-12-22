@@ -39,6 +39,7 @@ fn doc(qty: u32) -> Doc {
     Doc {
         job,
         solution: None,
+        run: 0,
     }
 }
 

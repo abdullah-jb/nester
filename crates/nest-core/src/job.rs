@@ -5,7 +5,9 @@
 use nest_engine::angles::{Alignment, AngleRequest, AngleSet, Grain, RotationMode};
 use nest_engine::collide::Margins;
 use nest_engine::engine::{EngineEvent, RunOptions, run};
-use nest_engine::model::{ItemSpec, LastSheet, NestConfig, Objective, Placement, SheetSpec};
+use nest_engine::model::{
+    Axis, Corner, ItemSpec, LastSheet, NestConfig, Objective, Placement, SheetSpec,
+};
 use nest_engine::optimize::CancelToken;
 use nest_engine::problem::{GroupRequest, UnplacedReason};
 use nest_engine::shapes::PartShapes;
@@ -98,6 +100,12 @@ pub struct JobSettings {
     pub last_sheet: LastSheet,
     /// `nest.pair_min_qty` when `nest.pair_clustering` is on.
     pub pairs: Option<u32>,
+    /// `nest.start_corner`.
+    pub start_corner: Corner,
+    /// `nest.fill_direction`.
+    pub fill_dir: Axis,
+    /// `validate.tolerance_um`, in mm.
+    pub tolerance: f64,
 }
 
 impl Default for JobSettings {
@@ -113,6 +121,9 @@ impl Default for JobSettings {
             objective: Objective::FewestSheets,
             last_sheet: LastSheet::Compact,
             pairs: Some(10),
+            start_corner: Corner::default(),
+            fill_dir: Axis::default(),
+            tolerance: VALIDATION_TOL_MM,
         }
     }
 }
@@ -138,7 +149,7 @@ impl JobSettings {
             spacing: self.spacing,
             edge_margin: self.edge_margin,
             zone_margin: self.edge_margin,
-            tol: VALIDATION_TOL_MM,
+            tol: self.tolerance,
         }
     }
 }
@@ -190,9 +201,12 @@ pub fn group_request_of(
             margins: s.margins(),
             objective: s.objective,
             last_sheet: s.last_sheet,
+            start_corner: s.start_corner,
+            fill_dir: s.fill_dir,
             pair_min_qty: s.pairs,
             ..NestConfig::default()
         },
+        fillers: Vec::new(),
     }
 }
 

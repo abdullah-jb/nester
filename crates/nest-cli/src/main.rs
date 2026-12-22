@@ -163,6 +163,15 @@ enum Command {
         /// Threads (0 = logical cores - 1).
         #[arg(long, default_value_t = 0)]
         threads: usize,
+        /// Filler parts (DXF files or folders) placed in the gaps after nesting.
+        #[arg(long, num_args = 1..)]
+        filler: Vec<PathBuf>,
+        /// Fill all free space, not only the dead zones beside the useful remnant.
+        #[arg(long)]
+        fill_all: bool,
+        /// Give every filler part a share instead of filling by priority.
+        #[arg(long)]
+        fill_balanced: bool,
         /// Quantity for every part instead of the one found in the files.
         #[arg(long)]
         qty: Option<u32>,
@@ -268,6 +277,9 @@ fn main() -> anyhow::Result<()> {
             seed,
             threads,
             qty,
+            filler,
+            fill_all,
+            fill_balanced,
             job,
             material,
             thickness,
@@ -317,6 +329,7 @@ fn main() -> anyhow::Result<()> {
                         LastSheetArg::None => LastSheet::None,
                     },
                     pairs: (!no_pairs).then_some(pair_min_qty),
+                    ..job::JobSettings::default()
                 },
                 out,
                 job,
@@ -339,6 +352,9 @@ fn main() -> anyhow::Result<()> {
                 force,
                 png_width,
                 open,
+                filler,
+                fill_all,
+                fill_balanced,
             };
             nest_cmd::run(&paths, &args)?;
         }
