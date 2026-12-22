@@ -1,9 +1,10 @@
 //! Gap filling for a job (PLAN §9.1): which filler parts suit each material group, their limits, and the
 //! run after nesting.
 //!
-//! Filler parts are appended to [`NestPlan::parts`] after the job items, so a filler placement's item index
-//! points at its geometry like any other. Validation, rendering and export need nothing special, and job
-//! quantities are not affected because the indices are past the job's items.
+//! Filler parts are appended to [`NestPlan::parts`] after the job items. Inside a solution their item id is
+//! `FILLER_ID_BASE + k`, so adding or removing job rows never renumbers them; [`NestPlan::resolve`] turns
+//! the ids into indices into `parts` for validation, rendering and export. The filler parts a layout uses
+//! are kept in [`Job::filled`], so undo, saving and reloading carry their geometry.
 
 use crate::job::JobPart;
 use crate::library::Material;
@@ -11,7 +12,7 @@ use crate::project::{GrainChoice, Job, NestPlan};
 use crate::settings::{AppSettings, FillModeChoice, FillSelection, Rotation};
 use nest_engine::angles::{Alignment, AngleRequest, AngleSet, Grain};
 use nest_engine::filler::{FillOptions, FillerSpec, NothingFilled, fill, remove_filler};
-use nest_engine::model::LastSheet;
+use nest_engine::model::{FILLER_ID_BASE, LastSheet};
 use nest_engine::optimize::CancelToken;
 use nest_engine::problem::{EngineError, GroupRequest};
 use nest_engine::shapes::PartShapes;
@@ -22,7 +23,7 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 /// A library part marked as filler, resolved for filling.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct FillerPart {
     /// Library part id.
     pub id: String,
@@ -168,8 +169,12 @@ impl NestPlan {
     /// Adds the job's filler parts. Does nothing (and leaves the plan as before) when the feature or the
     /// job's switch is off (R1). Call once, right after [`Job::plan`].
     pub fn add_fillers(&mut self, job: &Job, s: &AppSettings, library: &[FillerPart]) {
-        if !s.features.filler || job.fill.off || self.filler.is_some() {
+        if !s.features.filler || job.fill.off {
             return;
+        }
+        // replace the fillers of an earlier run
+        if let Some(old) = self.filler.take() {
+            self.parts.truncate(old.first);
         }
         let f = &s.filler;
         let chosen_only = f.selection == FillSelection::Chosen;
@@ -192,6 +197,52 @@ impl NestPlan {
             }
             parts.push(p);
         }
+        self.attach_fillers(job, s, parts);
+    }
+
+    /// [`NestPlan::add_fillers`] for a layout that keeps some of its filler pieces: the parts they refer
+    /// to (`keep`, in the order of their ids) stay in front. A kept part that may not be placed any more
+    /// gets a limit of zero.
+    pub fn add_fillers_keeping(
+        &mut self,
+        job: &Job,
+        s: &AppSettings,
+        library: &[FillerPart],
+        keep: &[FillerPart],
+    ) {
+        self.add_fillers(job, s, library);
+        if keep.is_empty() {
+            return;
+        }
+        let mut fresh = match self.filler.take() {
+            Some(old) => {
+                self.parts.truncate(old.first);
+                old.parts
+            }
+            None => Vec::new(),
+        };
+        let mut parts: Vec<FillerPart> = keep
+            .iter()
+            .map(|k| {
+                match fresh
+                    .iter()
+                    .position(|n| n.id == k.id && n.geometry == k.geometry)
+                {
+                    Some(i) => fresh.remove(i),
+                    None => FillerPart {
+                        max_per_job: Some(0),
+                        ..k.clone()
+                    },
+                }
+            })
+            .collect();
+        parts.append(&mut fresh);
+        self.attach_fillers(job, s, parts);
+    }
+
+    /// Appends already resolved filler parts (their limits applied), e.g. the ones a saved layout uses.
+    pub(crate) fn attach_fillers(&mut self, job: &Job, s: &AppSettings, parts: Vec<FillerPart>) {
+        let f = &s.filler;
         let first = self.parts.len();
         for p in &parts {
             self.parts.push(JobPart {
@@ -249,7 +300,11 @@ impl NestPlan {
             .filter(|(_, p)| p.suits(&group.material_label, &group.material))
             .map(|(i, p)| {
                 let index = fill.first + i;
-                let shapes = Arc::new(PartShapes::new(index as u64, (*p.geometry).clone()));
+                let id = FILLER_ID_BASE + i as u64;
+                let shapes = Arc::new(PartShapes::new(
+                    FILLER_ID_BASE + i as u64,
+                    (*p.geometry).clone(),
+                ));
                 let angles = AngleSet::resolve(
                     &AngleRequest {
                         mode: self.parts[index]
@@ -264,7 +319,7 @@ impl NestPlan {
                     Alignment::of(&shapes),
                 );
                 FillerSpec {
-                    id: index as u64,
+                    id,
                     shapes,
                     angles,
                     priority: p.priority,
@@ -276,6 +331,23 @@ impl NestPlan {
             })
             .collect();
         Some(req)
+    }
+
+    /// The solution with filler ids turned into indices into [`NestPlan::parts`].
+    pub fn resolve(&self, sol: &Solution) -> Solution {
+        let mut out = sol.clone();
+        if let Some(f) = &self.filler {
+            for g in &mut out.groups {
+                for sh in &mut g.sheets {
+                    for p in &mut sh.placements {
+                        if let Some(i) = slot(p.item) {
+                            p.item = (f.first + i) as u64;
+                        }
+                    }
+                }
+            }
+        }
+        out
     }
 
     /// Fills the gaps of a finished solution. `only` limits it to some layouts of one group. Fillers
@@ -303,10 +375,7 @@ impl NestPlan {
         for g in &sol.groups {
             for sh in &g.sheets {
                 for p in sh.placements.iter().filter(|p| p.filler) {
-                    if let Some(u) = (p.item as usize)
-                        .checked_sub(fill_plan.first)
-                        .and_then(|i| used.get_mut(i))
-                    {
+                    if let Some(u) = slot(p.item).and_then(|i| used.get_mut(i)) {
                         *u += u64::from(sh.repeat);
                     }
                 }
@@ -325,10 +394,7 @@ impl NestPlan {
             let mut elsewhere = used.clone();
             for sh in &g.sheets {
                 for p in sh.placements.iter().filter(|p| p.filler) {
-                    if let Some(u) = (p.item as usize)
-                        .checked_sub(fill_plan.first)
-                        .and_then(|i| elsewhere.get_mut(i))
-                    {
+                    if let Some(u) = slot(p.item).and_then(|i| elsewhere.get_mut(i)) {
                         *u = u.saturating_sub(u64::from(sh.repeat));
                     }
                 }
@@ -346,10 +412,7 @@ impl NestPlan {
             let (filled, report) = fill(g, &req, &options, cancel)?;
             *g = filled;
             for (id, count) in report.added {
-                if let Some(i) = (id as usize)
-                    .checked_sub(fill_plan.first)
-                    .filter(|i| *i < n)
-                {
+                if let Some(i) = slot(id).filter(|i| *i < n) {
                     used[i] += count;
                     summary.added[i].2 += count;
                 }
@@ -394,6 +457,11 @@ impl NestPlan {
         }
         out
     }
+}
+
+/// The filler number of a solution item id.
+fn slot(item: u64) -> Option<usize> {
+    item.checked_sub(FILLER_ID_BASE).map(|i| i as usize)
 }
 
 #[cfg(test)]

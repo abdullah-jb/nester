@@ -8,6 +8,9 @@ use std::sync::Arc;
 
 /// Stable item id (from the job).
 pub type ItemId = u64;
+/// Ids at and above this are filler parts inside a stored solution, so they never collide with job item
+/// ids when rows are added or removed.
+pub const FILLER_ID_BASE: ItemId = 1 << 32;
 /// Stable sheet-spec id.
 pub type SheetSpecId = u64;
 
