@@ -885,3 +885,21 @@ With `export.layout = combined` the DXF holds every sheet layout once, side by s
 |---|---|---|
 | Adding while a layout is shown | The layout stays on screen; new pieces are unplaced until re-nested ("re-nest unlocked", S4) or placed | Locked and good parts are kept |
 | Putting a part on a sheet | "Put on the sheet" in the library, then a click per piece at the nearest free spot; Esc stops. Each piece is one undo step | The library covers the canvas, so a direct drag from it is not possible; it would need a docked library panel |
+
+## ADR-120 — Interface pass over the finished features (2026-12-22)
+
+**Status:** Accepted · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Shortcuts | One registry (`shortcuts.rs`) with an action id and default keys; changes are kept in `settings.json` under `shortcuts` (`""` = none). Settings → Shortcuts and the `?` sheet are built from it | T4.1 asks for a registry; the list cannot drift from the handlers |
+| Arabic keyboard layout | When the typed character is not Latin, the physical key decides; `?` and `؟` both open the list | Ctrl+O and friends stopped working in the Arabic layout |
+| Right panel | Two tabs, "Result" and "Edit sheets"; result first, seed only in Advanced | Editing pushed the result and the exact check out of sight |
+| Side panels | Drag the inner edge; 260 px up to 40 % of the window, remembered | T4.1 |
+| Hover details | A card above the canvas, not text drawn on it | Part numbers were drawn over it |
+| A saved nest's parts | "Add its parts to the current job" adds its items and quantities; an item that is already in the job gets the quantities added | Repeat work without replacing the open job |
+| Import problems | The interface builds each message from `issue-<code>` and the arguments; the English text stays for the CLI and logs | G12 |
+| Mixed direction | Sizes, dates and percentages are wrapped in Unicode isolates; the layout itself is never mirrored (D4) | They read reversed in Arabic lines |
+| Colours | Brand palette of PLAN §11.9 (orange accent, teal secondary), body text at least 4.5:1 in both themes (tested) | Approved logo colours |
+
+**Not done here:** a menu bar (the labelled toolbar holds the same commands); the parts list as a wide table (§11.5); grouping saved nests by customer, material and month; translating the built-in material names (they are data).

@@ -1625,3 +1625,4 @@ Each line needs a corpus file or a test (§14.2).
 - 2026-12-21 · T6.4 · Mark sheets cut, then nest what is left.
 - 2026-12-21 · T6.5 · Back up, restore, `.nestpkg` export and import, settings export and import.
 - 2026-12-21 · T6.6 · Categories, tags, rename one and many, batch edit, duplicate, export, permanent delete, add straight to the library, quick add (Ctrl+L).
+- 2026-12-22 · T4.1 (interface pass over Phases 4–6) · ⏳ Waiting for owner check on Windows. Brand colours, name and logo; editable shortcuts that work in an Arabic layout; resizable panels; result and editing tabs; dead zones and used-length marker; a saved nest's parts can be added to the job; import problems translated; Arabic wording, plurals and number order. Not built: menu bar, parts table of §11.5 (ADR-120).
