@@ -1,7 +1,7 @@
 //! Gap filler screens (PLAN §9.1): the panel beside a result with its preview, *Fill gaps* and *Remove
 //! filler*, and the filler mark and limits in the library.
 
-use crate::app::{App, Bg, BgKind, CanvasMode, Message, Modal, RunCtx, ToastKind};
+use crate::app::{App, Bg, BgKind, CanvasMode, Message, Modal, RunCtx, SideTab, ToastKind};
 use crate::library_ui::{LibMsg, Reply};
 use crate::library_view::thumb;
 use crate::theme::{self, Btn};
@@ -204,7 +204,7 @@ fn msg(m: FillerMsg) -> Message {
 
 impl App {
     /// The result can be filled: a finished, current layout and the feature on for this job.
-    fn can_fill(&self) -> bool {
+    pub(crate) fn can_fill(&self) -> bool {
         self.settings.features.filler
             && !self.doc.job.fill.off
             && self.run.is_none()
@@ -544,6 +544,9 @@ impl App {
     pub(crate) fn filler_update(&mut self, m: FillerMsg) -> Task<Message> {
         match m {
             FillerMsg::Fill => {
+                // show the preview, wherever the button was pressed
+                self.side_tab = SideTab::Result;
+                self.settings.layout.properties_panel = true;
                 self.filler.only = None;
                 self.filler.asked = false;
                 self.start_fill(false);

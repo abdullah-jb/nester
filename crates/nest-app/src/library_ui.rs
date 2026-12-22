@@ -162,6 +162,8 @@ pub enum Reply {
 #[derive(Debug, Clone)]
 pub enum LibMsg {
     Open(LibTab),
+    /// Open the library on one part (its id and the name to search for).
+    Reveal(Id, String),
     Close,
     Search(String),
     View(PartView),
@@ -280,6 +282,8 @@ pub struct LibraryState {
     pub tags: Vec<(String, usize)>,
     pub shapes: HashMap<(Id, u32), Arc<ItemGeo>>,
     pub selected: BTreeSet<Id>,
+    /// A part to show details for once the page arrives.
+    reveal: Option<Id>,
     anchor: Option<Id>,
     pub rename: Option<(RenameTarget, String)>,
     pub code: String,
@@ -771,6 +775,9 @@ impl App {
                 self.lib.tags = b.tags;
                 let shown: BTreeSet<&Id> = self.lib.page.rows.iter().map(|r| &r.part.id).collect();
                 self.lib.selected.retain(|i| shown.contains(i));
+                if self.lib.reveal.take().is_some() {
+                    self.selection_changed();
+                }
             }
             Reply::Nests(rows) => self.lib.nests = rows,
             Reply::Details(d) => self.lib.usage = Some(*d),
@@ -893,6 +900,15 @@ impl App {
                 self.lib.dialog = None;
                 self.lib.quick = None;
                 self.refresh_library();
+            }
+            L::Reveal(id, name) => {
+                self.lib.view = PartView::All;
+                self.lib.category = None;
+                self.lib.tag = None;
+                self.lib.text = name;
+                self.lib.selected = BTreeSet::from([id.clone()]);
+                self.lib.reveal = Some(id);
+                return self.library_update(L::Open(LibTab::Parts));
             }
             L::Close if self.lib.quick.is_some() => self.lib.quick = None,
             L::Close => {

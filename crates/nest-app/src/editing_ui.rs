@@ -1,14 +1,14 @@
 //! Connects manual editing (`editing`) to the app: canvas gestures, keys, the edit panel, partial
 //! re-nest and the history list. Every edit goes through [`App::exec`], so it can be undone.
 
-use crate::app::{App, CanvasMode, Message, RunCtx, Running, SCENE_INTERVAL, ToastKind};
+use crate::app::{App, CanvasMode, Message, RunCtx, Running, SCENE_INTERVAL, SideTab, ToastKind};
 use crate::editing::{
     Ctx as EditCtx, EditCmd, EditState, Outcome, refusal, scene_part, sheet_refs, um,
 };
 use crate::sheet_canvas::{CanvasMsg, EditView};
 use crate::shortcuts::Action;
 use crate::theme::{self, Btn};
-use crate::widgets::{Ctx, muted, num_input, section, setting_row, text_button};
+use crate::widgets::{Ctx, muted, num_input, setting_row, text_button};
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{Space, column, container, row, text, toggler};
 use iced::{Alignment, Element, Length};
@@ -261,6 +261,7 @@ impl App {
             self.place_from_library(uid, *at);
             return;
         }
+        let picks = matches!(m, CanvasMsg::Press { .. } | CanvasMsg::BoxSelect { .. });
         let out = self.with_edit(|state, ctx| match m {
             CanvasMsg::Press { at, hit, extend } => {
                 let hit = hit.and_then(|i| crate::editing::part_ref(ctx.solution, ctx.scene, i));
@@ -306,6 +307,10 @@ impl App {
             self.selected = self.doc.job.items.get(p.item as usize).map(|i| i.uid);
         }
         self.apply_outcome(out);
+        // choosing parts on a sheet opens the editing tools
+        if picks && !self.edit.state.selected.is_empty() {
+            self.side_tab = SideTab::Edit;
+        }
     }
 
     pub fn on_edit(&mut self, m: EditMsg) {
@@ -638,7 +643,7 @@ impl App {
             )
         };
         let keyed_cmd = |key: &str, a: Action, k: EditCmd| keyed(key, a, EditMsg::Cmd(k));
-        let mut col = column![section(c, c.tr("ed-title"))].spacing(theme::S2);
+        let mut col = column![].spacing(theme::S2);
         let placement = |r: &PlacementRef| {
             solution
                 .groups

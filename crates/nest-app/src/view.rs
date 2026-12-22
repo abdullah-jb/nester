@@ -1,8 +1,9 @@
 //! The main window (PLAN §11.1): toolbar, quick bar, parts panel, canvas with sheet strip, result panel,
 //! status bar, toasts and dialogs.
 
-use crate::app::{App, CanvasMode, Field, Message, Modal, Tab, ToastKind};
+use crate::app::{App, CanvasMode, Field, Message, Modal, SideTab, Tab, ToastKind};
 use crate::dialogs;
+use crate::filler_ui::FillerMsg;
 use crate::icons;
 use crate::sheet_canvas::{CanvasLabels, Display, SheetCanvas, Thumb};
 use crate::shortcuts::Action;
@@ -20,6 +21,7 @@ use nest_core::library::{Quality, SheetSize, fmt_num};
 use nest_core::project::GrainChoice;
 use nest_core::settings::{ColorBy, ObjectiveChoice, Rotation, UiMode};
 use nest_core::units::Units;
+use nest_engine::validate::ViolationKind;
 
 /// A pick-list entry with a translated label.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +65,23 @@ pub fn styled_pick<'a, T: Clone + PartialEq + std::fmt::Display + 'a>(
         .style(style)
         .menu_style(theme::menu(c.t))
 }
+
+/// The problem found by the exact check, in words.
+fn violation_key(k: ViolationKind) -> &'static str {
+    match k {
+        ViolationKind::OutsideSheet => "violation-outside-sheet",
+        ViolationKind::EdgeMargin => "violation-edge-margin",
+        ViolationKind::ForbiddenZone => "violation-forbidden-zone",
+        ViolationKind::ZoneMargin => "violation-zone-margin",
+        ViolationKind::Overlap => "violation-overlap",
+        ViolationKind::Spacing => "violation-spacing",
+        ViolationKind::GuestNotInHole => "violation-guest-not-in-hole",
+        ViolationKind::BadPlacement => "violation-bad-placement",
+    }
+}
+
+/// Window width (px) from which the less used toolbar buttons show their names.
+const TOOLBAR_LABELS_FROM: f32 = 1320.0;
 
 impl App {
     pub fn ctx(&self) -> Ctx<'_> {
@@ -203,28 +222,29 @@ impl App {
                 Some(Message::PickFolder),
                 c.hint("tip-import-folder", Action::ImportFolder)
             ),
-            icon_button(
+            self.toolbar_button(
                 c,
                 icons::PACKAGE,
+                "tb-library",
                 Some(Message::Library(crate::library_ui::LibMsg::Open(
                     crate::library_ui::LibTab::Parts
                 ))),
                 c.hint("lib-tip-open", Action::QuickAdd)
             ),
-            icon_button(
+            self.toolbar_button(
                 c,
                 icons::SAVE,
+                "tb-save",
                 can_export.then_some(Message::Save),
                 c.hint("lib-tip-save", Action::Save)
             ),
             Space::new().width(theme::S2),
             nest_btn,
-            tool_button(
+            self.toolbar_button(
                 c,
                 icons::SPARKLES,
-                c.tr("tb-improve"),
+                "tb-improve",
                 can_improve.then_some(Message::Improve),
-                Btn::Secondary,
                 c.tr("tip-improve")
             ),
             tool_button(
@@ -251,6 +271,18 @@ impl App {
         ]
         .spacing(theme::S1)
         .align_y(Alignment::Center);
+        // gap filling has its own button while the feature is on
+        let left = if self.settings.features.filler {
+            left.push(self.toolbar_button(
+                c,
+                icons::GRID_3X3,
+                "tb-fill",
+                self.can_fill().then_some(Message::Filler(FillerMsg::Fill)),
+                c.tr("tip-fill"),
+            ))
+        } else {
+            left
+        };
         let mode = segmented(
             c,
             &[
@@ -314,6 +346,22 @@ impl App {
             .width(Length::Fill)
             .style(theme::bar(t))
             .into()
+    }
+
+    /// A toolbar button with its label; only the icon when the window is narrow.
+    fn toolbar_button<'a>(
+        &self,
+        c: Ctx<'a>,
+        ic: char,
+        key: &str,
+        msg: Option<Message>,
+        help: String,
+    ) -> Element<'a, Message> {
+        if self.settings.layout.window.0 < TOOLBAR_LABELS_FROM {
+            icon_button(c, ic, msg, help)
+        } else {
+            tool_button(c, ic, c.tr(key), msg, Btn::Secondary, help)
+        }
     }
 
     fn quick_bar<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
@@ -532,18 +580,17 @@ impl App {
             };
             r = r.push(field(c, c.tr("qb-options"), toggles));
         }
-        container(scrollable(r).direction(scrollable::Direction::Horizontal(
-            scrollable::Scrollbar::new().width(4).scroller_width(4),
-        )))
-        .padding(Padding {
-            top: 6.0,
-            bottom: 10.0,
-            left: 12.0,
-            right: 12.0,
-        })
-        .width(Length::Fill)
-        .style(theme::bar(t))
-        .into()
+        // wraps onto a second line rather than hiding choices off to the side
+        container(r.wrap().vertical_spacing(theme::S2))
+            .padding(Padding {
+                top: 6.0,
+                bottom: 8.0,
+                left: 12.0,
+                right: 12.0,
+            })
+            .width(Length::Fill)
+            .style(theme::bar(t))
+            .into()
     }
 
     /// A quick-bar run setting: when the job differs from the App default, the label says so and a
@@ -674,6 +721,11 @@ impl App {
             }
             list = list.push(self.item_row(c, idx, it));
         }
+        // room for the scrollbar beside the quantity buttons
+        let list = list.padding(Padding {
+            right: theme::S3,
+            ..Padding::ZERO
+        });
         col.push(scrollable(list).height(Length::Fill)).into()
     }
 
@@ -844,33 +896,30 @@ impl App {
                     .padding([5, 8])
                     .style(theme::input(t))
             ),
-            row![
-                field(
-                    c,
-                    c.tr("item-rotation"),
-                    pick_list(rots, cur_rot.clone(), move |r: Choice<Option<Rotation>>| {
-                        Message::ItemRotation(uid, r.0)
-                    })
-                    .text_size(theme::FONT_S)
-                    .padding([4, 8])
-                    .style(theme::pick(t, cur_rot.as_ref()))
-                    .menu_style(theme::menu(t))
-                    .width(Length::Fill)
-                ),
-                field(
-                    c,
-                    c.tr("item-material"),
-                    pick_list(mats, cur_mat.clone(), move |m: Choice<Option<String>>| {
-                        Message::ItemMaterial(uid, m.0)
-                    })
-                    .text_size(theme::FONT_S)
-                    .padding([4, 8])
-                    .style(theme::pick(t, cur_mat.as_ref()))
-                    .menu_style(theme::menu(t))
-                    .width(Length::Fill)
-                ),
-            ]
-            .spacing(theme::S2),
+            field(
+                c,
+                c.tr("item-rotation"),
+                pick_list(rots, cur_rot.clone(), move |r: Choice<Option<Rotation>>| {
+                    Message::ItemRotation(uid, r.0)
+                })
+                .text_size(theme::FONT_S)
+                .padding([4, 8])
+                .style(theme::pick(t, cur_rot.as_ref()))
+                .menu_style(theme::menu(t))
+                .width(Length::Fill)
+            ),
+            field(
+                c,
+                c.tr("item-material"),
+                pick_list(mats, cur_mat.clone(), move |m: Choice<Option<String>>| {
+                    Message::ItemMaterial(uid, m.0)
+                })
+                .text_size(theme::FONT_S)
+                .padding([4, 8])
+                .style(theme::pick(t, cur_mat.as_ref()))
+                .menu_style(theme::menu(t))
+                .width(Length::Fill)
+            ),
         ]
         .spacing(theme::S2);
         let mut second = row![].spacing(theme::S2).align_y(Alignment::End);
@@ -913,8 +962,20 @@ impl App {
                 .menu_style(theme::menu(t)),
             ));
         }
+        second = second.push(Space::new().width(Length::Fill));
+        if let Some(part) = &it.part {
+            second = second.push(mini_button(
+                c,
+                icons::PACKAGE,
+                Message::Library(crate::library_ui::LibMsg::Reveal(
+                    part.part_id.clone(),
+                    it.name.clone(),
+                )),
+                t.muted,
+                c.tr("tip-show-in-library"),
+            ));
+        }
         second = second
-            .push(Space::new().width(Length::Fill))
             .push(tool_button(
                 c,
                 if it.skip { icons::EYE } else { icons::EYE_OFF },
@@ -1301,9 +1362,27 @@ impl App {
 
     fn result_panel<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
         let t = c.t;
-        let mut col = column![].spacing(theme::S2).padding(theme::S3);
-        if let Some(panel) = self.edit_panel(c) {
-            col = col.push(panel);
+        let mut col = column![].spacing(theme::S2).padding(Padding {
+            top: theme::S3,
+            bottom: theme::S3,
+            left: theme::S3,
+            // room for the scrollbar
+            right: theme::S4,
+        });
+        if self.editable() {
+            col = col.push(segmented(
+                c,
+                &[
+                    (SideTab::Result, c.tr("rp-result")),
+                    (SideTab::Edit, c.tr("ed-title")),
+                ],
+                self.side_tab,
+                Message::SideTab,
+            ));
+            if self.side_tab == SideTab::Edit {
+                col = col.push(self.edit_panel(c));
+                return scrollable(col).height(Length::Fill).into();
+            }
         }
         // job summary
         let mat = self.settings.material(&self.doc.job.material);
@@ -1413,7 +1492,7 @@ impl App {
                                     text(sum.sheets.to_string())
                                         .size(theme::FONT_XXL)
                                         .font(theme::INTER_SEMIBOLD),
-                                    muted(c, c.tr("rp-sheets")),
+                                    muted(c, c.i.ta("rp-sheets", &[("n", sum.sheets.into())])),
                                 ]
                                 .align_x(Alignment::End),
                             ]
@@ -1461,18 +1540,6 @@ impl App {
                         c.tr("rp-last-length")
                     ),
                 ]);
-                col = col.push(muted(
-                    c,
-                    c.i.ta(
-                        "rp-run-line",
-                        &[
-                            ("t", format!("{:.1}", r.seconds).into()),
-                            ("it", r.iterations.into()),
-                            ("seed", r.solution.seed.to_string().into()),
-                        ],
-                    ),
-                ));
-                col = col.push(self.filler_panel(c));
                 // validation
                 col = col.push(section(c, c.tr("rp-validation")));
                 let v: Element<'_, Message> = match (r.finished, r.valid()) {
@@ -1504,8 +1571,12 @@ impl App {
                                 for (k, v) in rep.errors.iter().enumerate().take(8) {
                                     e = e.push(
                                         button(
-                                            text(format!("S{} · {:?}", flat + v.sheet + 1, v.kind))
-                                                .size(theme::FONT_S),
+                                            text(format!(
+                                                "S{} · {}",
+                                                flat + v.sheet + 1,
+                                                c.tr(violation_key(v.kind))
+                                            ))
+                                            .size(theme::FONT_S),
                                         )
                                         .style(theme::button(t, Btn::Ghost))
                                         .on_press(Message::ShowProblem(flat + v.sheet, k)),
@@ -1521,6 +1592,7 @@ impl App {
                     }
                 };
                 col = col.push(v);
+                col = col.push(self.filler_panel(c));
                 // unplaced
                 let unplaced: Vec<_> = r
                     .solution
@@ -1597,6 +1669,26 @@ impl App {
                         );
                         col = col.push(self.filler_sheet_actions(c, i));
                     }
+                }
+                col = col.push(muted(
+                    c,
+                    c.i.ta(
+                        "rp-run-line",
+                        &[
+                            ("t", format!("{:.1}", r.seconds).into()),
+                            ("it", r.iterations.into()),
+                        ],
+                    ),
+                ));
+                // the seed only matters to someone who wants to repeat a run exactly
+                if c.advanced {
+                    col = col.push(muted(
+                        c,
+                        c.i.ta(
+                            "rp-seed-line",
+                            &[("seed", r.solution.seed.to_string().into())],
+                        ),
+                    ));
                 }
             }
         }

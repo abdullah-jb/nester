@@ -27,6 +27,10 @@ n-parts = { $n ->
 
 ## شريط الأدوات
 tb-import = استيراد
+tb-library = المكتبة
+tb-save = حفظ
+tb-fill = عبّي الفراغات
+tip-fill = عبّي الفراغ الباقي على الصفائح بقطع التعبئة تبعتك
 tb-nest = تعشيق
 tb-stop = إيقاف
 tb-improve = تحسين
@@ -99,6 +103,7 @@ tip-clear = امسح كل القطع
 tip-paste-qty = الصق الكميات من Excel (اسم القطعة والكمية بكل سطر)
 tip-placed = المنزّل / المطلوب
 tip-skip = خلّي القطعة بالقائمة بس ما تدخل بالتعشيق
+tip-show-in-library = اعرضها بالمكتبة
 tip-duplicate = نسخ
 tip-remove = حذف
 item-rotation = الدوران
@@ -149,19 +154,24 @@ empty-recent = الأخيرة
 rp-job = الشغلة
 rp-job-name = اسم الشغلة
 rp-customer = الزبون
-rp-job-line = { $material } · صفيحة { $sheet } { $unit } · مسافة { $spacing } { $unit } · حافة { $edge } { $unit }
+rp-job-line = ‏⁨{ $material }⁩ · صفيحة { $sheet } { $unit } · مسافة { $spacing } { $unit } · حافة { $edge } { $unit }
 rp-nesting = عم بعشّق…
 rp-improving = عم بحسّن…
 rp-progress = { $t } ث من { $limit } ث · { $it } محاولة
 rp-result = النتيجة
 rp-no-result = ما في نتيجة لسا. اضغط تعشيق.
 rp-utilization = نسبة استغلال المادة (صافي)
-rp-sheets = صفائح
+rp-sheets = { $n ->
+        [one] صفيحة
+        [two] صفيحتين
+        [few] صفائح
+       *[other] صفيحة
+    }
 rp-cut = طول القص
 rp-pierces = ثقوب البداية
 rp-weight = وزن القطع
 rp-last-length = طول آخر صفيحة
-rp-run-line = { $t } ث · { $it } محاولة · البذرة { $seed }
+rp-run-line = { $t } ث · { $it } محاولة
 rp-validation = الفحص الدقيق
 rp-val-waiting = بيشتغل لما يخلص التعشيق.
 rp-val-running = عم بفحص كل صفيحة على الرسمة الأصلية…
@@ -173,6 +183,15 @@ rp-val-bad = { $n ->
    *[other] لقيت { $n } مشكلة
 }
 rp-unplaced = ما انحطّت
+rp-seed-line = البذرة { $seed }
+violation-outside-sheet = قطعة برّا الصفيحة
+violation-edge-margin = قطعة داخلة على هامش الحافة
+violation-forbidden-zone = قطعة بمنطقة ممنوعة
+violation-zone-margin = قطعة قريبة كثير من منطقة ممنوعة
+violation-overlap = قطعتين راكبين على بعض
+violation-spacing = قطعتين أقرب من المسافة المطلوبة
+violation-guest-not-in-hole = قطعة مش كلها جوّا الفتحة
+violation-bad-placement = قطعة محطوطة بشكل مش مسموح
 rp-layouts = الصفائح
 rp-remnant = باقي نظيف { $l } × { $w } { $unit }
 reason-too-large = أكبر من الصفيحة.

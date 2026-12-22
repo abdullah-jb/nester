@@ -24,6 +24,10 @@ n-parts = { $n ->
 
 ## Toolbar
 tb-import = Import
+tb-library = Library
+tb-save = Save
+tb-fill = Fill gaps
+tip-fill = Fill the free space of these sheets with your filler parts
 tb-nest = Nest
 tb-stop = Stop
 tb-improve = Improve
@@ -92,6 +96,7 @@ tip-clear = Remove all parts
 tip-paste-qty = Paste quantities from Excel (part name and quantity per row)
 tip-placed = Placed / required
 tip-skip = Keep the part in the list but leave it out of nesting
+tip-show-in-library = Show in the library
 tip-duplicate = Duplicate
 tip-remove = Remove
 item-rotation = Rotation
@@ -151,16 +156,19 @@ rp-progress =
 rp-result = Result
 rp-no-result = No result yet. Press Nest.
 rp-utilization = Material used (net)
-rp-sheets = sheets
+rp-sheets = { $n ->
+        [one] sheet
+       *[other] sheets
+    }
 rp-cut = Cut length
 rp-pierces = Pierces
 rp-weight = Parts weight
 rp-last-length = Last sheet length
-rp-run-line =
+rp-run-line = 
     { $t } s · { $it ->
         [one] { $it } iteration
        *[other] { $it } iterations
-    } · seed { $seed }
+    }
 rp-validation = Exact check
 rp-val-waiting = Runs when nesting finishes.
 rp-val-running = Checking every sheet on the original geometry…
@@ -170,6 +178,15 @@ rp-val-bad = { $n ->
    *[other] { $n } problems found
 }
 rp-unplaced = Not placed
+rp-seed-line = seed { $seed }
+violation-outside-sheet = Part outside the sheet
+violation-edge-margin = Part inside the edge margin
+violation-forbidden-zone = Part in a forbidden zone
+violation-zone-margin = Part too close to a forbidden zone
+violation-overlap = Two parts overlap
+violation-spacing = Two parts closer than the spacing
+violation-guest-not-in-hole = Part not fully inside the hole
+violation-bad-placement = Part placed in a way that is not allowed
 rp-layouts = Sheets
 rp-remnant = Clean remnant { $l } × { $w } { $unit }
 reason-too-large = Larger than the sheet.

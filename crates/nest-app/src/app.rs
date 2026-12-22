@@ -157,6 +157,14 @@ pub type BoolRef = fn(&mut AppSettings) -> &mut bool;
 pub type AutoRef = fn(&mut AppSettings) -> &mut AutoMode;
 pub type JobBoolRef = fn(&mut Job) -> &mut bool;
 
+/// Which part of the right panel is shown when the sheets can be edited.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SideTab {
+    #[default]
+    Result,
+    Edit,
+}
+
 /// A key press as Iced reports it.
 #[derive(Clone, Debug)]
 pub struct KeyPress {
@@ -192,6 +200,7 @@ pub enum Message {
     QuickMove(usize),
     Modifiers(keyboard::Modifiers),
     Shortcut(ShortcutMsg),
+    SideTab(SideTab),
     // job table
     SelectItem(Option<u64>),
     QtyStep(u64, i64),
@@ -485,6 +494,8 @@ pub struct App {
     pub comfort: crate::comfort_ui::State,
     /// Autosave and crash recovery.
     pub recover: crate::autosave::State,
+    /// The right panel's tab.
+    pub side_tab: SideTab,
     /// The canvas part under the pointer (scene index).
     pub hover_part: Option<usize>,
     /// The action waiting for its new key in Settings → Shortcuts.
@@ -554,6 +565,7 @@ impl App {
             fit_pending: true,
             comfort: crate::comfort_ui::State::new(&settings, first_run),
             recover: crate::autosave::State::new(&settings),
+            side_tab: SideTab::Result,
             hover_part: None,
             shortcut_capture: None,
             edit: crate::editing_ui::EditUi::default(),
@@ -949,6 +961,7 @@ impl App {
         if self.run.is_some() {
             return;
         }
+        self.side_tab = SideTab::Result;
         self.edit.reset_gestures();
         // Improve never moves a locked part
         if improve && self.has_locked() {
@@ -1831,6 +1844,7 @@ impl App {
             }
             Message::Filler(m) => return self.filler_update(m),
             Message::Key(k) => return self.on_key(k),
+            Message::SideTab(t) => self.side_tab = t,
             Message::Shortcut(m) => match m {
                 ShortcutMsg::Capture(a) => self.shortcut_capture = Some(a),
                 ShortcutMsg::Reset(a) => {
