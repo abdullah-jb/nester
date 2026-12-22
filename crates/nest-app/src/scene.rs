@@ -121,6 +121,8 @@ pub struct ScenePart {
     pub angle: f64,
     /// Mirrored.
     pub mirrored: bool,
+    /// Placed by the gap filler (drawn in its own style).
+    pub filler: bool,
 }
 
 /// Everything the canvas draws.
@@ -169,6 +171,7 @@ impl Scene {
         let mut s = Scene::default();
         let mut y = 0.0f64;
         let sol = plan.resolve(sol);
+        let job_parts = plan.job_part_count();
         for g in &sol.groups {
             let Some(gp) = plan.group(g.group) else {
                 continue;
@@ -208,6 +211,7 @@ impl Scene {
                         sheet: Some(idx),
                         angle: (angle + 360.0) % 360.0,
                         mirrored,
+                        filler: item >= job_parts,
                     });
                 }
                 y -= h * (1.0 + SHEET_GAP);
@@ -253,6 +257,7 @@ impl Scene {
                 sheet: None,
                 angle: 0.0,
                 mirrored: false,
+                filler: false,
             });
             let qty = job.items.get(i).map_or(0, |it| it.qty);
             s.preview_labels

@@ -8,6 +8,7 @@ mod batch;
 mod dialogs;
 mod filler_ui;
 mod i18n;
+mod icon;
 mod icons;
 mod importer;
 mod library_ui;
@@ -34,7 +35,11 @@ fn main() -> iced::Result {
         .font(include_bytes!("../assets/fonts/NotoSansArabic-Regular.ttf").as_slice())
         .font(include_bytes!("../assets/fonts/lucide.ttf").as_slice())
         .default_font(theme::INTER)
-        .window_size(iced::Size::new(w.max(900.0), h.max(600.0)))
+        .window(iced::window::Settings {
+            size: iced::Size::new(w.max(900.0), h.max(600.0)),
+            icon: icon::window_icon(),
+            ..iced::window::Settings::default()
+        })
         .antialiasing(true)
         .run()
 }

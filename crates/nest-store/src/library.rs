@@ -4,11 +4,25 @@
 use crate::{
     PART_COL_COUNT, PART_COLS_P, Result, Store, StoreError, fts_query, part_row, upsert_part,
 };
+use nest_core::library_ops::PartDefaults;
 use nest_core::model::{Category, Id, LibraryPart, PartRevision, new_id, now_iso};
 use nest_geom::PartGeometry;
 use nest_geom::shape::Shape;
 use rusqlite::{Connection, OptionalExtension, params, params_from_iter, types::Value};
 use std::collections::BTreeMap;
+
+/// One entry of a part's drawing history.
+#[derive(Clone, Debug, PartialEq)]
+pub struct RevisionInfo {
+    /// Revision number.
+    pub rev: u32,
+    /// When it was added.
+    pub created_at: String,
+    /// Width, mm.
+    pub width: f64,
+    /// Height, mm.
+    pub height: f64,
+}
 
 /// Built-in views above the category tree.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -514,6 +528,59 @@ impl Store {
                  WHERE x.part_id = ?1 ORDER BY n.name",
             )?,
         ))
+    }
+
+    /// The drawing history of a part, newest first.
+    pub fn revision_list(&self, part_id: &str) -> Result<Vec<RevisionInfo>> {
+        let mut st = self.conn.prepare(
+            "SELECT rev, created_at, bbox_w_mm, bbox_h_mm FROM part_revisions
+             WHERE part_id = ?1 ORDER BY rev DESC",
+        )?;
+        let rows = st.query_map(params![part_id], |r| {
+            Ok(RevisionInfo {
+                rev: r.get(0)?,
+                created_at: r.get(1)?,
+                width: r.get(2)?,
+                height: r.get(3)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Makes an older drawing current again, as a new revision (history never changes, R8).
+    pub fn restore_revision(&mut self, part_id: &str, rev: u32) -> Result<u32> {
+        let mut old = self.revision(part_id, rev)?;
+        old.created_at = now_iso();
+        old.overrides = self
+            .revision(part_id, self.part(part_id)?.current_rev)?
+            .overrides;
+        self.add_revision(part_id, &old)
+    }
+
+    /// The item defaults of a part.
+    pub fn part_defaults(&self, part_id: &str) -> Result<PartDefaults> {
+        let rev = self.part(part_id)?.current_rev;
+        Ok(PartDefaults::read(&self.revision(part_id, rev)?.overrides))
+    }
+
+    /// Changes the item defaults of several parts. Jobs that already hold them are not touched.
+    pub fn edit_part_defaults(
+        &mut self,
+        ids: &[Id],
+        edit: impl Fn(&mut PartDefaults),
+    ) -> Result<()> {
+        for id in ids {
+            let rev = self.part(id)?.current_rev;
+            let old = self.revision(id, rev)?.overrides;
+            let mut d = PartDefaults::read(&old);
+            edit(&mut d);
+            let new = d.write(&old).map_err(StoreError::Json)?;
+            self.conn.execute(
+                "UPDATE part_revisions SET overrides = ?3 WHERE part_id = ?1 AND rev = ?2",
+                params![id, rev, new.to_json()],
+            )?;
+        }
+        Ok(())
     }
 
     /// Deletes a part for good: only an archived part that no job or nest uses.

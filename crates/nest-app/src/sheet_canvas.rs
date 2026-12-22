@@ -281,7 +281,12 @@ impl SheetCanvas<'_> {
                 continue;
             }
             let base = self.color(sp.item);
-            let fill = theme::with_alpha(base, if t.dark { 0.78 } else { 0.85 });
+            // filler pieces are paler and outlined with dashes
+            let fill = if sp.filler {
+                theme::with_alpha(base, theme::FILLER_ALPHA)
+            } else {
+                theme::with_alpha(base, if t.dark { 0.78 } else { 0.85 })
+            };
             let edge = theme::mix(base, Color::BLACK, if t.dark { 0.45 } else { 0.35 });
             let px = sp.bbox.width().max(sp.bbox.height()) * cam.zoom;
             if px < 4.0 {
@@ -303,7 +308,14 @@ impl SheetCanvas<'_> {
                         rule: canvas::fill::Rule::EvenOdd,
                     },
                 );
-                frame.stroke(&path, Stroke::default().with_color(edge).with_width(1.0));
+                let mut stroke = Stroke::default().with_color(edge).with_width(1.0);
+                if sp.filler {
+                    stroke.line_dash = canvas::LineDash {
+                        segments: &theme::FILLER_DASH,
+                        offset: 0,
+                    };
+                }
+                frame.stroke(&path, stroke);
             }
             // marking paths
             if px > 40.0

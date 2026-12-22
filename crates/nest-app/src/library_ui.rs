@@ -11,15 +11,20 @@ use crate::scene::ItemGeo;
 use iced::Task;
 use iced::keyboard::{self, Key, key::Named};
 use nest_core::commands::{Command, ItemEdit};
+use nest_core::library_ops::PartDefaults;
 use nest_core::library_ops::{JobAdd, RenameInput, RenameRule, add_to_job, parse_quick_add};
 use nest_core::model::{Category, Id, ItemRef, LibraryPart, NestStatus, PartRevision, SheetStatus};
+use nest_core::project::GrainChoice;
 use nest_core::project::{Job, JobItem};
 use nest_core::recovery::AppPaths;
+use nest_core::settings::Rotation;
 use nest_core::settings::{AppSettings, AutoMode, LibraryDoubleClick, LibrarySort, LibraryView};
 use nest_engine::engine::Summary;
 use nest_geom::PartGeometry;
 use nest_store::actor::StoreHandle;
+use nest_store::library::RevisionInfo;
 use nest_store::library::{BatchEdit, PartPage, PartQuery, PartSort, PartView, clean_tags};
+use nest_store::nests::VersionInfo;
 use nest_store::nests::{NestQuery, NestRow, NestStats, OpenedNest, SaveNest, Saved, Snapshot};
 use nest_store::{Store, StoreError};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -91,8 +96,30 @@ pub struct Quick {
 }
 
 /// The nest the open job was saved as or opened from.
+#[derive(Debug, Clone)]
+pub struct PartDetails {
+    pub id: Id,
+    pub jobs: Vec<String>,
+    pub nests: Vec<String>,
+    pub revisions: Vec<RevisionInfo>,
+    pub defaults: PartDefaults,
+}
+
+/// One field of the part defaults being changed.
+#[derive(Debug, Clone, Copy)]
+pub enum DefaultEdit {
+    Rotation(Option<Rotation>),
+    Grain(GrainChoice),
+    Mirror(bool),
+    Priority(i32),
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OpenNest {
+    /// An older version is on screen: its cut marks cannot be changed.
+    pub old: bool,
+    /// Parts in it have a newer drawing in the library.
+    pub newer: bool,
     pub job_id: Id,
     pub nest_id: Id,
     pub name: String,
@@ -118,7 +145,8 @@ pub struct Fetched {
 pub enum Reply {
     Browse(u64, Box<Browse>),
     Nests(Vec<NestRow>),
-    Usage(Id, Vec<String>, Vec<String>),
+    Details(Box<PartDetails>),
+    Versions(Id, Vec<VersionInfo>),
     Quick(u64, PartPage),
     ForJob(Vec<Fetched>),
     Opened(Box<OpenedNest>, u32),
@@ -197,6 +225,11 @@ pub enum LibMsg {
     DuplicateNest(Id),
     ArchiveNest(Id, bool),
     MarkSheet(usize, bool),
+    OpenVersion(Id, u32),
+    SetSent(Id, bool),
+    UpdateRevisions(Id),
+    RestoreRevision(Id, u32),
+    Default(DefaultEdit),
     Remaining(Id),
     SaveNew,
     // moving data
@@ -249,7 +282,7 @@ pub struct LibraryState {
     pub rename: Option<(RenameTarget, String)>,
     pub code: String,
     pub notes: String,
-    pub usage: Option<(Id, Vec<String>, Vec<String>)>,
+    pub usage: Option<PartDetails>,
     pub dialog: Option<Dialog>,
     pub drag: Option<Drag>,
     pub quick: Option<Quick>,
@@ -260,6 +293,8 @@ pub struct LibraryState {
     pub nest_selected: Option<Id>,
     pub repeat: String,
     pub open_nest: Option<OpenNest>,
+    /// Saved versions of the selected nest.
+    pub versions: Option<(Id, Vec<VersionInfo>)>,
     /// Cut state of the open nest's sheet layouts.
     pub sheet_status: Vec<SheetStatus>,
     generation: u64,
@@ -423,10 +458,7 @@ impl App {
                 });
                 // the details of the selected part may have changed since it was picked
                 if let Some(id) = self.single_part().map(|r| r.part.id.clone()) {
-                    self.request(move |s| {
-                        let (jobs, nests) = s.part_usage(&id)?;
-                        Ok(Reply::Usage(id, jobs, nests))
-                    });
+                    self.request_details(id);
                 }
             }
             LibTab::Nests => {
@@ -436,6 +468,7 @@ impl App {
                     archived: self.lib.nest_archived,
                 };
                 self.request(move |s| Ok(Reply::Nests(s.list_nests(&q)?)));
+                self.request_versions();
             }
         }
     }
@@ -460,10 +493,29 @@ impl App {
         );
         self.lib.code = code;
         self.lib.notes = notes;
+        self.request_details(id);
+    }
+
+    fn request_details(&mut self, id: Id) {
         self.request(move |s| {
             let (jobs, nests) = s.part_usage(&id)?;
-            Ok(Reply::Usage(id, jobs, nests))
+            Ok(Reply::Details(Box::new(PartDetails {
+                revisions: s.revision_list(&id)?,
+                defaults: s.part_defaults(&id)?,
+                id,
+                jobs,
+                nests,
+            })))
         });
+    }
+
+    fn request_versions(&mut self) {
+        if let Some(id) = self.lib.nest_selected.clone() {
+            self.request(move |s| {
+                let list = s.nest_versions(&id)?;
+                Ok(Reply::Versions(id, list))
+            });
+        }
     }
 
     fn selected_ids(&self) -> Vec<Id> {
@@ -603,6 +655,7 @@ impl App {
     /// Puts an opened nest on screen exactly as it was saved, optionally repeated `repeat` times.
     fn show_nest(&mut self, o: OpenedNest, repeat: u32) {
         let OpenedNest {
+            version,
             nest,
             snapshot,
             mut solution,
@@ -635,7 +688,10 @@ impl App {
         let ctx = Arc::new(RunCtx::of(plan, &self.doc.job, &self.geo));
         self.show_layout(ctx, solution);
         // a repeated order is a new nest; the original stays as it was
+        let old = version != nest.current_version;
         self.lib.open_nest = (repeat <= 1).then_some(OpenNest {
+            old,
+            newer: !newer.is_empty(),
             job_id: nest.job_id,
             nest_id: nest.id,
             name: nest.name,
@@ -646,7 +702,7 @@ impl App {
             Vec::new()
         };
         self.lib.open = false;
-        if !newer.is_empty() {
+        if !newer.is_empty() && self.settings.features.revisions {
             let m = self
                 .i18n
                 .ta("lib-newer-revision", &[("n", newer.len().into())]);
@@ -706,7 +762,8 @@ impl App {
                 self.lib.selected.retain(|i| shown.contains(i));
             }
             Reply::Nests(rows) => self.lib.nests = rows,
-            Reply::Usage(id, jobs, nests) => self.lib.usage = Some((id, jobs, nests)),
+            Reply::Details(d) => self.lib.usage = Some(*d),
+            Reply::Versions(id, list) => self.lib.versions = Some((id, list)),
             Reply::Quick(generation, page) => {
                 if let Some(q) = &mut self.lib.quick
                     && q.generation == generation
@@ -731,6 +788,7 @@ impl App {
                             qty: f.qty,
                             symmetry: f.rev.symmetry,
                             mirror_symmetric: f.rev.mirror_symmetric,
+                            defaults: PartDefaults::read(&f.rev.overrides),
                         },
                     );
                     if added.is_some() {
@@ -766,6 +824,8 @@ impl App {
                     }
                 }
                 self.lib.open_nest = Some(OpenNest {
+                    old: false,
+                    newer: false,
                     job_id: saved.job_id,
                     nest_id: saved.nest_id,
                     name,
@@ -1186,6 +1246,7 @@ impl App {
             L::SelectNest(id) => {
                 self.lib.nest_selected = Some(id);
                 self.lib.repeat.clear();
+                self.request_versions();
             }
             L::RepeatText(s) => self.lib.repeat = s,
             L::OpenNest(id) => {
@@ -1216,8 +1277,36 @@ impl App {
                 self.lib.nest_selected = None;
                 self.change(None, move |s| s.set_nest_archived(&id, on));
             }
+            L::OpenVersion(id, v) => {
+                self.request(move |s| Ok(Reply::Opened(Box::new(s.open_nest(&id, Some(v))?), 1)));
+            }
+            L::UpdateRevisions(id) => {
+                self.request(move |s| Ok(Reply::Opened(Box::new(s.open_nest_latest(&id)?), 1)));
+            }
+            L::SetSent(id, sent) => {
+                let status = if sent {
+                    NestStatus::Sent
+                } else {
+                    NestStatus::Draft
+                };
+                self.change(None, move |s| s.set_nest_status(&id, status));
+            }
+            L::RestoreRevision(id, rev) => {
+                self.change(None, move |s| s.restore_revision(&id, rev).map(|_| ()));
+            }
+            L::Default(edit) => {
+                let ids = self.selected_ids();
+                self.change(None, move |s| {
+                    s.edit_part_defaults(&ids, |d| match edit {
+                        DefaultEdit::Rotation(r) => d.rotation = r,
+                        DefaultEdit::Grain(g) => d.grain = g,
+                        DefaultEdit::Mirror(on) => d.no_mirror = !on,
+                        DefaultEdit::Priority(p) => d.priority = p,
+                    })
+                });
+            }
             L::MarkSheet(sheet, cut) => {
-                if let Some(o) = self.lib.open_nest.clone() {
+                if let Some(o) = self.lib.open_nest.clone().filter(|o| !o.old) {
                     let status = if cut {
                         SheetStatus::Cut
                     } else {
@@ -1553,6 +1642,7 @@ pub fn match_library(
                             geometry: rev.geometry,
                             symmetry: rev.symmetry,
                             mirror_symmetric: rev.mirror_symmetric,
+                            defaults: PartDefaults::read(&rev.overrides),
                         })
                     }
                     None => None,
@@ -1664,6 +1754,7 @@ impl App {
                                 qty,
                                 symmetry: m.symmetry,
                                 mirror_symmetric: m.mirror_symmetric,
+                                defaults: m.defaults,
                             },
                         )
                         .is_some()
@@ -1927,6 +2018,36 @@ mod tests {
         assert_eq!(app.doc.job.items[0].qty, 3);
         assert_eq!(app.result.as_ref().and_then(|r| r.valid()), Some(true));
         assert_eq!(app.lib.open_nest, Some(saved.clone()));
+
+        // "sent" and back
+        lib(&mut app, LibMsg::Open(LibTab::Nests));
+        lib(&mut app, LibMsg::SelectNest(saved.nest_id.clone()));
+        lib(&mut app, LibMsg::SetSent(saved.nest_id.clone(), true));
+        assert_eq!(app.lib.nests[0].nest.status, NestStatus::Sent);
+
+        // an older version stays openable after saving over it
+        let _ = app.update(Message::Save);
+        wait(&mut app, |a| {
+            a.lib.versions.as_ref().is_some_and(|v| v.1.len() == 2)
+        });
+        lib(&mut app, LibMsg::OpenVersion(saved.nest_id.clone(), 1));
+        wait(&mut app, |a| {
+            a.result.as_ref().is_some_and(|r| r.reports.is_some())
+        });
+        assert!(app.lib.open_nest.as_ref().is_some_and(|o| o.old));
+        assert_eq!(app.doc.job.items.len(), 1);
+        lib(&mut app, LibMsg::OpenNest(saved.nest_id.clone()));
+
+        // a part default reaches the next job line, not the one already there
+        lib(&mut app, LibMsg::Open(LibTab::Parts));
+        let id = app.lib.page.rows[0].part.id.clone();
+        lib(&mut app, LibMsg::Press(id.clone()));
+        lib(&mut app, LibMsg::Release);
+        lib(&mut app, LibMsg::Default(DefaultEdit::Priority(5)));
+        assert_eq!(app.lib.usage.as_ref().map(|d| d.defaults.priority), Some(5));
+        lib(&mut app, LibMsg::AddSelected);
+        let priorities: Vec<i32> = app.doc.job.items.iter().map(|i| i.priority).collect();
+        assert_eq!(priorities, [0, 5]);
 
         // mark the only sheet as cut: nothing is left
         lib(&mut app, LibMsg::MarkSheet(0, true));

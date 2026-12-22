@@ -1,8 +1,11 @@
 //! Library rules that need no database (PLAN §11.10): pattern renaming, the quick add box and adding
 //! a part to the open job.
 
+use crate::layers::Overrides;
 use crate::model::ItemRef;
+use crate::project::GrainChoice;
 use crate::project::{Job, JobItem};
+use crate::settings::Rotation;
 
 /// How "rename many" changes a name (§11.10.2).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -122,22 +125,53 @@ pub struct JobAdd<'a> {
     pub symmetry: u32,
     /// Mirror symmetry.
     pub mirror_symmetric: bool,
+    /// The part's own item defaults.
+    pub defaults: PartDefaults,
+}
+
+/// What a library part asks for in every job it is added to (T6.2: item-level overrides), stored in
+/// the overrides of its current revision.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct PartDefaults {
+    /// `None` = the job's rotation.
+    #[serde(rename = "item.rotation", skip_serializing_if = "Option::is_none")]
+    pub rotation: Option<Rotation>,
+    /// Grain lock.
+    #[serde(rename = "item.grain")]
+    pub grain: GrainChoice,
+    /// Never mirror this part.
+    #[serde(rename = "item.no_mirror")]
+    pub no_mirror: bool,
+    /// Higher is placed first.
+    #[serde(rename = "item.priority")]
+    pub priority: i32,
+}
+
+impl PartDefaults {
+    /// Reads them from a stored layer; anything unreadable means "no defaults".
+    pub fn read(o: &Overrides) -> PartDefaults {
+        serde_json::from_str(&o.to_json()).unwrap_or_default()
+    }
+
+    /// `base` with these defaults written over it (other keys stay).
+    pub fn write(&self, base: &Overrides) -> Result<Overrides, String> {
+        let mut all: serde_json::Map<String, serde_json::Value> =
+            serde_json::from_str(&base.to_json()).map_err(|e| e.to_string())?;
+        all.remove("item.rotation");
+        if let serde_json::Value::Object(new) =
+            serde_json::to_value(self).map_err(|e| e.to_string())?
+        {
+            all.extend(new);
+        }
+        Overrides::from_json(&serde_json::Value::Object(all).to_string())
+    }
 }
 
 /// Adds a part to the job (§11.10.4): a line with the same part, revision and no overrides gets a
 /// higher quantity instead of a second row. Returns the line's uid (`None` without an outline).
 pub fn add_to_job(job: &mut Job, a: &JobAdd<'_>) -> Option<u64> {
     let qty = a.qty.max(1);
-    if let Some(it) = job.items.iter_mut().find(|i| {
-        i.part.as_ref() == Some(&a.part)
-            && i.material.is_none()
-            && i.rotation.is_none()
-            && i.priority == 0
-            && !i.skip
-    }) {
-        it.qty = it.qty.saturating_add(qty).min(1_000_000);
-        return Some(it.uid);
-    }
     let uid = job.next_uid();
     let mut it = JobItem::new(
         uid,
@@ -149,6 +183,23 @@ pub fn add_to_job(job: &mut Job, a: &JobAdd<'_>) -> Option<u64> {
         a.mirror_symmetric,
     )?;
     it.part = Some(a.part.clone());
+    it.rotation = a.defaults.rotation;
+    it.grain = a.defaults.grain;
+    it.priority = a.defaults.priority;
+    it.mirror &= !a.defaults.no_mirror;
+    // a line that asks for the same thing just gets a larger quantity
+    if let Some(same) = job.items.iter_mut().find(|i| {
+        i.part == it.part
+            && i.material.is_none()
+            && i.rotation == it.rotation
+            && i.grain == it.grain
+            && i.mirror == it.mirror
+            && i.priority == it.priority
+            && !i.skip
+    }) {
+        same.qty = same.qty.saturating_add(qty).min(1_000_000);
+        return Some(same.uid);
+    }
     job.items.push(it);
     Some(uid)
 }

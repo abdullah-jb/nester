@@ -3,12 +3,13 @@
 use crate::app::{App, Message};
 use crate::icons;
 use crate::library_ui::{
-    Dialog, Drag, LibMsg, LibTab, PAGE, RenameMode, RenameTarget, category_paths,
+    DefaultEdit, Dialog, Drag, LibMsg, LibTab, PAGE, PartDetails, RenameMode, RenameTarget,
+    category_paths,
 };
 use crate::scene::ItemGeo;
 use crate::sheet_canvas::Thumb;
 use crate::theme::{self, Btn};
-use crate::view::{Choice, styled_pick};
+use crate::view::{Choice, rotation_label, styled_pick};
 use crate::widgets::{
     Ctx, body, field, icon, icon_button, mini_button, muted, num_input, section, segmented, strong,
     text_button,
@@ -20,7 +21,8 @@ use iced::widget::{
 use iced::{Alignment, Element, Length};
 use nest_core::library::fmt_num;
 use nest_core::model::{Id, NestStatus, SheetStatus};
-use nest_core::settings::{LibraryDoubleClick, LibrarySort, LibraryView};
+use nest_core::project::GrainChoice;
+use nest_core::settings::{LibraryDoubleClick, LibrarySort, LibraryView, Rotation};
 use nest_store::library::{PartRow, PartView};
 use std::sync::Arc;
 
@@ -642,9 +644,10 @@ impl App {
                     .spacing(theme::S1)
                     .wrap(),
                 );
-            if let Some((id, jobs, nests)) = &l.usage
-                && *id == r.part.id
+            if let Some(d) = &l.usage
+                && d.id == r.part.id
             {
+                let (jobs, nests) = (&d.jobs, &d.nests);
                 col = col.push(muted(
                     c,
                     c.i.ta(
@@ -655,7 +658,11 @@ impl App {
                 for name in nests.iter().chain(jobs).take(8) {
                     col = col.push(muted(c, format!("· {name}")));
                 }
+                col = col.push(self.lib_history(c, d, r.part.current_rev));
             }
+        }
+        if !l.selected.is_empty() {
+            col = col.push(self.lib_defaults(c));
         }
 
         col = col.push(self.filler_details(c));
@@ -792,6 +799,117 @@ impl App {
             .into()
     }
 
+    /// Older drawings of the part (`features.revisions`).
+    fn lib_history<'a>(
+        &'a self,
+        c: Ctx<'a>,
+        d: &'a PartDetails,
+        current: u32,
+    ) -> Element<'a, Message> {
+        let mut col = column![].spacing(theme::S1);
+        if !self.settings.features.revisions || d.revisions.len() < 2 {
+            return col.into();
+        }
+        col = col.push(section(c, c.tr("lib-history")));
+        for r in &d.revisions {
+            let text = c.i.ta(
+                "lib-history-line",
+                &[
+                    ("n", r.rev.into()),
+                    (
+                        "date",
+                        r.created_at.get(..10).unwrap_or_default().to_owned().into(),
+                    ),
+                    ("size", size_text(r.width, r.height).into()),
+                ],
+            );
+            let mut line = row![muted(c, text)]
+                .spacing(theme::S2)
+                .align_y(Alignment::Center);
+            if r.rev != current {
+                line = line.push(small(
+                    c,
+                    c.tr("lib-use-this"),
+                    LibMsg::RestoreRevision(d.id.clone(), r.rev),
+                    Btn::Secondary,
+                ));
+            }
+            col = col.push(line.wrap());
+        }
+        col.into()
+    }
+
+    /// What the selected parts ask for in every job they are added to.
+    fn lib_defaults<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
+        let l = &self.lib;
+        // with several parts selected nothing is pre-selected: a choice applies to all of them
+        let d = self
+            .single_part()
+            .and_then(|r| l.usage.as_ref().filter(|d| d.id == r.part.id))
+            .map(|d| d.defaults);
+        let mut rots: Vec<Choice<Option<Rotation>>> = vec![Choice(None, c.tr("from-job"))];
+        rots.extend(
+            Rotation::ALL
+                .iter()
+                .map(|r| Choice(Some(*r), rotation_label(c, *r))),
+        );
+        let rot = d.and_then(|d| rots.iter().find(|x| x.0 == d.rotation).cloned());
+        let mut col = column![
+            section(c, c.tr("lib-defaults")),
+            field(
+                c,
+                c.tr("item-rotation"),
+                styled_pick(c, rots, rot, |r: Choice<Option<Rotation>>| lib(
+                    LibMsg::Default(DefaultEdit::Rotation(r.0))
+                )),
+            ),
+        ]
+        .spacing(theme::S2);
+        if self.settings.features.grain {
+            let grains: Vec<Choice<GrainChoice>> = GrainChoice::ALL
+                .iter()
+                .map(|g| {
+                    Choice(
+                        *g,
+                        c.tr(match g {
+                            GrainChoice::None => "grain-none",
+                            GrainChoice::ZeroOr180 => "grain-0-180",
+                            GrainChoice::Fixed => "grain-fixed",
+                        }),
+                    )
+                })
+                .collect();
+            let grain = d.and_then(|d| grains.iter().find(|x| x.0 == d.grain).cloned());
+            col = col.push(field(
+                c,
+                c.tr("item-grain"),
+                styled_pick(c, grains, grain, |g: Choice<GrainChoice>| {
+                    lib(LibMsg::Default(DefaultEdit::Grain(g.0)))
+                }),
+            ));
+        }
+        if self.settings.features.mirror {
+            col = col.push(
+                checkbox(d.is_none_or(|d| !d.no_mirror))
+                    .label(c.tr("lib-may-mirror"))
+                    .on_toggle(|on| lib(LibMsg::Default(DefaultEdit::Mirror(on))))
+                    .size(16)
+                    .text_size(theme::FONT_S),
+            );
+        }
+        let priority = d.map(|d| d.priority.to_string()).unwrap_or_default();
+        col.push(field(
+            c,
+            c.tr("item-priority"),
+            num_input(c, &priority, 64.0, |s| {
+                lib(LibMsg::Default(DefaultEdit::Priority(
+                    s.trim().parse().unwrap_or(0),
+                )))
+            }),
+        ))
+        .into()
+    }
+
     fn lib_nest_details<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
         let l = &self.lib;
         let mut col = column![].spacing(theme::S2).padding(theme::S3);
@@ -855,6 +973,47 @@ impl App {
                     .spacing(theme::S1)
                     .wrap(),
                 );
+            if matches!(n.nest.status, NestStatus::Draft | NestStatus::Sent) {
+                let sent = n.nest.status == NestStatus::Sent;
+                col = col.push(small(
+                    c,
+                    c.tr(if sent { "lib-unsend" } else { "lib-send" }),
+                    LibMsg::SetSent(id.clone(), !sent),
+                    Btn::Secondary,
+                ));
+            }
+            if let Some((v_id, versions)) = &l.versions
+                && *v_id == id
+                && versions.len() > 1
+            {
+                col = col.push(section(c, c.tr("lib-versions")));
+                for v in versions {
+                    let text = c.i.ta(
+                        "lib-version-line",
+                        &[
+                            ("n", v.version.into()),
+                            (
+                                "date",
+                                v.created_at.get(..10).unwrap_or_default().to_owned().into(),
+                            ),
+                            ("sheets", v.stats.sheets.into()),
+                        ],
+                    );
+                    col = col.push(
+                        row![
+                            muted(c, text),
+                            small(
+                                c,
+                                c.tr("lib-open"),
+                                LibMsg::OpenVersion(id.clone(), v.version),
+                                Btn::Secondary
+                            )
+                        ]
+                        .spacing(theme::S2)
+                        .align_y(Alignment::Center),
+                    );
+                }
+            }
         }
         // cut state of the nest that is open on the canvas
         if let (Some(o), Some(r)) = (&l.open_nest, &self.result) {
@@ -863,9 +1022,24 @@ impl App {
                     c,
                     c.i.ta("lib-open-now", &[("name", o.name.clone().into())]),
                 ))
-                .push(muted(c, c.tr("lib-mark-cut")));
+                .push(muted(
+                    c,
+                    c.tr(if o.old {
+                        "lib-old-version"
+                    } else {
+                        "lib-mark-cut"
+                    }),
+                ));
+            if o.newer && self.settings.features.revisions {
+                col = col.push(small(
+                    c,
+                    c.tr("lib-update"),
+                    LibMsg::UpdateRevisions(o.nest_id.clone()),
+                    Btn::Secondary,
+                ));
+            }
             let sheets = r.solution.groups.iter().flat_map(|g| g.sheets.iter());
-            for (i, sh) in sheets.enumerate() {
+            for (i, sh) in sheets.enumerate().filter(|_| !o.old) {
                 let cut = l.sheet_status.get(i) == Some(&SheetStatus::Cut);
                 col = col.push(
                     checkbox(cut)

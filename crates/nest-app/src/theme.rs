@@ -119,6 +119,11 @@ pub const PART_COLORS: [u32; 12] = [
     0xA1887F, 0x90A4AE, 0xFFB74D,
 ];
 
+/// Opacity of a gap-filler piece.
+pub const FILLER_ALPHA: f32 = 0.32;
+/// Outline dashes of a gap-filler piece, px.
+pub const FILLER_DASH: [f32; 2] = [4.0, 3.0];
+
 /// Fill colour of item `i`.
 pub fn part_color(i: usize) -> Color {
     rgb(PART_COLORS[i % PART_COLORS.len()])

@@ -693,7 +693,23 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Deleting | Archive first; permanent delete only for archived parts no job or nest uses. Deleting a category moves its parts up | Nothing gets lost (PLAN §2) |
 | Packages | `.nestpkg` is a zip with one `manifest.json` | One readable format for nests and parts |
 | Thumbnails | Only the PNG decoder of `image` is enabled | The full codec set brings a licence `cargo deny` rejects |
-| Not yet done | Item-level overrides, revision history and "Update and re-validate" (T6.2), `features.revisions`; version list and "sent" status (T6.3); drag to the canvas, hover preview, slow-click rename, grouping nests; the filler mark (F1) | Follow-up work |
+| Part defaults | Rotation, grain, mirroring and priority of a part are stored in the overrides of its current revision and copied into a job line when the part is added. A new drawing keeps them | Editing them never changes a job or a saved nest |
+| History | "Use this one" copies an old drawing into a new revision. "Use the newest drawings" shows the saved layout with the new drawings and validates it again (S6); the saved version is untouched until saved | Revisions never change (R8). All behind `features.revisions` |
+| Older versions | An older nest version can be opened and saved as the newest; its cut marks are read-only | Cut counts belong to the current version |
+| Not yet done | Drag to the canvas (after the manual editing work), hover preview, slow-click rename, grouping nests | Follow-up work |
+
+## ADR-021 — Logo and application icon
+
+**Status:** Accepted (owner approved the logo, 2026-12-19) · **Date:** 2026-12-19 · **Deciders:** Owner, Claude
+
+| Topic | Choice | Why |
+|---|---|---|
+| Logo | Two staircase-shaped parts (laser orange `#F97316`, teal `#2DD4BF`) that fit into each other with a constant kerf gap, on a dark slate rounded square | Shows nesting directly and stays readable at 16 px; an earlier tab-and-hole version read as a camera |
+| Sources | `crates/nest-app/assets/icon/nester-logo.svg` (32 px and up) and `nester-logo-small.svg` (16–24 px, pixel grid, wider gap) | Small sizes need their own drawing to stay sharp |
+| Generated files | `png/nester-<size>.png` (16–1024), `nester.ico` (16, 20, 24, 32, 40, 48, 64, 96, 128, 256; one hand-rendered image per size), `preview.png`; made by `tools/icons/build_icons.py` (resvg + Pillow) and committed | No SVG renderer at build time; the build stays fast and offline |
+| .exe icon | `build.rs` in `nest-app` and `nest-cli` embeds `nester.ico` with `winresource` (MIT), Windows only; the build fails if the resource compiler is missing | A silently icon-less release is worse than a clear error; the Windows SDK comes with the required Build Tools |
+| Brand colours | Logo colours become the project palette in PLAN §11.9 (owner request, 2026-12-19): orange accent, teal secondary, slate chrome, with AA-safe text shades | One visual identity from the icon to the UI |
+| Window icon | `nest-app` decodes the embedded 64 px PNG with `tiny-skia` (already a workspace dependency) and passes it to `window::Settings::icon`; a decode failure falls back to the OS default icon | No new runtime dependency, never panics |
 
 ---
 
@@ -708,7 +724,8 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Where | `nest_engine::filler::fill(solution, request, options, cancel)`, a step after nesting | Job parts are fixed obstacles, so filling cannot change sheets, layout or unplaced parts; it also works on a saved solution |
 | Search | Per filler and sheet, one bottom-left pass over a position grid (1/16 of the part's short side, 1–25 mm, capped at 1.5 M points) merged with the positions touching placed parts; then gravity | Adding parts never frees space, so a colliding position never needs a second look; the cost is linear in positions, and hundreds of small parts stay within the time limit |
 | Dead zones | The container is cut at the far edge of the job parts when the space beyond it is a useful remnant (`filler.min_remnant_*`) | The remnant reported before filling is exactly as clean after it |
-| Ids | Filler ids are separate from job item ids; `nest-core` appends filler parts to `NestPlan.parts` after the job items | Validation, rendering and DXF export handle them unchanged; job quantity counts ignore them |
+| Ids | In stored solutions filler `k` has id `FILLER_ID_BASE + k`; `NestPlan::resolve` maps it to its place after the job items in `NestPlan.parts` | Validation, rendering and DXF export handle them unchanged; job quantity counts ignore them |
+| Kept with the job | `Job.filled` holds the filler parts the layout uses, with limits applied; applying or removing is one undo step (`SetJob` + `ApplyResult`) | Undo, redo, save and reopen need nothing from the library |
 | Statistics | `Stats` keeps job parts only; `filler_placed/area/cut_length/pierces` are separate | PLAN §9.1.6 |
 | Stored blobs | `Placement.filler` changes the postcard layout of stored solutions; no format bump | No build that saves nests has been released, so there is nothing to convert |
 | Last sheet | While filling is on, `compact` becomes `fill`; `none` leaves the last sheet without filler | PLAN §8.7 |
