@@ -34,14 +34,15 @@ That is the whole job: **Import → Nest → Export**.
 
 | | Area | What it is for |
 |---|---|---|
-| 1 | Toolbar | Import, folder, **Library**, **Save**, **Nest** / **Stop**, **Improve**, **Export**, undo and redo, and **Fill gaps** when gap filling is on. On the right: Simple / Advanced, language, light or dark theme, shortcuts, about, settings |
-| 2 | Quick bar | Preset, material, sheet, rotation and quality for this job |
-| 3 | Parts | The job's parts and how many of each you need |
-| 4 | Sheet view | The sheets (switch to **Parts** to see the drawings). Use the wheel to zoom; drag with the middle button, or hold Space and drag, to move; **F** shows everything. Point at a part to see its details |
-| 5 | Job and result | The **Result** tab: job name (and customer in Advanced mode), result figures and the exact check. The **Edit sheets** tab: tools for adjusting by hand |
+| 1 | Menu bar | **File**, **Edit**, **View**, **Nest**, **Library** and **Help**: the commands in one place, with their keys |
+| 2 | Toolbar | Import, folder, **Library**, **Save**, **Nest** / **Stop**, **Improve**, **Export**, undo and redo, and **Fill gaps** when gap filling is on. On the right: Simple / Advanced, language, light or dark theme, shortcuts, about, settings |
+| 3 | Quick bar | Preset, material, sheet, rotation and quality for this job |
+| 4 | Parts | The job's parts and how many of each you need |
+| 5 | Sheet view | The sheets (switch to **Parts** to see the drawings). Use the wheel to zoom; drag with the middle button, or hold Space and drag, to move; **F** shows everything. Point at a part to see its details |
+| 6 | Job and result | The **Result** tab: job name (and customer in Advanced mode), result figures and the exact check. The **Edit sheets** tab: tools for adjusting by hand |
 
-Drag the edge of a side panel to make it wider or narrower. The two buttons at the bottom right hide or show the
-side panels.
+Drag the edge of a side panel to make it wider or narrower. The buttons at the bottom right show or hide the parts
+list, the parts table and the result panel.
 
 ## 4. Import
 
@@ -63,8 +64,9 @@ Nester may ask about a file:
 | Identical parts | Count them as one part with a quantity |
 | Already in the library | Use the saved part, so it is not added twice |
 
-Try `old-arranged-sheet.dxf` to see the sheet border and arranged file questions. To answer the same way every
-time, set it under **Settings → Import**. A file is read in its own units; if it has none, the default unit is assumed
+Try `old-arranged-sheet.dxf` to see the sheet border and arranged file questions. Tick **Don't ask again** on a
+question to get the same answer next time; **Settings → Import** brings the question back. A sheet border that could
+also be a perforated plate is always asked. A file is read in its own units; if it has none, the default unit is assumed
 and shown.
 
 ## 5. Parts and quantities
@@ -76,6 +78,13 @@ and shown.
   holds, then press **Apply**. Try it with `samples/getting-started/quantities.tsv`.
 
 ![Pasting quantities from a spreadsheet](guide/en/03-paste.png)
+
+**Parts table:** for long jobs, press the table button above the parts list (or **View → Parts table**). It shows
+quantity, placed, left, material, rotation and notes for every part. Choose the columns with the columns button,
+right-click a row for more actions, and use Ctrl or Shift to select several. The buttons at its top right go back to
+the side list or close it.
+
+![The parts table](guide/en/10-table.png)
 
 ## 6. Before you nest
 
