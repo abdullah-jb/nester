@@ -369,7 +369,17 @@ pub fn input(t: Tokens) -> impl Fn(&Theme, text_input::Status) -> text_input::St
     }
 }
 
-pub fn pick(t: Tokens) -> impl Fn(&Theme, pick_list::Status) -> pick_list::Style {
+/// Drop-down style. `shown` is the value in the box.
+///
+/// The CPU renderer (iced_tiny_skia 0.14) repaints only what changed, and for the text of a
+/// drop-down it takes the area half a line too low: a new value left the top of the old one on
+/// screen. A changed box outline is repainted whole, so the corner radius carries an invisible
+/// trace of the value (ADR-082).
+pub fn pick<D: std::fmt::Display>(
+    t: Tokens,
+    shown: Option<&D>,
+) -> impl Fn(&Theme, pick_list::Status) -> pick_list::Style + use<D> {
+    let radius = RADIUS + repaint_trace(shown.map(ToString::to_string).as_deref());
     move |_, status| {
         let bd = match status {
             pick_list::Status::Opened { .. } => t.accent,
@@ -381,9 +391,17 @@ pub fn pick(t: Tokens) -> impl Fn(&Theme, pick_list::Status) -> pick_list::Style
             placeholder_color: t.faint,
             handle_color: t.muted,
             background: Background::Color(t.bg),
-            border: border(bd, 1.0, RADIUS),
+            border: border(bd, 1.0, radius),
         }
     }
+}
+
+/// Under an eighth of a pixel, different for different texts.
+fn repaint_trace(shown: Option<&str>) -> f32 {
+    use std::hash::{Hash, Hasher};
+    let mut h = std::collections::hash_map::DefaultHasher::new();
+    shown.hash(&mut h);
+    (h.finish() % 1024) as f32 / 8192.0
 }
 
 pub fn menu(t: Tokens) -> impl Fn(&Theme) -> iced::overlay::menu::Style {
@@ -398,5 +416,23 @@ pub fn menu(t: Tokens) -> impl Fn(&Theme) -> iced::overlay::menu::Style {
             offset: Vector::new(0.0, 6.0),
             blur_radius: 16.0,
         },
+    }
+}
+
+#[cfg(test)]
+mod pick_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_value_changes_the_box_outline() {
+        let radius = |shown: &str| {
+            pick(DARK, Some(&shown))(&Theme::Dark, pick_list::Status::Active)
+                .border
+                .radius
+                .top_left
+        };
+        assert_eq!(radius("Normal (30 s)"), radius("Normal (30 s)"));
+        assert_ne!(radius("Normal (30 s)"), radius("عادي (30 ث)"));
+        assert!((radius("Fast (5 s)") - RADIUS).abs() < 0.125);
     }
 }
