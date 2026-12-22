@@ -777,3 +777,41 @@ issue-at-line = (line { $line })
 issue-at-byte = (byte { $byte })
 issue-at-point = at { $point }
 issue-at-box = in { $box }
+
+## Menu bar
+menu-file = File
+menu-edit = Edit
+menu-view = View
+menu-nest = Nest
+menu-library = Library
+menu-help = Help
+menu-export = Export…
+menu-settings = Settings…
+menu-exit = Exit
+menu-parts-panel = Parts list at the side
+menu-result-panel = Result panel
+menu-parts-table = Parts table
+menu-advanced = Advanced mode
+menu-dark = Dark theme
+menu-nest-settings = Nesting settings…
+menu-machine = Machine settings…
+
+## Parts table
+tip-table = Show the parts as a table
+tip-panel-table = Show or hide the parts table
+tip-table-side = Back to the side list
+tip-columns = Choose the columns
+table-columns = Columns
+table-no-match = Nothing matches the search.
+table-open-part = Open the part
+table-override = Settings for this part
+table-left-out = Left out of nesting
+table-not-nested = Not nested yet
+table-all-placed = All pieces placed
+table-some-left = Some pieces are not placed
+tcol-status = Status
+tcol-picture = Picture
+tcol-code = Code
+tcol-placed = Placed
+tcol-left = Left
+tcol-notes = Notes

@@ -5,12 +5,15 @@ use crate::filler_ui::{FillerMsg, FillerState, Preview};
 use crate::i18n::I18n;
 use crate::importer::{ImportFile, ImportMsg, ImportSession};
 use crate::library_ui::{LibMsg, LibraryState};
+use crate::menu::{Menu, MenuMsg};
 use crate::paste_dialog::{PasteMsg, PasteState};
 use crate::persist;
 use crate::scene::{Camera, ItemGeo, Scene};
 use crate::sheet_canvas::{CanvasCache, CanvasMsg};
 use crate::shortcuts::{self, Action};
+use crate::table::{TableMsg, TableState};
 use crate::theme::{self, Tokens};
+use crate::view::STATUS_H;
 use iced::keyboard::{self, Key, key::Named};
 use iced::{Size, Subscription, Task};
 use nest_core::commands::{Command, Doc, History, ItemEdit, align_solution};
@@ -165,6 +168,14 @@ pub enum SideTab {
     Edit,
 }
 
+/// The edge being dragged.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Grip {
+    Parts,
+    Properties,
+    Table,
+}
+
 /// A key press as Iced reports it.
 #[derive(Clone, Debug)]
 pub struct KeyPress {
@@ -213,6 +224,10 @@ pub enum Message {
     ClearJob,
     Paste(PasteMsg),
     Batch(BatchMsg),
+    Table(TableMsg),
+    Menu(MenuMsg),
+    /// A line of a menu was chosen: close the menu, then do it.
+    MenuPick(Box<Message>),
     Filler(FillerMsg),
     // fields
     Edit(Field, String),
@@ -277,10 +292,10 @@ pub enum Message {
     ToggleLang,
     ToggleTheme,
     TogglePanel(bool),
-    /// A side panel's edge was grabbed (`true`: the parts panel).
-    ResizeStart(bool),
-    /// The pointer moved to this x while a panel is being resized.
-    ResizeMove(f32),
+    /// The edge of a panel was grabbed.
+    ResizeStart(Grip),
+    /// The pointer moved here while a panel is being resized.
+    ResizeMove(iced::Point),
     ResizeEnd,
     Undo,
     Redo,
@@ -500,7 +515,11 @@ pub struct App {
     /// Autosave and crash recovery.
     pub recover: crate::autosave::State,
     /// The side panel being resized (`true`: parts).
-    pub resizing: Option<bool>,
+    pub resizing: Option<Grip>,
+    /// The open menu of the menu bar.
+    pub menu: Option<Menu>,
+    /// The wide parts table.
+    pub table: TableState,
     /// The right panel's tab.
     pub side_tab: SideTab,
     /// The canvas part under the pointer (scene index).
@@ -573,6 +592,8 @@ impl App {
             comfort: crate::comfort_ui::State::new(&settings, first_run),
             recover: crate::autosave::State::new(&settings),
             resizing: None,
+            menu: None,
+            table: TableState::default(),
             side_tab: SideTab::Result,
             hover_part: None,
             shortcut_capture: None,
@@ -896,6 +917,7 @@ impl App {
                     categories: Vec::new(),
                     tags: String::new(),
                     folder_categories: folder_mode != AutoMode::Off,
+                    remember: Vec::new(),
                 })
             }
         }
@@ -956,7 +978,12 @@ impl App {
         let Some(s) = self.import.take() else {
             return;
         };
-        if self.settings.import.dialog_only_when_needed != s.only_when_needed {
+        for a in &s.remember {
+            a.store(&mut self.settings.import);
+        }
+        if !s.remember.is_empty()
+            || self.settings.import.dialog_only_when_needed != s.only_when_needed
+        {
             self.settings.import.dialog_only_when_needed = s.only_when_needed;
             self.save_settings();
         }
@@ -1374,6 +1401,12 @@ impl App {
     // ---------- update ----------
 
     pub fn update(&mut self, m: Message) -> Task<Message> {
+        let task = self.handle(m);
+        self.load_part_info();
+        task
+    }
+
+    fn handle(&mut self, m: Message) -> Task<Message> {
         match m {
             Message::PickFiles => {
                 return Task::perform(
@@ -1825,13 +1858,18 @@ impl App {
                 };
                 return self.update(Message::SetTheme(th));
             }
-            Message::ResizeStart(left) => self.resizing = Some(left),
-            Message::ResizeMove(x) => {
-                let window = self.settings.layout.window.0;
+            Message::ResizeStart(grip) => self.resizing = Some(grip),
+            Message::ResizeMove(at) => {
+                let (width, height) = self.settings.layout.window;
                 let l = &mut self.settings.layout;
                 match self.resizing {
-                    Some(true) => l.parts_width = panel_width(x, window),
-                    Some(false) => l.properties_width = panel_width(window - x, window),
+                    Some(Grip::Parts) => l.parts_width = panel_width(at.x, width),
+                    Some(Grip::Properties) => {
+                        l.properties_width = panel_width(width - at.x, width);
+                    }
+                    Some(Grip::Table) => {
+                        l.table_height = table_height(height - STATUS_H - at.y, height);
+                    }
                     None => {}
                 }
             }
@@ -1849,6 +1887,13 @@ impl App {
                 }
                 self.save_settings();
             }
+            Message::Menu(m) => self.update_menu(m),
+            Message::MenuPick(m) => {
+                self.menu = None;
+                self.table.close_popups();
+                return self.update(*m);
+            }
+            Message::Table(m) => self.update_table(m),
             Message::Undo => {
                 if self.history.undo(&mut self.doc).is_ok() {
                     self.edit.state.clear();
@@ -2210,6 +2255,13 @@ impl App {
         if self.recover.prompt.is_some() {
             return Task::none();
         }
+        if self.shortcut_capture.is_none() {
+            let escape = matches!(key.as_ref(), Key::Named(Named::Escape));
+            // an open menu takes Escape; any other key closes it and still does its job
+            if self.menu.take().is_some() | self.table.close_popups() && escape {
+                return Task::none();
+            }
+        }
         if let Some(a) = self.shortcut_capture {
             let k = KeyPress {
                 key,
@@ -2391,7 +2443,7 @@ impl App {
         if self.resizing.is_some() {
             subs.push(iced::event::listen_with(|ev, _, _| match ev {
                 iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
-                    Some(Message::ResizeMove(position.x))
+                    Some(Message::ResizeMove(position))
                 }
                 iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
                     iced::mouse::Button::Left,
@@ -2439,6 +2491,11 @@ impl App {
             ),
         }
     }
+}
+
+/// Height of the parts table for a dragged edge: room for a few rows, leaving room for the canvas.
+fn table_height(wanted: f32, window: f32) -> f32 {
+    wanted.clamp(160.0, (window * 0.6).max(160.0))
 }
 
 /// A side panel's width after a drag: wide enough to use, narrow enough to leave the canvas room.

@@ -910,6 +910,12 @@ pub struct Layout {
     pub parts_width: f32,
     /// Properties panel width, px.
     pub properties_width: f32,
+    /// The wide parts table under the canvas (PLAN §11.5).
+    pub parts_table: bool,
+    /// Its height, px.
+    pub table_height: f32,
+    /// Columns of the table the user hid.
+    pub table_hidden: Vec<String>,
     /// Window size.
     pub window: (f32, f32),
 }
@@ -921,6 +927,9 @@ impl Default for Layout {
             properties_panel: true,
             parts_width: 380.0,
             properties_width: 300.0,
+            parts_table: false,
+            table_height: 280.0,
+            table_hidden: Vec::new(),
             window: (1440.0, 900.0),
         }
     }
@@ -1060,6 +1069,7 @@ impl AppSettings {
         self.library.default_qty = self.library.default_qty.clamp(1, 1_000_000);
         let l = &mut self.layout;
         l.parts_width = l.parts_width.clamp(240.0, 900.0);
+        l.table_height = l.table_height.clamp(160.0, 900.0);
         l.properties_width = l.properties_width.clamp(220.0, 700.0);
     }
 

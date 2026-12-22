@@ -14,6 +14,7 @@ use iced::widget::{
     Space, button, canvas, checkbox, column, container, pick_list, row, scrollable, text,
 };
 use iced::{Alignment, Element, Length};
+use nest_core::settings::{AutoMode, ImportSettings};
 use nest_dxf::{
     FileImport, ImportOptions, Issue, LayerRule, Location, Mode, Question, Role, Severity,
 };
@@ -173,6 +174,8 @@ pub struct ImportSession {
     pub tags: String,
     /// One category per subfolder.
     pub folder_categories: bool,
+    /// Answers to keep for later imports ("don't ask again"), at most one per question.
+    pub remember: Vec<Answer>,
 }
 
 /// Messages of the dialog.
@@ -193,6 +196,8 @@ pub enum ImportMsg {
     Category(Option<String>),
     Tags(String),
     FolderCategories(bool),
+    /// "Don't ask again" on a question card: keep this answer for later imports (R4).
+    Remember(Answer, bool),
 }
 
 /// An answer to one of the importer's questions.
@@ -203,6 +208,24 @@ pub enum Answer {
     OpenPathsAsMarks(bool),
     QtyFromName(bool),
     Dedupe(bool),
+}
+
+impl Answer {
+    fn same_question(self, other: Answer) -> bool {
+        std::mem::discriminant(&self) == std::mem::discriminant(&other)
+    }
+
+    /// Writes the answer to its `import.*` setting, so the question stops coming.
+    pub fn store(self, s: &mut ImportSettings) {
+        let (field, yes) = match self {
+            Answer::Border(y) => (&mut s.sheet_border, y),
+            Answer::Split(y) => (&mut s.arranged_file, y),
+            Answer::OpenPathsAsMarks(y) => (&mut s.open_paths, y),
+            Answer::QtyFromName(y) => (&mut s.qty_from_filename, y),
+            Answer::Dedupe(y) => (&mut s.dedupe_in_file, y),
+        };
+        *field = if yes { AutoMode::Auto } else { AutoMode::Off };
+    }
 }
 
 /// Expands folders into their DXF files (recursive), keeps files, sorted, unique.
@@ -288,7 +311,17 @@ impl ImportSession {
                     }
                 }
             }
+            ImportMsg::Remember(a, on) => {
+                self.remember.retain(|r| !r.same_question(a));
+                if on {
+                    self.remember.push(a);
+                }
+            }
             ImportMsg::Answer(a) => {
+                // a remembered question follows the latest answer
+                for r in self.remember.iter_mut().filter(|r| r.same_question(a)) {
+                    *r = a;
+                }
                 if let Some(f) = self.files.get_mut(self.selected) {
                     let set =
                         |m: &mut Mode, yes: bool| *m = if yes { Mode::Auto } else { Mode::Off };
@@ -546,7 +579,7 @@ impl ImportSession {
         }
         // questions
         for q in &f.questions {
-            if let Some(card) = question_card(c, f, q) {
+            if let Some(card) = question_card(c, f, q, &self.remember) {
                 col = col.push(card);
             }
         }
@@ -742,6 +775,7 @@ fn question_card<'a>(
     c: Ctx<'a>,
     f: &'a ImportFile,
     q: &Question,
+    remember: &[Answer],
 ) -> Option<Element<'a, ImportMsg>> {
     let t = c.t;
     let (title, yes_label, no_label, yes_on, mk): (
@@ -793,32 +827,45 @@ fn question_card<'a>(
         Question::TinyContours { .. } => return None,
     };
     let kind = |on: bool| if on { Btn::Selected } else { Btn::Secondary };
-    let _: Arg = "".into();
+    let current = mk(yes_on);
+    // an ambiguous border is asked every time, so there is nothing to remember
+    let can_remember = !matches!(q, Question::SheetBorder { ambiguous: true });
+    let mut card = column![
+        row![
+            icon(icons::CIRCLE_HELP, 16.0, t.warning),
+            body(title).width(Length::Fill),
+            text_button(
+                c,
+                yes_label,
+                Some(ImportMsg::Answer(mk(true))),
+                kind(yes_on)
+            ),
+            text_button(
+                c,
+                no_label,
+                Some(ImportMsg::Answer(mk(false))),
+                kind(!yes_on)
+            ),
+        ]
+        .spacing(theme::S3)
+        .align_y(Alignment::Center)
+    ]
+    .spacing(theme::S2);
+    if can_remember {
+        card = card.push(
+            checkbox(remember.iter().any(|r| r.same_question(current)))
+                .label(c.tr("dont-ask-again"))
+                .on_toggle(move |on| ImportMsg::Remember(current, on))
+                .size(14)
+                .text_size(theme::FONT_S),
+        );
+    }
     Some(
-        container(
-            row![
-                icon(icons::CIRCLE_HELP, 16.0, t.warning),
-                body(title).width(Length::Fill),
-                text_button(
-                    c,
-                    yes_label,
-                    Some(ImportMsg::Answer(mk(true))),
-                    kind(yes_on)
-                ),
-                text_button(
-                    c,
-                    no_label,
-                    Some(ImportMsg::Answer(mk(false))),
-                    kind(!yes_on)
-                ),
-            ]
-            .spacing(theme::S3)
-            .align_y(Alignment::Center),
-        )
-        .padding([8, 12])
-        .width(Length::Fill)
-        .style(theme::tinted(t, t.warning))
-        .into(),
+        container(card)
+            .padding([8, 12])
+            .width(Length::Fill)
+            .style(theme::tinted(t, t.warning))
+            .into(),
     )
 }
 
@@ -872,6 +919,34 @@ mod tests {
     use super::*;
     use nest_core::settings::Language;
     use nest_dxf::IssueCode;
+
+    #[test]
+    fn dont_ask_again_keeps_the_latest_answer_of_that_question() {
+        let mut s = ImportSession {
+            files: Vec::new(),
+            selected: 0,
+            loading: 0,
+            only_when_needed: false,
+            dest: Dest::Job,
+            category: None,
+            categories: Vec::new(),
+            tags: String::new(),
+            folder_categories: false,
+            remember: Vec::new(),
+        };
+        s.update(ImportMsg::Remember(Answer::Border(true), true));
+        s.update(ImportMsg::Remember(Answer::Split(true), true));
+        s.update(ImportMsg::Answer(Answer::Border(false)));
+        s.update(ImportMsg::Remember(Answer::Split(true), false));
+        assert_eq!(s.remember, [Answer::Border(false)]);
+
+        let mut settings = ImportSettings::default();
+        for a in &s.remember {
+            a.store(&mut settings);
+        }
+        assert_eq!(settings.sheet_border, AutoMode::Off);
+        assert_eq!(settings.arranged_file, AutoMode::Ask);
+    }
 
     #[test]
     fn every_import_problem_reads_in_both_languages() {

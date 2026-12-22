@@ -1,12 +1,13 @@
 //! The main window (PLAN §11.1): toolbar, quick bar, parts panel, canvas with sheet strip, result panel,
 //! status bar, toasts and dialogs.
 
-use crate::app::{App, CanvasMode, Field, Message, Modal, SideTab, Tab, ToastKind};
+use crate::app::{App, CanvasMode, Field, Grip, Message, Modal, SideTab, Tab, ToastKind};
 use crate::dialogs;
 use crate::filler_ui::FillerMsg;
 use crate::icons;
 use crate::sheet_canvas::{CanvasLabels, Display, SheetCanvas, Thumb};
 use crate::shortcuts::Action;
+use crate::table::TableMsg;
 use crate::theme::{self, Btn};
 use crate::widgets::{
     Ctx, body, field, icon, icon_button, ltr, metric, mini_button, muted, num_input, pill, section,
@@ -82,29 +83,36 @@ fn violation_key(k: ViolationKind) -> &'static str {
 
 /// Window width (px) from which the less used toolbar buttons show their names.
 const TOOLBAR_LABELS_FROM: f32 = 1320.0;
-/// Width of the draggable strip beside a side panel.
+/// Width of the draggable strip beside a panel.
 const HANDLE_WIDTH: f32 = 7.0;
+/// Height of the status bar; the table's edge is measured from it.
+pub(crate) const STATUS_H: f32 = 34.0;
 
-/// The strip between a side panel and the canvas; dragging it sets the panel's width.
-fn resize_handle<'a>(c: Ctx<'a>, left: bool) -> Element<'a, Message> {
+/// The strip between a panel and its neighbour; dragging it sets the panel's size.
+pub(crate) fn resize_handle<'a>(c: Ctx<'a>, grip: Grip) -> Element<'a, Message> {
     let t = c.t;
-    mouse_area(
-        container(
-            container(Space::new())
-                .width(1)
-                .height(Length::Fill)
-                .style(move |_| container::Style {
-                    background: Some(iced::Background::Color(t.border)),
-                    ..container::Style::default()
-                }),
-        )
-        .center_x(HANDLE_WIDTH)
-        .height(Length::Fill)
-        .style(theme::app_bg(t)),
-    )
-    .on_press(Message::ResizeStart(left))
-    .interaction(iced::mouse::Interaction::ResizingHorizontally)
-    .into()
+    let flat = grip == Grip::Table;
+    let line = container(Space::new()).style(move |_| container::Style {
+        background: Some(iced::Background::Color(t.border)),
+        ..container::Style::default()
+    });
+    let strip = if flat {
+        container(line.width(Length::Fill).height(1))
+            .center_y(HANDLE_WIDTH)
+            .width(Length::Fill)
+    } else {
+        container(line.width(1).height(Length::Fill))
+            .center_x(HANDLE_WIDTH)
+            .height(Length::Fill)
+    };
+    mouse_area(strip.style(theme::app_bg(t)))
+        .on_press(Message::ResizeStart(grip))
+        .interaction(if flat {
+            iced::mouse::Interaction::ResizingVertically
+        } else {
+            iced::mouse::Interaction::ResizingHorizontally
+        })
+        .into()
 }
 
 impl App {
@@ -120,7 +128,7 @@ impl App {
         }
     }
 
-    fn buf(&self, f: &Field, current: String) -> String {
+    pub(crate) fn buf(&self, f: &Field, current: String) -> String {
         self.bufs.get(f).cloned().unwrap_or(current)
     }
 
@@ -135,11 +143,11 @@ impl App {
                     .height(Length::Fill)
                     .style(theme::panel(t)),
             );
-            middle = middle.push(resize_handle(c, true));
+            middle = middle.push(resize_handle(c, Grip::Parts));
         }
         middle = middle.push(self.center(c));
         if self.settings.layout.properties_panel {
-            middle = middle.push(resize_handle(c, false));
+            middle = middle.push(resize_handle(c, Grip::Properties));
             middle = middle.push(
                 container(self.result_panel(c))
                     .width(self.settings.layout.properties_width)
@@ -147,15 +155,14 @@ impl App {
                     .style(theme::panel(t)),
             );
         }
-        let base = container(column![
-            self.toolbar(c),
-            self.quick_bar(c),
-            middle,
-            self.status_bar(c)
-        ])
-        .width(Length::Fill)
-        .height(Length::Fill)
-        .style(theme::app_bg(t));
+        let mut window = column![self.menu_bar(c), self.toolbar(c), self.quick_bar(c), middle];
+        if let Some(table) = self.parts_table(c) {
+            window = window.push(table);
+        }
+        let base = container(window.push(self.status_bar(c)))
+            .width(Length::Fill)
+            .height(Length::Fill)
+            .style(theme::app_bg(t));
 
         let base: Element<'_, Message> = if self.lib.open {
             crate::library_view::layered(self.library_screen(c), self.library_dialog(c))
@@ -163,6 +170,11 @@ impl App {
             base.into()
         };
         let mut layers: Vec<Element<'_, Message>> = vec![base];
+        if !self.lib.open
+            && let Some(list) = self.menu_list(c)
+        {
+            layers.push(list);
+        }
         if let Some(q) = self.quick_box(c) {
             layers.push(q);
         }
@@ -700,6 +712,12 @@ impl App {
                 (!self.doc.job.items.is_empty()).then_some(Message::ClearJob),
                 c.tr("tip-clear")
             ),
+            icon_button(
+                c,
+                icons::ROWS_3,
+                Some(Message::Table(TableMsg::Show(true))),
+                c.tr("tip-table")
+            ),
         ]
         .align_y(Alignment::Center);
         let mut col = column![header].spacing(theme::S2).padding(theme::S3);
@@ -881,7 +899,7 @@ impl App {
     }
 
     /// Per-item overrides, shown under the selected row.
-    fn item_details<'a>(
+    pub(crate) fn item_details<'a>(
         &'a self,
         c: Ctx<'a>,
         it: &'a nest_core::project::JobItem,
@@ -1828,6 +1846,12 @@ impl App {
         ));
         right = right.push(icon_button(
             c,
+            icons::ROWS_3,
+            Some(Message::Table(TableMsg::Toggle)),
+            c.tr("tip-panel-table"),
+        ));
+        right = right.push(icon_button(
+            c,
             icons::PANEL_RIGHT,
             Some(Message::TogglePanel(false)),
             c.tr("tip-panel-right"),
@@ -1840,6 +1864,7 @@ impl App {
         container(row![left, Space::new().width(Length::Fill), right].align_y(Alignment::Center))
             .padding([2, 12])
             .width(Length::Fill)
+            .center_y(STATUS_H)
             .style(theme::bar(t))
             .into()
     }
