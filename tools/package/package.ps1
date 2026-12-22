@@ -22,6 +22,18 @@ Copy-Item target/release/nest-cli.exe $stage
 Copy-Item tools/nest-quick.bat $stage
 Copy-Item CHANGELOG.md $stage
 
+# User guide and sample job (installed users have no repository); the relative links in the guide
+# need the same docs/ and samples/ layout.
+if (Test-Path docs/USER_GUIDE.md) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $stage 'docs') | Out-Null
+    Copy-Item docs/USER_GUIDE*.md (Join-Path $stage 'docs')
+    if (Test-Path docs/guide) { Copy-Item docs/guide (Join-Path $stage 'docs') -Recurse }
+}
+if (Test-Path samples/getting-started) {
+    New-Item -ItemType Directory -Force -Path (Join-Path $stage 'samples') | Out-Null
+    Copy-Item samples/getting-started (Join-Path $stage 'samples') -Recurse
+}
+
 # Licence texts: Rust crates (cargo-about), then the bundled fonts and icons.
 $notices = Join-Path $stage 'THIRD-PARTY-NOTICES.txt'
 cargo about generate --locked --fail --workspace -o $notices tools/package/notices.hbs
