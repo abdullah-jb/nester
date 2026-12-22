@@ -155,6 +155,8 @@ pub enum Reply {
     Opened(Box<OpenedNest>, u32),
     /// The job of a saved nest, to be added to the open one.
     NestParts(Box<Job>),
+    /// Code and notes of parts, for the parts table.
+    PartInfo(Vec<(Id, String, String)>),
     Remaining(Box<Snapshot>),
     Saved(Saved, String),
     /// A change finished: the toast text key with a number, if any.
@@ -886,7 +888,9 @@ impl App {
                 self.toast(ToastKind::Success, m, None);
                 self.refresh_library();
             }
+            Reply::PartInfo(rows) => self.table.set_info(rows),
             Reply::Done(msg) => {
+                self.table.forget_parts();
                 if let Some((key, n)) = msg {
                     let m = self.i18n.ta(key, &[("n", n.into())]);
                     self.toast(ToastKind::Success, m, None);

@@ -901,5 +901,10 @@ With `export.layout = combined` the DXF holds every sheet layout once, side by s
 | Import problems | The interface builds each message from `issue-<code>` and the arguments; the English text stays for the CLI and logs | G12 |
 | Mixed direction | Sizes, dates and percentages are wrapped in Unicode isolates; the layout itself is never mirrored (D4) | They read reversed in Arabic lines |
 | Colours | Brand palette of PLAN §11.9 (orange accent, teal secondary), body text at least 4.5:1 in both themes (tested) | Approved logo colours |
+| Menu bar | File, Edit, View, Nest, Library, Help, drawn inside the window over the toolbar; a command that cannot run now is greyed, and a feature that is off has no entry (R1) | §11.2; Iced has no native menu |
+| Parts table | The side list stays the default. The table (§11.5) takes the bottom of the window and replaces the side list; it opens from the list header, the View menu or the status bar, and its height, columns and open state are remembered. Only the rows near the view are built | The canvas keeps its width; big jobs stay smooth |
+| Table columns | Code and notes come from the linked library part; the maximum quantity of §11.5 is left to v2 with the fill-to-maximum feature | A job item has neither of its own |
+| "Don't ask again" on import questions | A tick on each question card; on import the chosen answer is written to its `import.*` setting (Auto or Off). Settings → Import brings the question back. An ambiguous sheet border is always asked | §4, R4 |
+| Menu shadow | None on the processor renderer | It painted over the first item |
 
-**Not done here:** a menu bar (the labelled toolbar holds the same commands); the parts list as a wide table (§11.5); grouping saved nests by customer, material and month; translating the built-in material names (they are data).
+**Not done here:** grouping saved nests by customer, material and month; translating the built-in material names (they are data).
