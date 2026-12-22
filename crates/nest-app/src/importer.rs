@@ -697,7 +697,10 @@ impl ImportSession {
                         )
                         .text_size(theme::FONT_S)
                         .padding([3, 8])
-                        .style(theme::pick(t))
+                        .style(theme::pick(
+                            t,
+                            Some(&c.tr(&format!("role-{}", l.role.as_str())))
+                        )) // i18n-ok: key
                         .menu_style(theme::menu(t)),
                     ]
                     .spacing(theme::S3)

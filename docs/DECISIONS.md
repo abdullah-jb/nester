@@ -808,3 +808,11 @@ sheet, so no setting is offered.
 | History | "Use this one" copies an old drawing into a new revision. "Use the newest drawings" shows the saved layout with the new drawings and validates it again (S6); the saved version is untouched until saved | Revisions never change (R8). All behind `features.revisions` |
 | Older versions | An older nest version can be opened and saved as the newest; its cut marks are read-only | Cut counts belong to the current version |
 | Not yet done | Drag to the canvas (after the manual editing work), hover preview, slow-click rename, grouping nests; the filler mark (F1) | Follow-up work |
+
+---
+
+## ADR-082: Drop-down outline carries a trace of its value (CPU renderer)
+**Status:** accepted (2026-12-22).
+**Context:** with the tiny-skia renderer, a drop-down whose value changed from outside (language switch, undo) showed the new text drawn over the top half of the old one. `iced_tiny_skia` 0.14.1 computes the damaged area of cached text from its anchor point and ignores vertical centering, so only the lower half of the line is repainted.
+**Decision:** `theme::pick` takes the shown value and adds an invisible amount (under 0.125 px) derived from it to the corner radius. The changed outline makes the renderer repaint the whole box.
+**Consequences:** remove the workaround once an Iced update fixes the damage area. The wgpu renderer repaints whole frames and was never affected.
