@@ -483,6 +483,8 @@ impl App {
             _ => text(&r.part.name)
                 .size(theme::FONT_M)
                 .font(theme::INTER_SEMIBOLD)
+                // file names have no spaces: break them anywhere rather than cut them off
+                .wrapping(text::Wrapping::WordOrGlyph)
                 .into(),
         };
         let content: Element<'a, Message> = match view {
@@ -536,7 +538,8 @@ impl App {
             small(c, c.tr("lib-add-to-job"), LibMsg::AddSelected, Btn::Primary),
             styled_pick(c, cats, None, |x: Choice<Option<Id>>| lib(
                 LibMsg::MoveSelected(x.0)
-            )),
+            ))
+            .placeholder(c.tr("lib-move-to")),
             small(
                 c,
                 c.tr("lib-add-tags"),
@@ -670,8 +673,12 @@ impl App {
                         &[("jobs", jobs.len().into()), ("nests", nests.len().into())],
                     ),
                 ));
-                for name in nests.iter().chain(jobs).take(8) {
-                    col = col.push(muted(c, format!("· {name}")));
+                let named = nests
+                    .iter()
+                    .map(|n| ("lib-use-nest", n))
+                    .chain(jobs.iter().map(|n| ("lib-use-job", n)));
+                for (key, name) in named.take(8) {
+                    col = col.push(muted(c, c.i.ta(key, &[("name", name.clone().into())])));
                 }
                 col = col.push(self.lib_history(c, d, r.part.current_rev));
             }
@@ -943,6 +950,12 @@ impl App {
                 }
                 _ => strong(n.nest.name.clone(), theme::FONT_L).into(),
             };
+            let add_parts = small(
+                c,
+                c.tr("lib-add-nest-parts"),
+                LibMsg::AddNestParts(id.clone()),
+                Btn::Secondary,
+            );
             col = col
                 .push(title)
                 .push(muted(c, status_label(c, n.nest.status)))
@@ -960,6 +973,7 @@ impl App {
                     .spacing(theme::S2)
                     .align_y(Alignment::Center),
                 )
+                .push(add_parts)
                 .push(
                     row![
                         small(

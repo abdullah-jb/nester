@@ -13,7 +13,9 @@ use iced::Task;
 use iced::keyboard::{Key, key::Named};
 use nest_core::commands::{Command, ItemEdit};
 use nest_core::library_ops::PartDefaults;
-use nest_core::library_ops::{JobAdd, RenameInput, RenameRule, add_to_job, parse_quick_add};
+use nest_core::library_ops::{
+    JobAdd, RenameInput, RenameRule, add_job_items, add_to_job, parse_quick_add,
+};
 use nest_core::model::{Category, Id, ItemRef, LibraryPart, NestStatus, PartRevision, SheetStatus};
 use nest_core::project::GrainChoice;
 use nest_core::project::{Job, JobItem};
@@ -151,6 +153,8 @@ pub enum Reply {
     Quick(u64, PartPage),
     ForJob(Vec<Fetched>),
     Opened(Box<OpenedNest>, u32),
+    /// The job of a saved nest, to be added to the open one.
+    NestParts(Box<Job>),
     Remaining(Box<Snapshot>),
     Saved(Saved, String),
     /// A change finished: the toast text key with a number, if any.
@@ -224,6 +228,8 @@ pub enum LibMsg {
     NestArchived(bool),
     NestStatus(Option<NestStatus>),
     OpenNest(Id),
+    /// Copy the parts and quantities of a saved nest into the open job.
+    AddNestParts(Id),
     RepeatText(String),
     SelectNest(Id),
     DuplicateNest(Id),
@@ -836,6 +842,14 @@ impl App {
                 }
             }
             Reply::Opened(o, repeat) => self.show_nest(*o, repeat),
+            Reply::NestParts(from) => {
+                let mut after = self.doc.job.clone();
+                add_job_items(&mut after, &from);
+                let pieces = from.pieces();
+                self.apply_job_additions(&after);
+                let m = self.i18n.ta("lib-added-to-job", &[("n", pieces.into())]);
+                self.toast(ToastKind::Success, m, None);
+            }
             Reply::Remaining(s) => {
                 self.lib.open = false;
                 self.lib.open_nest = None;
@@ -1298,6 +1312,13 @@ impl App {
                 self.lib.nest_selected = Some(id);
                 self.lib.repeat.clear();
                 self.request_versions();
+            }
+            L::AddNestParts(id) => {
+                self.request(move |s| {
+                    Ok(Reply::NestParts(Box::new(
+                        s.open_nest(&id, None)?.snapshot.job,
+                    )))
+                });
             }
             L::RepeatText(s) => self.lib.repeat = s,
             L::OpenNest(id) => {

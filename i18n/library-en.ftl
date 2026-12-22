@@ -194,3 +194,12 @@ lib-old-version = This is an older version. Saving makes it the newest one.
 lib-update = Use the newest drawings and check again
 lib-place = Put on the sheet
 lib-place-hint = Click a sheet to place the part. Esc stops.
+lib-add-nest-parts = Add its parts to the current job
+lib-added-to-job =
+    { $n ->
+        [one] Added 1 piece to the job
+       *[other] Added { $n } pieces to the job
+    }
+lib-use-nest = Nest: { $name }
+lib-use-job = Job: { $name }
+lib-move-to = Move to category…
