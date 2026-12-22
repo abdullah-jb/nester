@@ -29,9 +29,7 @@ fn files(sub: &str) -> Vec<(String, Vec<u8>)> {
 }
 
 /// Mutation rounds per file (deterministic seeds).
-// Known open issue: spline_ellipse.dxf mutation round 125 hangs (curve approximation on absurd values);
-// raise ROUNDS past 125 once that is fixed.
-const ROUNDS: usize = 120;
+const ROUNDS: usize = 200;
 
 /// Small deterministic generator (xorshift64*), so failures reproduce exactly.
 struct Rng(u64);
@@ -251,4 +249,38 @@ fn export_compat_samples_agree() {
             "{name} total area {a} differs from {first} ({a0})"
         );
     }
+}
+
+/// Damaged coordinates used to make curve fitting run practically forever (ADR-032): the entity is
+/// reported as ignored and the rest of the file is still read.
+#[test]
+fn absurd_coordinates_are_reported_not_fitted() {
+    let file = |entity: &str| {
+        format!(
+            "0\nSECTION\n2\nENTITIES\n0\n{entity}\n0\nLINE\n8\n0\n10\n0\n20\n0\n11\n10\n21\n0\n0\nENDSEC\n0\nEOF\n"
+        )
+    };
+    for entity in [
+        "ELLIPSE\n8\n0\n10\n75\n20\n25\n11\n999999999999999999999\n21\n0\n40\n0.5\n41\n0\n42\n6.2831853072",
+        "CIRCLE\n8\n0\n10\n0\n20\n0\n40\n1e300",
+        "SPLINE\n8\n0\n71\n1\n40\n0\n40\n0\n40\n1\n40\n1\n10\n0\n20\n0\n10\n1e21\n20\n1e21",
+        "LINE\n8\n0\n10\n0\n20\n0\n11\n1e300\n21\n0",
+    ] {
+        let flat = read(file(entity).as_bytes(), &ImportOptions::default());
+        assert_eq!(flat.items.len(), 1, "{entity}");
+        assert!(
+            flat.issues
+                .iter()
+                .any(|i| i.get("types").is_some_and(|t| t.contains("out of range"))),
+            "{entity}"
+        );
+    }
+}
+
+/// A nearly straight bulge gives a huge radius; it is valid geometry and must be kept.
+#[test]
+fn nearly_straight_bulge_is_kept() {
+    let data = b"0\nSECTION\n2\nENTITIES\n0\nLWPOLYLINE\n8\n0\n90\n2\n70\n0\n10\n0\n20\n0\n42\n1e-9\n10\n100\n20\n0\n0\nENDSEC\n0\nEOF\n";
+    let flat = read(data, &ImportOptions::default());
+    assert_eq!(flat.items.len(), 1);
 }

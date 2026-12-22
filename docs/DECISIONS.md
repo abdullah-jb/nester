@@ -788,3 +788,17 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Statistics | `Stats` keeps job parts only; `filler_placed/area/cut_length/pierces` are separate | PLAN §9.1.6 |
 | Stored blobs | `Placement.filler` changes the postcard layout of stored solutions; no format bump | No build that saves nests has been released, so there is nothing to convert |
 | Last sheet | While filling is on, `compact` becomes `fill`; `none` leaves the last sheet without filler | PLAN §8.7 |
+
+## ADR-032 — Coordinate limit in the DXF reader
+
+**Date:** 2026-12-21
+
+**Context.** A damaged file with an ellipse axis of 1e21 mm made the import run practically forever in curve
+fitting, because f64 rounding noise at that size is far above the fitting tolerance.
+
+**Decision.** The reader drops any path entity whose geometry, after all transforms, leaves ±10,000,000 mm
+(or is not finite), and reports it under IMP008 as "coordinates out of range". The rest of the file is read.
+Arcs are judged by points on the arc, not by their centre, so nearly straight bulges stay valid.
+
+**Consequence.** Drawings placed more than 10 km from the origin lose those entities. That is far beyond any
+sheet, so no setting is offered.
