@@ -1,13 +1,14 @@
 //! Connects manual editing (`editing`) to the app: canvas gestures, keys, the edit panel, partial
 //! re-nest and the history list. Every edit goes through [`App::exec`], so it can be undone.
 
-use crate::app::{App, CanvasMode, Message, RunCtx, Running, SCENE_INTERVAL, ToastKind};
+use crate::app::{App, CanvasMode, Message, RunCtx, Running, SCENE_INTERVAL, SideTab, ToastKind};
 use crate::editing::{
     Ctx as EditCtx, EditCmd, EditState, Outcome, refusal, scene_part, sheet_refs, um,
 };
 use crate::sheet_canvas::{CanvasMsg, EditView};
+use crate::shortcuts::Action;
 use crate::theme::{self, Btn};
-use crate::widgets::{Ctx, muted, num_input, section, setting_row, text_button};
+use crate::widgets::{Ctx, muted, num_input, setting_row, text_button};
 use iced::keyboard::{self, Key, key::Named};
 use iced::widget::{Space, column, container, row, text, toggler};
 use iced::{Alignment, Element, Length};
@@ -260,6 +261,7 @@ impl App {
             self.place_from_library(uid, *at);
             return;
         }
+        let picks = matches!(m, CanvasMsg::Press { .. } | CanvasMsg::BoxSelect { .. });
         let out = self.with_edit(|state, ctx| match m {
             CanvasMsg::Press { at, hit, extend } => {
                 let hit = hit.and_then(|i| crate::editing::part_ref(ctx.solution, ctx.scene, i));
@@ -305,6 +307,10 @@ impl App {
             self.selected = self.doc.job.items.get(p.item as usize).map(|i| i.uid);
         }
         self.apply_outcome(out);
+        // choosing parts on a sheet opens the editing tools
+        if picks && !self.edit.state.selected.is_empty() {
+            self.side_tab = SideTab::Edit;
+        }
     }
 
     pub fn on_edit(&mut self, m: EditMsg) {
@@ -535,7 +541,12 @@ impl App {
     }
 
     /// The editing shortcuts (PLAN §11.4). `None` = not an editing key.
-    pub fn edit_key(&self, key: &Key, mods: keyboard::Modifiers) -> Option<Message> {
+    pub fn edit_key(
+        &self,
+        key: &Key,
+        mods: keyboard::Modifiers,
+        action: Option<Action>,
+    ) -> Option<Message> {
         if self.modal.is_some() || self.import.is_some() || !self.editable() {
             return None;
         }
@@ -560,31 +571,27 @@ impl App {
             Key::Named(Named::ArrowRight) => EditMsg::Cmd(arrow(Dir::Right)?),
             Key::Named(Named::ArrowUp) => EditMsg::Cmd(arrow(Dir::Up)?),
             Key::Named(Named::ArrowDown) => EditMsg::Cmd(arrow(Dir::Down)?),
-            Key::Named(Named::Delete) if selected => EditMsg::Cmd(EditCmd::Remove),
             Key::Named(Named::Escape)
                 if selected || self.edit.state.measure.is_some() || self.lib.place.is_some() =>
             {
                 EditMsg::Deselect
             }
-            Key::Character(c) => match c.to_lowercase().as_str() {
-                "a" if ctrl => EditMsg::SelectAll,
-                "n" if ctrl && mods.shift() => EditMsg::Renest(RenestScope::Unlocked),
-                _ if ctrl => return None,
-                "r" if selected => EditMsg::Cmd(EditCmd::Rotate(
-                    if mods.shift() { -1 } else { 1 },
-                    mods.alt(),
-                )),
-                "m" if selected && self.settings.features.mirror => {
+            _ => match action? {
+                Action::Delete if selected => EditMsg::Cmd(EditCmd::Remove),
+                Action::SelectAll => EditMsg::SelectAll,
+                Action::Renest => EditMsg::Renest(RenestScope::Unlocked),
+                Action::Rotate if selected => EditMsg::Cmd(EditCmd::Rotate(1, mods.alt())),
+                Action::RotateBack if selected => EditMsg::Cmd(EditCmd::Rotate(-1, mods.alt())),
+                Action::Mirror if selected && self.settings.features.mirror => {
                     EditMsg::Cmd(EditCmd::Mirror(mods.alt()))
                 }
-                "l" if selected => EditMsg::Cmd(EditCmd::ToggleLock),
-                "c" => EditMsg::Cmd(EditCmd::Compact),
-                "s" if selected => EditMsg::Cmd(EditCmd::Swap),
-                "d" => EditMsg::Measure,
-                "z" if selected => EditMsg::ZoomSelection,
+                Action::Lock if selected => EditMsg::Cmd(EditCmd::ToggleLock),
+                Action::Compact => EditMsg::Cmd(EditCmd::Compact),
+                Action::Swap if selected => EditMsg::Cmd(EditCmd::Swap),
+                Action::Measure => EditMsg::Measure,
+                Action::ZoomSelection if selected => EditMsg::ZoomSelection,
                 _ => return None,
             },
-            _ => return None,
         };
         Some(Message::Editing(msg))
     }
@@ -627,7 +634,16 @@ impl App {
             text_button(c, c.tr(key), Some(Message::Editing(msg)), Btn::Secondary)
         };
         let cmd = |key: &str, k: EditCmd| act(key, EditMsg::Cmd(k));
-        let mut col = column![section(c, c.tr("ed-title"))].spacing(theme::S2);
+        let keyed = |key: &str, a: Action, msg: EditMsg| {
+            text_button(
+                c,
+                c.hint(key, a),
+                Some(Message::Editing(msg)),
+                Btn::Secondary,
+            )
+        };
+        let keyed_cmd = |key: &str, a: Action, k: EditCmd| keyed(key, a, EditMsg::Cmd(k));
+        let mut col = column![].spacing(theme::S2);
         let placement = |r: &PlacementRef| {
             solution
                 .groups
@@ -686,8 +702,12 @@ impl App {
             }
             col = col.push(
                 row![
-                    cmd("ed-rotate-ccw", EditCmd::Rotate(1, false)),
-                    cmd("ed-rotate-cw", EditCmd::Rotate(-1, false)),
+                    keyed_cmd("ed-rotate-ccw", Action::Rotate, EditCmd::Rotate(1, false)),
+                    keyed_cmd(
+                        "ed-rotate-cw",
+                        Action::RotateBack,
+                        EditCmd::Rotate(-1, false)
+                    ),
                 ]
                 .spacing(theme::S1)
                 .wrap(),
@@ -703,15 +723,19 @@ impl App {
                 .align_y(Alignment::Center),
             );
             let mut r = row![
-                cmd("ed-lock", EditCmd::ToggleLock),
-                cmd("ed-remove", EditCmd::Remove),
+                keyed_cmd("ed-lock", Action::Lock, EditCmd::ToggleLock),
+                keyed_cmd("ed-remove", Action::Delete, EditCmd::Remove),
             ]
             .spacing(theme::S1);
             if self.settings.features.mirror {
-                r = r.push(cmd("ed-mirror", EditCmd::Mirror(false)));
+                r = r.push(keyed_cmd(
+                    "ed-mirror",
+                    Action::Mirror,
+                    EditCmd::Mirror(false),
+                ));
             }
             if selected.len() == 2 {
-                r = r.push(cmd("ed-swap", EditCmd::Swap));
+                r = r.push(keyed_cmd("ed-swap", Action::Swap, EditCmd::Swap));
             }
             col = col.push(r.wrap());
             col = col.push(act(
@@ -727,7 +751,7 @@ impl App {
         ));
         col = col.push(
             row![
-                cmd("ed-compact", EditCmd::Compact),
+                keyed_cmd("ed-compact", Action::Compact, EditCmd::Compact),
                 act("ed-renest-sheet", EditMsg::Renest(RenestScope::Sheet)),
             ]
             .spacing(theme::S1)
@@ -745,7 +769,7 @@ impl App {
             row![
                 cmd("ed-add-sheet", EditCmd::AddSheet(sheet)),
                 act("ed-renest", EditMsg::Renest(RenestScope::Unlocked)),
-                act("ed-measure", EditMsg::Measure),
+                keyed("ed-measure", Action::Measure, EditMsg::Measure),
             ]
             .spacing(theme::S1)
             .wrap(),

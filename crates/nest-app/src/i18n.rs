@@ -205,6 +205,11 @@ mod tests {
             dynamic.push(format!("feat-{f}-help"));
         }
         dynamic.extend(crate::app::Tab::ALL.iter().map(|t| t.key().to_string()));
+        dynamic.extend(
+            nest_dxf::IssueCode::ALL
+                .iter()
+                .map(|c| format!("issue-{}", c.as_str())),
+        );
         for k in dynamic {
             if i.en.get_message(&k).is_none() {
                 missing.push(k);

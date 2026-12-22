@@ -1,13 +1,14 @@
 //! Settings window (PLAN §4.5), export dialog (§10.2, T4.7) and the shortcut sheet (§11.4).
 
-use crate::app::{App, Field, Message, Tab};
+use crate::app::{App, Field, Message, Modal, ShortcutMsg, Tab};
 use crate::comfort_ui::Msg;
 use crate::icons;
 use crate::settings_more::Change;
+use crate::shortcuts::{self, Action};
 use crate::theme::{self, Btn};
 use crate::view::{Choice, objective_label, quality_label, rotation_label, styled_pick};
 use crate::widgets::{
-    Ctx, body, icon, mini_button, muted, num_input, section, segmented, setting_row, strong,
+    Ctx, body, icon, ltr, mini_button, muted, num_input, section, segmented, setting_row, strong,
     text_button,
 };
 use iced::widget::{
@@ -58,6 +59,7 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             Tab::Materials => icons::BOX,
             Tab::Sheets => icons::RECTANGLE_HORIZONTAL,
             Tab::QuickBar => icons::ZAP,
+            Tab::Shortcuts => icons::KEYBOARD,
         };
         tabs = tabs.push(
             button(
@@ -462,6 +464,12 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             ),
             app.row(
                 c,
+                "view-dead-zones",
+                c.tr("view-dead-zones-help"),
+                switch(c, s.view.show_dead_zones, |a| &mut a.view.show_dead_zones)
+            ),
+            app.row(
+                c,
                 "view-color",
                 String::new(),
                 segmented(
@@ -616,6 +624,7 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             }
             col.into()
         }
+        Tab::Shortcuts => shortcuts_page(app, c),
     };
     let searching = !app.comfort.query.trim().is_empty();
     let title = if searching {
@@ -961,66 +970,120 @@ pub fn export<'a>(app: &'a App, c: Ctx<'a>) -> Element<'a, Message> {
     container(col).padding(theme::S6).into()
 }
 
-/// The keyboard shortcut sheet.
+/// The keys of an action as shown in lists (`Ctrl+Y / Ctrl+Shift+Z`), or a dash.
+fn keys_of(c: Ctx, a: Action) -> String {
+    let all: Vec<String> = shortcuts::combos(c.keys, a)
+        .iter()
+        .map(|k| ltr(&k.text()))
+        .collect();
+    if all.is_empty() {
+        "—".into()
+    } else {
+        all.join(" / ")
+    }
+}
+
+/// Settings → Shortcuts: every action with its key; click a key to change it.
+fn shortcuts_page<'a>(app: &'a App, c: Ctx<'a>) -> Element<'a, Message> {
+    let mut col = column![muted(c, c.tr("sc-help-settings"))].spacing(2);
+    for d in shortcuts::ACTIONS {
+        let waiting = app.shortcut_capture == Some(d.action);
+        let shown = if waiting {
+            c.tr("sc-press")
+        } else {
+            keys_of(c, d.action)
+        };
+        let keys = text_button(
+            c,
+            shown,
+            Some(Message::Shortcut(ShortcutMsg::Capture(d.action))),
+            if waiting {
+                Btn::Primary
+            } else {
+                Btn::Secondary
+            },
+        )
+        .width(190);
+        let changed = app.settings.shortcuts.contains_key(d.id);
+        let reset: Element<'a, Message> = if changed {
+            mini_button(
+                c,
+                icons::REFRESH_CW,
+                Message::Shortcut(ShortcutMsg::Reset(d.action)),
+                c.t.muted,
+                c.tr("tip-reset-default"),
+            )
+        } else {
+            Space::new().width(23).into()
+        };
+        col = col.push(setting_row(
+            c,
+            c.tr(d.label),
+            String::new(),
+            row![keys, reset]
+                .spacing(theme::S2)
+                .align_y(Alignment::Center),
+        ));
+    }
+    col = col.push(text_button(
+        c,
+        c.tr("sc-reset-all"),
+        (!app.settings.shortcuts.is_empty()).then_some(Message::Shortcut(ShortcutMsg::ResetAll)),
+        Btn::Secondary,
+    ));
+    col.into()
+}
+
+/// The keyboard shortcut sheet: the user's current keys plus the fixed ones.
 pub fn shortcuts<'a>(c: Ctx<'a>) -> Element<'a, Message> {
     let t = c.t;
-    let keys: [(&str, &str); 26] = [
-        ("Ctrl+O", "sc-import"),
-        ("Ctrl+Shift+O", "sc-import-folder"),
-        ("F5", "sc-nest"),
-        ("Esc", "sc-stop"),
-        ("Ctrl+E", "sc-export"),
-        ("Ctrl+Z", "sc-undo"),
-        ("Ctrl+Y", "sc-redo"),
-        ("Ctrl+Shift+V", "sc-paste-qty"),
-        ("F", "sc-fit"),
-        ("+ / −", "sc-zoom"),
-        ("PgUp / PgDn", "sc-sheets"),
-        ("Del", "sc-delete"),
-        ("Ctrl+,", "sc-settings"),
-        ("Ctrl+M", "sc-mode"),
-        ("?", "sc-help"),
-        ("sc-mouse-keys", "sc-mouse"),
-        ("← ↑ → ↓", "sc-nudge"),
-        ("Alt+← ↑ → ↓", "sc-push"),
-        ("R / Shift+R", "sc-rotate"),
-        ("M  ·  L  ·  S", "sc-mirror-lock-swap"),
-        ("C", "sc-compact"),
-        ("Ctrl+Shift+N", "sc-renest"),
-        ("Ctrl+A", "sc-select-all"),
-        ("D", "sc-measure"),
-        ("Z", "sc-zoom-selection"),
-        ("Alt", "sc-alt"),
-    ];
     let mut col = column![
         row![
             icon(icons::KEYBOARD, 20.0, t.accent),
             strong(c.tr("sc-title"), theme::FONT_XL),
             Space::new().width(Length::Fill),
+            text_button(
+                c,
+                c.tr("sc-change"),
+                Some(Message::Open(Modal::Settings(Tab::Shortcuts))),
+                Btn::Secondary
+            ),
             mini_button(c, icons::X, Message::CloseModal, t.muted, c.tr("close"))
         ]
         .spacing(theme::S3)
         .align_y(Alignment::Center)
     ]
     .spacing(theme::S2);
-    for (k, label) in keys {
-        let key = if k.starts_with("sc-") {
-            c.tr(k)
-        } else {
-            k.to_string()
-        };
-        col = col.push(
+    let mut rows: Vec<(String, &str)> = shortcuts::ACTIONS
+        .iter()
+        .map(|d| (keys_of(c, d.action), d.label))
+        .collect();
+    rows.extend([
+        (ltr("Esc"), "sc-stop"),
+        (ltr("← ↑ → ↓"), "sc-nudge"),
+        (ltr("Alt+← ↑ → ↓"), "sc-push"),
+        (ltr("Alt"), "sc-alt"),
+        (c.tr("sc-mouse-keys"), "sc-mouse"),
+    ]);
+    let mut list = column![].spacing(theme::S2);
+    for (key, label) in rows {
+        list = list.push(
             row![
                 container(text(key).size(theme::FONT_S).font(theme::INTER_SEMIBOLD))
                     .padding([3, 8])
+                    .width(170)
                     .style(theme::card(t)),
-                body(c.tr(label)),
+                body(c.tr(label)).width(Length::Fill),
             ]
             .spacing(theme::S3)
             .align_y(Alignment::Center),
         );
     }
-    container(scrollable(col)).padding(theme::S6).into()
+    col = col.push(scrollable(list.padding(iced::Padding {
+        right: theme::S4,
+        ..iced::Padding::ZERO
+    })));
+    container(col).padding(theme::S6).into()
 }
 
 /// File name of the generated third-party notices, shipped next to the executable (ADR-090).
@@ -1054,9 +1117,14 @@ pub fn about<'a>(c: Ctx<'a>) -> Element<'a, Message> {
         )),
         muted(c, c.tr("about-copyright")),
         section(c, c.tr("about-third-party")),
-        body(c.tr("about-third-party-text")),
     ]
-    .spacing(theme::S3);
+    .spacing(theme::S3)
+    .width(Length::Fill);
+    // a fixed width: inside a scrollable, a filling right-to-left paragraph is laid out wider than
+    // the card and loses its right end. One widget per line (the address is left to right).
+    for line in c.tr("about-third-party-text").lines() {
+        col = col.push(body(line.to_owned()).width(Length::Fixed(460.0)));
+    }
     col = match notices {
         Some(p) => col.push(
             button(body(c.tr("about-open-licenses")))

@@ -35,6 +35,8 @@ pub enum CanvasMsg {
     Resized(Size),
     /// A click on a part (scene part index) or on nothing.
     Click(Option<usize>),
+    /// The part under the pointer changed; its details are shown by the window, above the canvas.
+    Hover(Option<usize>),
     /// Editing: the left button went down on a part or on empty space.
     Press {
         at: P2,
@@ -98,6 +100,8 @@ pub struct Display {
     pub show_margins: bool,
     /// Half the spacing around every part, so touching halos mean minimum distance.
     pub show_halo: bool,
+    /// Colour the dead zones and the useful remnant.
+    pub show_dead_zones: bool,
     pub mono: bool,
     /// Colour by the cut state of the sheet.
     pub status: bool,
@@ -144,9 +148,6 @@ pub struct CanvasLabels {
     pub unit: String,
     pub units: Units,
     pub decimals: u8,
-    pub angle: String,
-    pub mirrored: String,
-    pub size: String,
 }
 
 impl CanvasLabels {
@@ -364,6 +365,7 @@ impl SheetCanvas<'_> {
                     },
                 );
             }
+            frame.stroke(&path, Stroke::default().with_color(t.text).with_width(4.5));
             frame.stroke(
                 &path,
                 Stroke::default()
@@ -482,28 +484,46 @@ impl SheetCanvas<'_> {
                     );
                 }
             }
+            let split = sh.used_split();
+            let to_screen = |r: &nest_geom::orig::BBox| {
+                let a = cam.to_screen(P2::new(r.min.x, r.max.y), w, h);
+                let b = cam.to_screen(P2::new(r.max.x, r.min.y), w, h);
+                (a, Size::new(b.x - a.x, b.y - a.y))
+            };
+            // free area inside the used part is a dead zone; parts are drawn on top of the tint
+            if self.display.show_dead_zones && sh.used_length > 0.0 {
+                let dead = match (&split, sh.remnant) {
+                    (Some((used, _)), Some(_)) => *used,
+                    _ => r,
+                };
+                let (p, s) = to_screen(&dead);
+                frame.fill_rectangle(p, s, theme::with_alpha(t.warning, 0.14));
+            }
             // used length marker
-            if sh.used_length > 0.0 && sh.used_length < sh.size.0 - 1.0 {
-                let x = cam
-                    .to_screen(P2::new(sh.origin.x + sh.used_length, 0.0), w, h)
-                    .x;
-                // clean remnant: tinted strip right of the used length
+            if let Some((used, rest)) = split {
+                let (rp, rsize) = to_screen(&rest);
+                // clean remnant: tinted strip beyond the used length
                 if let Some((rl, rw)) = sh.remnant {
-                    frame.fill_rectangle(
-                        Point::new(x, tl.y),
-                        Size::new(br.x - x, rs.height),
-                        theme::with_alpha(t.success, 0.06),
-                    );
-                    if br.x - x > 90.0 && rs.height > 40.0 {
+                    let alpha = if self.display.show_dead_zones {
+                        0.18
+                    } else {
+                        0.06
+                    };
+                    frame.fill_rectangle(rp, rsize, theme::with_alpha(t.secondary, alpha));
+                    if rsize.width > 90.0 && rsize.height > 40.0 {
                         frame.fill_text(Text {
+                            // the size stays one left-to-right unit after an Arabic word
                             content: ltr(format!(
-                                "{} {} × {}",
+                                "{} \u{2066}{} × {}\u{2069}\u{200F}",
                                 self.labels.remnant,
                                 self.labels.len(rl),
                                 self.labels.len(rw)
                             )),
-                            position: Point::new((x + br.x) / 2.0, (tl.y + br.y) / 2.0),
-                            color: theme::with_alpha(t.success, 0.85),
+                            position: Point::new(
+                                rp.x + rsize.width / 2.0,
+                                rp.y + rsize.height / 2.0,
+                            ),
+                            color: t.secondary,
                             size: Pixels(theme::FONT_S),
                             font: theme::INTER,
                             align_x: TextAlign::Center,
@@ -514,15 +534,49 @@ impl SheetCanvas<'_> {
                         });
                     }
                 }
+                // the line between the used part and the rest, and its label beside it
+                let (up, usize_) = to_screen(&used);
+                let (from, to, label_at, align_x) = match (sh.fill_y, sh.from_max) {
+                    (false, false) => {
+                        let x = up.x + usize_.width;
+                        (
+                            Point::new(x, tl.y),
+                            Point::new(x, br.y),
+                            Point::new(x + 6.0, br.y - 8.0),
+                            TextAlign::Left,
+                        )
+                    }
+                    (false, true) => (
+                        Point::new(up.x, tl.y),
+                        Point::new(up.x, br.y),
+                        Point::new(up.x + 6.0, br.y - 8.0),
+                        TextAlign::Left,
+                    ),
+                    (true, false) => (
+                        Point::new(tl.x, up.y),
+                        Point::new(br.x, up.y),
+                        Point::new(br.x - 8.0, up.y - 6.0),
+                        TextAlign::Right,
+                    ),
+                    (true, true) => {
+                        let y = up.y + usize_.height;
+                        (
+                            Point::new(tl.x, y),
+                            Point::new(br.x, y),
+                            Point::new(br.x - 8.0, y + 18.0),
+                            TextAlign::Right,
+                        )
+                    }
+                };
                 frame.stroke(
-                    &Path::line(Point::new(x, tl.y), Point::new(x, br.y)),
+                    &Path::line(from, to),
                     Stroke {
                         line_dash: canvas::LineDash {
                             segments: &[6.0, 4.0],
                             offset: 0,
                         },
                         ..Stroke::default()
-                            .with_color(theme::with_alpha(t.success, 0.8))
+                            .with_color(theme::with_alpha(t.secondary, 0.9))
                             .with_width(1.5)
                     },
                 );
@@ -534,13 +588,13 @@ impl SheetCanvas<'_> {
                             self.labels.len(sh.used_length),
                             self.labels.unit
                         )),
-                        position: Point::new(x + 6.0, br.y - 8.0),
-                        color: t.success,
+                        position: label_at,
+                        color: t.secondary,
                         size: Pixels(theme::FONT_S),
                         font: theme::INTER,
                         align_y: Vertical::Bottom,
                         shaping: Shaping::Advanced,
-                        align_x: TextAlign::Left,
+                        align_x,
                         max_width: TEXT_MAX_W,
                         ..Text::default()
                     });
@@ -548,11 +602,11 @@ impl SheetCanvas<'_> {
             }
             // title above the sheet
             let title = format!(
-                "{} {}  ·  {}  ·  {:.1} %{}",
+                "{} {}  ·  {}  ·  {}{}",
                 self.labels.sheet,
                 i + 1,
                 sh.material,
-                sh.utilization * 100.0,
+                crate::widgets::ltr(&format!("{:.1} %", sh.utilization * 100.0)),
                 if sh.repeat > 1 {
                     format!("  ·  ×{}", sh.repeat)
                 } else {
@@ -742,71 +796,13 @@ impl SheetCanvas<'_> {
         // hover
         if state.drag.is_none()
             && let Some(hv) = state.hover
-            && let Some(sp) = self.scene.parts.get(hv)
+            && let Some(path) = self.part_path(hv, size)
         {
-            if let Some(path) = self.part_path(hv, size) {
-                frame.fill(&path, theme::with_alpha(Color::WHITE, 0.18));
-                frame.stroke(
-                    &path,
-                    Stroke::default().with_color(Color::WHITE).with_width(1.5),
-                );
-            }
-            if let Some(pos) = cursor.position_in(bounds) {
-                let name = self.names.get(sp.item).map_or("", String::as_str);
-                let g = self.geo.get(sp.item);
-                let dims = g.map_or(String::new(), |g| {
-                    format!(
-                        "{} {} × {} {}",
-                        self.labels.size,
-                        self.labels.len(g.bbox.width()),
-                        self.labels.len(g.bbox.height()),
-                        self.labels.unit
-                    )
-                });
-                let mut lines = vec![format!("#{}  {}", sp.item + 1, name), dims];
-                if sp.sheet.is_some() {
-                    lines.push(format!(
-                        "{} {:.1}°{}",
-                        self.labels.angle,
-                        sp.angle,
-                        if sp.mirrored {
-                            format!("  ·  {}", self.labels.mirrored)
-                        } else {
-                            String::new()
-                        }
-                    ));
-                }
-                let bw = 240.0;
-                let bh = 12.0 + lines.len() as f32 * 18.0;
-                let mut x = pos.x + 16.0;
-                let mut y = pos.y + 16.0;
-                if x + bw > size.width {
-                    x = pos.x - bw - 12.0;
-                }
-                if y + bh > size.height {
-                    y = pos.y - bh - 12.0;
-                }
-                let r = Path::rounded_rectangle(Point::new(x, y), Size::new(bw, bh), 6.0.into());
-                frame.fill(&r, theme::with_alpha(t.surface3, 0.96));
-                frame.stroke(&r, Stroke::default().with_color(t.border).with_width(1.0));
-                for (k, l) in lines.into_iter().enumerate() {
-                    frame.fill_text(Text {
-                        content: ltr(l),
-                        position: Point::new(x + 10.0, y + 8.0 + k as f32 * 18.0),
-                        color: if k == 0 { t.text } else { t.muted },
-                        size: Pixels(theme::FONT_M),
-                        font: if k == 0 {
-                            theme::INTER_SEMIBOLD
-                        } else {
-                            theme::INTER
-                        },
-                        shaping: Shaping::Advanced,
-                        align_x: TextAlign::Left,
-                        max_width: TEXT_MAX_W,
-                        ..Text::default()
-                    });
-                }
-            }
+            frame.fill(&path, theme::with_alpha(Color::WHITE, 0.18));
+            frame.stroke(
+                &path,
+                Stroke::default().with_color(Color::WHITE).with_width(1.5),
+            );
         }
         // cursor position (mm) and scale bar, bottom right (the sheet strip sits bottom left)
         let mut info = String::new();
@@ -1007,7 +1003,7 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
                 let Some(p) = cursor.position_in(bounds) else {
                     let had = state.hover.take().is_some();
-                    return had.then(Action::request_redraw);
+                    return had.then(|| Action::publish(CanvasMsg::Hover(None)));
                 };
                 let world = self.camera.to_world(p, bounds.width, bounds.height);
                 let free = state.mods.alt();
@@ -1038,13 +1034,17 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
                         }
                     });
                 }
-                state.hover = self.scene.hit(world, self.geo);
+                let under = self.scene.hit(world, self.geo);
+                let changed = std::mem::replace(&mut state.hover, under) != under;
                 if self.edit.as_ref().is_some_and(|e| e.measure.is_some()) {
                     return Some(Action::publish(CanvasMsg::Measure {
                         at: world,
                         click: false,
                         free,
                     }));
+                }
+                if changed {
+                    return Some(Action::publish(CanvasMsg::Hover(under)));
                 }
                 // the overlay follows the cursor (coordinates, tooltip)
                 Some(Action::request_redraw())
@@ -1058,10 +1058,14 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
                 Some(Action::publish(CanvasMsg::Zoom(1.18f64.powf(f64::from(dy)), p)).and_capture())
             }
             Event::Mouse(mouse::Event::CursorLeft) => {
-                state.hover = None;
+                let had = state.hover.take().is_some();
                 // a gesture in progress survives leaving the canvas; it ends on release
                 state.space = false;
-                Some(Action::request_redraw())
+                Some(if had {
+                    Action::publish(CanvasMsg::Hover(None))
+                } else {
+                    Action::request_redraw()
+                })
             }
             _ => None,
         }

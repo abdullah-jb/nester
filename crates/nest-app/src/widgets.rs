@@ -1,10 +1,17 @@
 //! Small building blocks so every screen looks the same (PLAN §11.9).
 
 use crate::i18n::I18n;
+use crate::shortcuts::{self, Action};
 use crate::theme::{self, Btn, Tokens};
 use iced::widget::{button, container, row, text, text_input, tooltip};
 use iced::{Alignment, Color, Element, Length, Padding};
 use nest_core::units::{Units, fmt_number};
+use std::collections::BTreeMap;
+
+/// Keeps a run of keys, numbers or symbols left to right inside Arabic text (LRI … PDI).
+pub fn ltr(s: &str) -> String {
+    format!("\u{2066}{s}\u{2069}")
+}
 
 /// A length in mm as the text a box starts with.
 pub fn input_value(mm: f64, units: Units) -> String {
@@ -24,11 +31,23 @@ pub struct Ctx<'a> {
     pub tooltips: bool,
     pub units: Units,
     pub decimals: u8,
+    /// The user's changes to the keyboard shortcuts.
+    pub keys: &'a BTreeMap<String, String>,
 }
 
 impl Ctx<'_> {
     pub fn tr(&self, key: &str) -> String {
         self.i.t(key)
+    }
+
+    /// A label followed by the keys of its action: `Undo (Ctrl+Z)`.
+    pub fn hint(&self, key: &str, action: Action) -> String {
+        let keys = shortcuts::label(self.keys, action);
+        if keys.is_empty() {
+            self.tr(key)
+        } else {
+            format!("{} ({})", self.tr(key), ltr(&keys))
+        }
     }
 
     /// A length for a text box: the display unit, without losing typed precision.
@@ -50,7 +69,7 @@ impl Ctx<'_> {
 
     /// `3000 × 1500`, without the unit.
     pub fn size(&self, x_mm: f64, y_mm: f64) -> String {
-        format!("{} × {}", self.len(x_mm), self.len(y_mm))
+        ltr(&format!("{} × {}", self.len(x_mm), self.len(y_mm)))
     }
 }
 
@@ -83,7 +102,7 @@ pub fn section<'a, M: 'a>(c: Ctx, title: String) -> Element<'a, M> {
         text(title.to_uppercase())
             .size(theme::FONT_XS)
             .font(theme::INTER_SEMIBOLD)
-            .color(c.t.faint),
+            .color(c.t.muted),
     )
     .padding(Padding {
         top: theme::S3,

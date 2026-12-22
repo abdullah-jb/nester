@@ -9,7 +9,11 @@ fl-working = Filling…
 fl-preview = Preview
 fl-apply = Apply
 fl-cancel = Cancel
-fl-added = { $n } filler pieces
+fl-added = 
+    { $n ->
+        [one] 1 filler piece
+       *[other] { $n } filler pieces
+    }
 fl-util = Material used: { $before } % → { $after } %
 fl-cut = Extra cutting: { $m } m, { $pierces } pierces
 fl-stopped = The time limit was reached; what fitted by then is kept.

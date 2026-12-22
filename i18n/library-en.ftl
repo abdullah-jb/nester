@@ -2,8 +2,8 @@
 lib-title = Library
 lib-tab-parts = Parts
 lib-tab-nests = Nests
-lib-tip-open = Library (Ctrl+L adds a part quickly)
-lib-tip-save = Save the job and its nest (Ctrl+S)
+lib-tip-open = Library. Add a part quickly
+lib-tip-save = Save the job and its nest
 lib-close = Close
 lib-search = Search name, code, tags, notes
 lib-search-nests = Search name, customer, material, date, part
@@ -72,7 +72,14 @@ lib-code = Code
 lib-notes = Notes
 lib-save = Save
 lib-replace = Replace drawing
-lib-used-in = Used in { $jobs } jobs and { $nests } nests
+lib-used-in = 
+    Used in { $jobs ->
+        [one] 1 job
+       *[other] { $jobs } jobs
+    } and { $nests ->
+        [one] 1 nest
+       *[other] { $nests } nests
+    }
 lib-in-job = In this job
 lib-drop-here = Drag parts here, or double-click them.
 lib-default-qty = Quantity when adding
@@ -135,21 +142,45 @@ lib-already-there =
     }
 lib-nothing-to-save = Nest the job first, then save.
 lib-nest-first = The job changed. Nest it again, then save.
-lib-newer-revision = { $n } parts have a newer drawing in the library; this nest keeps the old one.
+lib-newer-revision = 
+    { $n ->
+        [one] 1 part has a newer drawing
+       *[other] { $n } parts have a newer drawing
+    } in the library; this nest keeps the old one.
 lib-nothing-left = Every sheet is cut. Nothing is left.
-lib-code-taken = Saved. { $n } other parts have the same code.
-lib-renamed = Renamed { $n } parts
+lib-code-taken = 
+    Saved. { $n ->
+        [one] 1 other part has
+       *[other] { $n } other parts have
+    } the same code.
+lib-renamed = 
+    Renamed { $n ->
+        [one] 1 part
+       *[other] { $n } parts
+    }
 lib-new-revision = Saved as revision { $n }
 lib-replace-one = The file must contain exactly one part (it has { $n }).
-lib-exported-parts = Exported { $n } parts
+lib-exported-parts = 
+    Exported { $n ->
+        [one] 1 part
+       *[other] { $n } parts
+    }
 lib-backup-done = Backup written
 lib-restored = Library restored
 lib-package-written = Package written ({ $n } items)
 lib-package-read = Package imported ({ $n } new items)
 lib-settings-written = Settings exported
 lib-settings-read = Settings imported
-lib-deleted = Deleted { $n } parts
-lib-kept-used = Kept { $n } parts that jobs or nests use
+lib-deleted = 
+    Deleted { $n ->
+        [one] 1 part
+       *[other] { $n } parts
+    }
+lib-kept-used = 
+    Kept { $n ->
+        [one] 1 part that a job or nest uses
+       *[other] { $n } parts that jobs or nests use
+    }
 lib-history = Drawing history
 lib-history-line = Revision { $n } · { $date } · { $size }
 lib-use-this = Use this one
@@ -163,3 +194,12 @@ lib-old-version = This is an older version. Saving makes it the newest one.
 lib-update = Use the newest drawings and check again
 lib-place = Put on the sheet
 lib-place-hint = Click a sheet to place the part. Esc stops.
+lib-add-nest-parts = Add its parts to the current job
+lib-added-to-job =
+    { $n ->
+        [one] Added 1 piece to the job
+       *[other] Added { $n } pieces to the job
+    }
+lib-use-nest = Nest: { $name }
+lib-use-job = Job: { $name }
+lib-move-to = Move to category…

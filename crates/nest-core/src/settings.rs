@@ -801,6 +801,8 @@ pub struct ViewSettings {
     pub show_margins: bool,
     /// `view.show_spacing_halo`.
     pub show_spacing_halo: bool,
+    /// `view.show_dead_zones`: colour the dead zones and the useful remnant of each sheet.
+    pub show_dead_zones: bool,
     /// `view.render_quality`.
     pub render_quality: RenderQuality,
     /// `view.gpu`.
@@ -815,6 +817,7 @@ impl Default for ViewSettings {
             show_machine_origin: true,
             show_margins: true,
             show_spacing_halo: false,
+            show_dead_zones: false,
             render_quality: RenderQuality::Auto,
             gpu: GpuChoice::Auto,
         }
@@ -880,6 +883,8 @@ pub struct AppSettings {
     pub default_sheet: SheetSize,
     /// Settings pinned to the quick bar (keys), in order.
     pub quick_bar: Vec<String>,
+    /// Keyboard shortcuts the user changed: action id → keys (empty = none).
+    pub shortcuts: std::collections::BTreeMap<String, String>,
     /// Presets the user saved or imported (built-in ones are in the code).
     pub presets: Vec<crate::layers::Preset>,
     /// Recent files and folders (newest first).
@@ -957,6 +962,7 @@ impl Default for AppSettings {
                 length_mm: 3000.0,
                 width_mm: 1500.0,
             },
+            shortcuts: Default::default(),
             quick_bar: ["preset", "material", "sheet", "rotation", "quality"]
                 .into_iter()
                 .map(String::from)

@@ -235,7 +235,7 @@ pub fn view<'a>(app: &'a App, c: Ctx<'a>) -> Element<'a, Message> {
                 container(
                     text(cell)
                         .size(theme::FONT_M)
-                        .color(if header { t.faint } else { t.text })
+                        .color(if header { t.muted } else { t.text })
                         .wrapping(iced::widget::text::Wrapping::None),
                 )
                 .width(140)
