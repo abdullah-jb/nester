@@ -665,3 +665,15 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Settings | `AppSettings` (typed, serde, unknown keys kept) in `%APPDATA%\Nest\settings.json`, written atomically; a broken file is renamed `settings.broken.json` and defaults are used | Never lose or crash on a settings file; moves to the layered settings (T3.1) in the next pass |
 | Run | Nest freezes a plan (items, names, geometry) so edits during a run do not change it; edits after a result mark it stale (banner); Improve runs again with a new seed and keeps the better result; exact validation runs after every run and gates export | R8, R9, PLAN §11.6 |
 | Not yet done | TSV paste and batch edit (T4.4), settings search/export/import, presets UI and first-run wizard (T4.5), lock/move editing on the canvas, editors for machine profile (T4.8) | Next pass, after the owner's first check |
+## ADR-021 — Logo and application icon
+
+**Status:** Accepted (owner approved the logo, 2026-12-19) · **Date:** 2026-12-19 · **Deciders:** Owner, Claude
+
+| Topic | Choice | Why |
+|---|---|---|
+| Logo | Two staircase-shaped parts (laser orange `#F97316`, teal `#2DD4BF`) that fit into each other with a constant kerf gap, on a dark slate rounded square | Shows nesting directly and stays readable at 16 px; an earlier tab-and-hole version read as a camera |
+| Sources | `crates/nest-app/assets/icon/nester-logo.svg` (32 px and up) and `nester-logo-small.svg` (16–24 px, pixel grid, wider gap) | Small sizes need their own drawing to stay sharp |
+| Generated files | `png/nester-<size>.png` (16–1024), `nester.ico` (16, 20, 24, 32, 40, 48, 64, 96, 128, 256; one hand-rendered image per size), `preview.png`; made by `tools/icons/build_icons.py` (resvg + Pillow) and committed | No SVG renderer at build time; the build stays fast and offline |
+| .exe icon | `build.rs` in `nest-app` and `nest-cli` embeds `nester.ico` with `winresource` (MIT), Windows only; the build fails if the resource compiler is missing | A silently icon-less release is worse than a clear error; the Windows SDK comes with the required Build Tools |
+| Brand colours | Logo colours become the project palette in PLAN §11.9 (owner request, 2026-12-19): orange accent, teal secondary, slate chrome, with AA-safe text shades | One visual identity from the icon to the UI |
+| Window icon | `nest-app` decodes the embedded 64 px PNG with `tiny-skia` (already a workspace dependency) and passes it to `window::Settings::icon`; a decode failure falls back to the OS default icon | No new runtime dependency, never panics |

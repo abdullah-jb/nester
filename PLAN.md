@@ -192,6 +192,8 @@ Shown on **Settings → Features**. Each row: name, one-line description, switch
 | `import.open_paths` | Ask | Open paths inside parts become marking | Ask | Ignore them |
 | `import.qty_from_filename` | Auto | Take quantity from the file name | Suggest; the user confirms | Do not read |
 | `edit.auto_compact` | Off | Compact after each manual edit | Ask | Do nothing |
+| `library.folders_as_categories` | Ask | Importing a folder with subfolders into the library creates one category per subfolder | Ask | Everything goes into the selected category |
+| `filler.after_nest` | Ask | Fill the gaps as soon as a nest run finishes | Show the preview of §9.1.4; the user confirms | Only when the user clicks **Fill gaps** (requires `features.filler`) |
 
 ### 4.5 Comfort tools for settings
 
@@ -266,13 +268,24 @@ Shown on **Settings → Features**. Each row: name, one-line description, switch
 | `spacing.zone_mm` | = `part_mm` | M,J | Adv | Minimum distance to forbidden zones |
 | `spacing.kerf_mm` | 0.2 | M | Adv | Informational (Q2); not applied to geometry |
 
-#### Filler — `filler.*` (requires `features.filler`)
+#### Library — `library.*` (§11.10; declared in the registry by T6.1 and T6.6)
+| Key | Default | Layers | Level | Notes |
+|---|---|---|---|---|
+| `library.view` | `grid` | A | S | `grid` (thumbnails) / `list` (table) |
+| `library.sort` | `recent` | A | S | `recent` / `name` / `code` / `size` / `most_used` |
+| `library.double_click` | `add_to_job` | A | Adv | `add_to_job` / `open_editor` |
+| `library.default_qty` | 1 | A | Adv | Quantity used when a part is added without typing one |
+
+#### Filler — `filler.*` (requires `features.filler`; layers A, P, J; `filler.after_nest` is in §4.4)
 | Key | Default | Notes |
 |---|---|---|
-| `filler.mode` | `dead_zones` | `dead_zones` / `all_free_space` |
+| `filler.mode` | `dead_zones` | `dead_zones` (keep the useful remnant clean) / `all_free_space` (fit as many as possible) |
 | `filler.min_remnant_w_mm` | 200 | A free region at least this wide… |
 | `filler.min_remnant_l_mm` | 300 | …and this long counts as a useful remnant and is not filled |
-| `filler.respect_stock` | true | Do not exceed the stock limits of filler parts |
+| `filler.selection` | `all_matching` | `all_matching` (every active filler part that suits the material) / `chosen` (only the parts ticked for this job). New key, added by F1.2 |
+| `filler.distribution` | `by_priority` | `by_priority` (finish the highest priority first) / `balanced` (take turns, so every filler part gets a share). New key, added by F1.1 |
+| `filler.time_limit_s` | 10 | Time limit of one filling run. New key, added by F1.1 |
+| `filler.respect_stock` | true | Do not make more than the "still needed" count of a filler part (§9.1.1) |
 
 #### Editing — `edit.*`
 | Key | Default | Notes |
@@ -352,6 +365,8 @@ Each scenario is also an acceptance test (see §17). "Phase" = the phase in whic
 | S15 | **Sheet with a defect** | Draw a forbidden zone on one sheet → re-nest that sheet around it | v2 |
 | S16 | **Send the layout to the operator** | Export PNG per sheet (part IDs visible) to print or send by phone | P4 |
 | S17 | **Move to a new PC** | Backup → restore library, settings, presets on the new PC | P6 |
+| S18 | **Organize the library and reuse it** | Drop a folder of DXFs on the library panel → choose or create categories → parts are saved without touching the open job → rename some with `F2`, rename a group with a pattern → later: `Ctrl+L`, type `bracket x20`, `Enter` → 20 brackets are in the job | P6 |
+| S19 | **Use the gaps for consumables** | Mark small parts as filler once (priority, limits, materials) → nest a job → **Fill gaps** → preview shows how many of each fit and utilization before/after → untick one part → Apply → job parts have not moved; the manifest lists the filler parts separately | v2 |
 
 ---
 
@@ -622,6 +637,21 @@ CREATE INDEX idx_nest_parts_part ON nest_parts(part_id);
 - **Migrations:** numbered SQL files embedded in the binary, applied in a transaction at start-up; `meta.schema_version` records the current version. A backup copy is made automatically before any migration.
 - **App settings and feature flags** live in `%APPDATA%\Nest\settings.json` (easy to back up, reset, or share). Presets, materials, profiles live in the database.
 - Placement data stays inside the `solution` blob; `nest_parts` exists only for searching.
+- **Planned additions for the library and the filler** (new numbered migrations; the shipped `0001_initial.sql` is never edited):
+  ```sql
+  -- T6.6
+  ALTER TABLE categories ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
+  -- F1.2  (the existing parts.filler_max is the limit per job)
+  ALTER TABLE parts ADD COLUMN filler_active INTEGER NOT NULL DEFAULT 1;       -- paused fillers keep their data
+  ALTER TABLE parts ADD COLUMN filler_max_per_sheet INTEGER;                   -- NULL = no limit
+  ALTER TABLE parts ADD COLUMN filler_needed INTEGER;                          -- still needed; NULL = no limit
+  ALTER TABLE parts ADD COLUMN filler_materials TEXT NOT NULL DEFAULT '[]';    -- material ids; [] = any material
+  CREATE TABLE job_fillers (                                                   -- per-job choice and overrides
+    job_id TEXT NOT NULL REFERENCES jobs(id), part_id TEXT NOT NULL REFERENCES parts(id),
+    enabled INTEGER NOT NULL DEFAULT 1, max_per_sheet INTEGER, max_per_job INTEGER,
+    PRIMARY KEY (job_id, part_id)
+  );
+  ```
 
 ### 6.7 Threads and tasks
 
@@ -797,7 +827,7 @@ Workers share the global best (mutex-guarded `Arc<Solution>`), restart from it p
 
 - **Elimination:** repeatedly try to empty the last sheet: remove its items and reinsert them into earlier sheets using ruin-and-recreate neighbourhoods. Success → drop the sheet → new best.
 - **`compact`:** minimize the used length L of the last sheet along the fill axis: binary search on L, restrict the container to [0, L], repack the last sheet's items. The rest of the sheet beyond L + spacing is the remnant (useful if ≥ min remnant size).
-- **`fill` (v2):** compact first, then the filler fills dead zones only (§9.1).
+- **`fill` (v2):** compact first, then the last sheet is filled like every other sheet, following `filler.mode` (§9.1). With `compact` or `none` the last sheet gets no filler. While the filler is on for a job and the user has not set `nest.last_sheet` themselves, its value is `fill`.
 - **`none`:** keep as constructed.
 
 ### 8.8 Coarse-to-fine angles (step5, step1, small custom steps)
@@ -850,16 +880,63 @@ Symmetry reduction · coarse-to-fine angles · shape cache · pole and hull fast
 Each feature below is invisible and inactive while its flag is off (R1). Phase tags: **v2** = after release 1.0, **v3** = later. IDs `F*` are used in the roadmap (§17).
 
 ### 9.1 F1 — Gap filler (`features.filler`, v2)
-- **Filler parts** are normal library parts in the category *Filler*, with priority, max per sheet, max per job, and (with `features.stock`) stock limits.
-- **Algorithm** (per sheet, after compaction):
-  ```
-  free     = container − union(placed inflated shapes)
-  useful   = the region beyond the used length along the fill axis, if ≥ min remnant width × length
-  fill_area = free − useful            (dead_zones)   |   free   (all_free_space)
-  for filler in fillers (priority desc, area desc):
-      place repeatedly with BLF restricted to fill_area until it fails or a limit is reached
-  ```
-- Filler parts never move job parts. Utilization is shown before and after filling. The manifest lists filler parts separately.
+
+> **Owner's requirement (translated):** "We have small consumable parts we use in the shop. After the nesting is finished and packed as tightly as possible, distribute these parts in the gaps that are left, as many as fit. And I want a way to manage this."
+
+#### 9.1.1 Filler parts
+- A filler part is a **normal library part with the "Filler" mark** (`is_filler`). The mark is separate from its category, so the part keeps its own category and tags, and the same part can also be ordered as a normal job item. The library shows all marked parts in the built-in view **Filler** (§11.10.1).
+- **Fields of a filler part:**
+
+| Field | Default | Meaning |
+|---|---|---|
+| Active | on | Off = paused: not used, nothing lost |
+| Priority | 0 | Higher is placed first |
+| Max per sheet | none | Limit on one physical sheet |
+| Max per job | none | Limit on the whole job, counting repeated sheets |
+| Still needed | none | How many the shop still wants. Goes down when a sheet holding the part is marked **cut** (and back up if that is reverted). At 0 the part is skipped. Respected while `filler.respect_stock` is on |
+| Materials | any | The materials and thicknesses it may be cut from (e.g. washers only from 3 mm steel) |
+
+- Rotation, mirror, and grain follow the part's own overrides, as for any other part.
+
+#### 9.1.2 Managing filler parts
+- **Mark or unmark:** right-click in the library → *Use as filler*; also in the part editor and in the batch edit. Several parts can be marked at once.
+- **Filler manager** (the library's *Filler* view, shown as a table): thumbnail, name, size, active, priority, max per sheet, max per job, still needed, materials. All limits are edited in place; multi-select edits many rows; drag rows to change priority. **Add filler parts** picks from the library or imports DXF files that are marked straight away.
+- Unmarking removes the part from filling only. The part and its limits stay stored (R2).
+
+#### 9.1.3 Choosing fillers for a job
+- The job's **Filler panel** has a switch for this job, the fill mode (*Only dead zones* / *All free space*), and the list of filler parts that suit the job's materials, with a tick and optional limits for this job only (`job_fillers`).
+- With `filler.selection = all_matching` all of them start ticked and new filler parts join automatically; with `chosen` only the ticked ones are used. A job override wins over the part's own limit, but never exceeds "still needed".
+
+#### 9.1.4 Running it
+1. It runs **after** the nest is finished and compacted: automatically, after a question, or only on request (`filler.after_nest`). It never takes part in the search, so it cannot change the sheet count, the job layout, or the unplaced list.
+2. The **Fill gaps** button also works on any open or saved nest, for all sheets, the current sheet, or selected sheets, without nesting again.
+3. The **preview** shows the filler parts on the canvas in their own style, the count per part, utilization before → after, and the added cut length and pierces (extra machine time). The user can untick a part, change a limit, *Apply*, or *Cancel*. Applying is one undo step.
+4. **Remove filler** clears it from the sheet or the whole nest in one undo step.
+5. If nothing fits, the message says why: no active filler part, none for this material, limits reached, or no gap large enough.
+
+#### 9.1.5 Algorithm (per sheet, after compaction)
+```
+free     = container − union(placed inflated shapes)
+useful   = the region beyond the used length along the fill axis, if ≥ min remnant width × length
+fill_area = free − useful            (dead_zones)   |   free   (all_free_space)
+fillers  = active ∧ ticked for the job ∧ material matches ∧ limit left
+by_priority:  for filler in fillers (priority desc, area desc, id):
+                  place repeatedly with BLF restricted to fill_area until it fails or a limit is reached
+balanced:     loop over the same order, one placement each turn, until a full turn places nothing
+```
+- Job parts and locked parts are fixed obstacles; filler parts never move them. Spacing, margins, and forbidden zones apply to filler parts too.
+- With `features.part_in_part` on, usable holes left empty in job parts belong to `free`.
+- **Repeated sheets:** a layout with `repeat = r` is filled once for all copies, so each filler part gets at most ⌊limit left ÷ r⌋ per copy.
+- **Order between sheets:** first to last, so limits are used up in a predictable way. Same input ⇒ same result (§8.13). Stopping or running out of time keeps what is already placed.
+- Engine API: `GroupRequest.fillers: Vec<FillerSpec>` (shapes, angles, priority, limits), a separate entry point `fill(solution, request, cancel)`, and `Placement.filler: bool`.
+
+#### 9.1.6 Afterwards: editing, validation, export, repeat
+- **Re-nest or Improve** removes unlocked filler parts first, then `filler.after_nest` decides whether to fill again. Locked filler parts stay.
+- **Manual editing:** filler parts can be moved, locked, and deleted like any other. A job part always wins: dropping it on filler parts removes those filler parts in the same undo step.
+- **Validation** checks filler parts exactly like job parts (§10.1).
+- **Counts:** filler parts never count as placed, remaining, or done quantities of job items, even when the same part is also a job item. Statistics show utilization for *job parts only* and *with filler*.
+- **Export:** on the same cut layer as normal parts. The manifest and the operator report list them in a separate *Filler* section.
+- **Saved nests:** filler parts are part of the nest version. *Repeat ×N* keeps them and warns if that exceeds "still needed".
 
 ### 9.2 F2 — Part-in-part (`features.part_in_part`, v2)
 - **Approach: composite pre-nesting** (works with any collision engine).
@@ -993,7 +1070,7 @@ Distances use closed-form segment–segment, segment–arc, and arc–arc formul
 Every panel can be hidden, shown, and resized; the layout is remembered. Optional features add their own UI only when their flag is on.
 
 ### 11.2 Screens and dialogs
-Start screen (recent jobs and nests, New job, Import, Library) · Workspace · Import dialog (§7.5) · Settings (§4.5) · Materials, presets, and machine profiles editor · Sheet sizes list · Part editor (properties, overrides, revisions, preview) · Export dialog · First-run wizard · About (version, third-party licenses) · v2: Results comparison, Stock and remnants, Shape generator.
+Start screen (recent jobs and nests, New job, Import, Library) · Workspace · Import dialog (§7.5) · Settings (§4.5) · Materials, presets, and machine profiles editor · Sheet sizes list · Parts library and category manager (§11.10) · Part editor (properties, overrides, revisions, preview) · Export dialog · First-run wizard · About (version, third-party licenses) · v2: Results comparison, Stock and remnants, Shape generator, Filler manager and Filler panel (§9.1).
 
 ### 11.3 Canvas
 - **GPU path:** each unique (part revision, mirror) is tessellated once (`lyon`) into a vertex buffer; each placement is an instance (affine transform, colour, flags). Level of detail: parts smaller than ~3 px are drawn as boxes; labels only when large enough. Selection and collision overlays in separate passes.
@@ -1021,6 +1098,7 @@ Start screen (recent jobs and nests, New job, Import, Library) · Workspace · I
 | Measure | `D` |
 | Undo / redo | `Ctrl+Z` / `Ctrl+Y` |
 | Save / export / nest / stop | `Ctrl+S` / `Ctrl+E` / `F5` / `Esc` |
+| Library: quick add / rename | `Ctrl+L` / `F2` |
 | Bypass snap and collision while dragging | hold `Alt` |
 
 Live collision overlay (red) while dragging when `edit.live_collision` is on. Dropping a part on an invalid spot: with `edit.magnetic_drop` it moves to the nearest valid pose; otherwise it returns to where it was.
@@ -1045,7 +1123,8 @@ Finalized in T4.0 (`docs/design/DESIGN_SYSTEM.md`) and implemented as one `theme
 | **Character** | A professional, calm, compact CAD tool: dense but never cramped; the canvas is the hero, the chrome stays quiet |
 | **Spacing** | 4 px base grid (4, 8, 12, 16, 24, 32). Table row height 28 px. Panel padding 8–12 px |
 | **Typography** | Bundled fonts so every PC looks the same: **Inter** (Latin, tabular figures for numbers) + **Noto Sans Arabic** (Arabic), both under the SIL Open Font License. Sizes 12 / 13 (default) / 14 / 16 / 20 px. Numbers always with units and tabular alignment |
-| **Colour** | Neutral grey scale for chrome; one accent colour (selection, primary buttons); semantic colours: success green, warning amber, error red, info blue. Light and dark themes. Text contrast ≥ 4.5:1 (WCAG AA) |
+| **Brand colours** | From the approved logo (ADR-021): **laser orange `#F97316`** (brand, accent), **teal `#2DD4BF`** (secondary), **dark slate `#0F172A` / `#1E293B`** (dark chrome, logo tile). Where text sits on the accent or the accent is text, use a shade that meets AA: orange `#C2410C` on light, `#FB923C` on dark; teal `#0F766E` on light, `#2DD4BF` on dark. Logo sources: `crates/nest-app/assets/icon/` |
+| **Colour** | Neutral grey scale for chrome (slate family, matching the brand); one accent colour = brand orange (selection, primary buttons); semantic colours: success green, warning amber, error red, info blue. Light and dark themes. Text contrast ≥ 4.5:1 (WCAG AA) |
 | **Part colours** | A 12-colour palette that stays distinguishable for colour-blind users (Okabe–Ito based) and works on light and dark sheets |
 | **Icons** | One icon set only: **Lucide** (ISC license), 16 and 20 px, same stroke width everywhere; every icon button has a tooltip with its shortcut |
 | **States** | Every interactive element has hover, pressed, focused (visible focus ring), and disabled states |
@@ -1056,6 +1135,41 @@ Finalized in T4.0 (`docs/design/DESIGN_SYSTEM.md`) and implemented as one `theme
 | **Confirmations** | Prefer undo over "Are you sure?". Confirm only irreversible actions (e.g. deleting a backup) |
 | **Copy** | Short, consistent terms from the glossary (§20); verbs on buttons ("Import", "Nest", "Export"); sentence case |
 | **Motion** | Minimal: ≤ 150 ms for panel transitions; none on canvas updates |
+
+### 11.10 Libraries
+
+> **Owner's requirement (translated):** "A library for the parts and a library for the finished nests, so I can add from them, or open, edit, and save back easily and quickly." "Designs are added to the library with categories, with renaming, management, and quick adding."
+
+#### 11.10.1 Organizing parts
+- **Categories** are a tree. Create, rename, reorder, and move them by drag and drop. A name is unique inside its parent. A part has **one category and any number of tags**.
+- **Deleting a category never deletes parts:** its parts and subcategories move up to its parent (or to *Uncategorized*), after a confirmation that states how many are affected. **Merge into…** joins two categories.
+- **Tags** can be renamed, merged, and removed everywhere at once.
+- **Built-in views** above the tree: *All*, *Recently added*, *Most used*, *Uncategorized*, *Archived*, and *Filler* (only with `features.filler`). They are computed, not categories, and cannot be edited.
+- **Search** covers name, code, tags, and notes as you type, in Arabic and Latin text. Filters: category (with subcategories), tag, size range, used/never used. Search and filters combine.
+- **Views:** thumbnail grid or table (`library.view`), sorting (`library.sort`), a large preview on hover with size, area, and number of jobs using the part.
+
+#### 11.10.2 Renaming and managing parts
+- **Rename:** `F2` or a slow second click edits the name in place; `Enter` saves, `Esc` cancels. The code is edited the same way in the table view. Empty names are refused. A duplicate name is allowed; a duplicate code shows a warning.
+- **Rename many:** find and replace, prefix/suffix, or a pattern with `{name}`, `{code}`, `{category}`, `{w}`, `{h}`, `{n}`. A before → after list is shown first; nothing changes until the user confirms.
+- **What a rename does:** it changes the label only. No new revision, geometry untouched. Open jobs and saved nests show the new name because they refer to the part by ID; files already exported stay as they are.
+- **Batch edit** of the selected parts: category, add/remove tags, notes, item-level overrides, archive, and the filler mark.
+- **Duplicate** (a new part from the current revision) · **Replace drawing…** (imports a DXF as a new revision; old nests keep theirs) · **Export DXF** of the selected parts · **Show jobs and nests** that use the part.
+- **Archive** hides a part and is reversible. **Delete permanently** is offered only in *Archived*, only for parts no job or nest uses, and asks for confirmation.
+
+#### 11.10.3 Quick add into the library
+- **Drop DXF files or folders on the library panel**, or use *Add to library*: the normal import dialog (§7.5) opens, parts are saved, and the open job is not touched. Dropping on a category puts them there; otherwise the selected category is used.
+- A folder with subfolders can become categories (`library.folders_as_categories`). Known shapes follow `import.dedupe_library`.
+- The import dialog has **category and tags for the whole batch**, changeable per part, and names can be edited there before saving. This also applies to files imported into a job, whose parts land in *Uncategorized* unless a category is chosen.
+
+#### 11.10.4 Quick add from the library into a job
+- **Quick add box** (`Ctrl+L`): type part of a name or code, optionally with a quantity (`bracket x20`), choose with the arrow keys, `Enter` adds it, and the box stays open for the next part.
+- **Double-click** adds `library.default_qty` (or opens the editor, `library.double_click`). **Drag** one or many parts to the job table, or to the canvas once manual editing exists (T5.5). **Add to job…** on a multi-selection asks for one quantity for all, or one per part.
+- The new item takes the material currently chosen in the quick bar. If the job already has the same part with the same material and settings, its **quantity increases** instead of a second row. Each add is one undo step of the job.
+
+#### 11.10.5 Nests library
+- Finished nests with thumbnail, name, customer, material, date, status, sheet count, and utilization. **Rename** (`F2`), **Duplicate**, **Archive** and **Restore** work as for parts, and nests can be grouped by customer, material, or month.
+- **Open** → edit → save makes a new version of the same nest; **Save as new nest** keeps the original apart. Opening a nest never changes it.
+- **Add its parts to the current job** copies the nest's job items and quantities into the open job.
 
 ---
 
@@ -1271,12 +1385,13 @@ Bugs and requests in GitHub Issues · patch releases (`v1.0.x`) · the owner ord
 
 | Task | Deliverables | Done when |
 |---|---|---|
-| **T6.1** Parts library panel | FTS search, categories, tags, thumbnails, drag to job and canvas, batch edit, archive | |
+| **T6.1** Parts library panel | §11.10.1 browsing: FTS search, filters, sorting, grid and table views, built-in views, category tree, tags, thumbnails, drag to job and canvas; archive | Search ≤ 100 ms with 10,000 parts (§13); a part goes from the library to the job by drag and by double-click |
 | **T6.2** Part editor and revisions | Properties, item-level overrides, revision history, dedupe prompt on import (`import.dedupe_library`) | S6 works |
-| **T6.3** Nests library | Search/filter (customer, material, date, part), versions, status workflow (draft → sent → partially_cut → cut), repeat ×N, re-export | S3, S4 work |
+| **T6.3** Nests library | §11.10.5: search/filter (customer, material, date, part), rename, duplicate, archive, versions, status workflow (draft → sent → partially_cut → cut), repeat ×N, re-export | S3, S4 work |
 | **T6.4** Partial cut flow | Mark sheets cut → `qty_done` → re-nest remaining | S8 works |
 | **T6.5** Backup and packages UI | Backup/restore, `.nestpkg` export/import, settings and presets export/import | S17 works |
-| **Phase gate** | | 👤 S3, S4, S6, S8, S17 pass |
+| **T6.6** Library management and quick add (do right after T6.1) | §11.10.1–§11.10.4: category and tag management (create, rename, move, merge, delete), rename one and many, batch edit, duplicate, replace drawing, export, permanent delete; adding files and folders straight to the library; quick add box | S18 works; tests: a rename creates no revision and saved nests still open; deleting a category keeps every part; adding the same part twice increases the quantity |
+| **Phase gate** | | 👤 S3, S4, S6, S8, S17, S18 pass |
 
 ### Phase 7 — Release v1.0
 
@@ -1289,7 +1404,16 @@ Bugs and requests in GitHub Issues · patch releases (`v1.0.x`) · the owner ord
 
 ### v2 backlog (owner orders it after v1)
 F1 filler · F2 part-in-part · F5 stock and remnants · F4 flexible quantity · F3 multiple results · F6 shape generator · F7 fill-region and array · F8 clusters · F9 operator report · F10 part labels · F11 forbidden zones · F12 shared edges · F13 compare with old file · F14 command palette · F15 repeat patterns · F16 manufacturability warnings · F17 material from names.
-**Every F task:** implemented behind its flag · tests · a flag-off test proving R1 · docs · its scenarios pass (S5-fill, S9, S12, S13-filler, S15).
+**Every F task:** implemented behind its flag · tests · a flag-off test proving R1 · docs · its scenarios pass (S5-fill, S9, S12, S13-filler, S15, S19).
+
+**F1 filler, split into tasks** (needs T6.1 and T6.6):
+
+| Task | Deliverables | Done when |
+|---|---|---|
+| **F1.1** Engine | §9.1.5: `fill()`, both modes, both distributions, limits, repeats; `nest-cli` option to try it | Property tests: job placements are identical before and after; the validator passes; no limit is exceeded; same input ⇒ same output; the useful remnant stays empty in `dead_zones` |
+| **F1.2** Data and management | Migration, *Use as filler*, filler manager (§9.1.2), per-job choice (§9.1.3) | Limits survive unmarking and turning the flag off and on |
+| **F1.3** Run experience | §9.1.4: *Fill gaps*, preview, apply/remove as one undo step, `filler.after_nest` | S5-fill and S13-filler work |
+| **F1.4** Editing, export, repeat | §9.1.6: re-nest and edit rules, separate counts, manifest section, "still needed" countdown | 👤 S19 passes |
 
 ### v3 backlog
 Costing and quotes · statistics · order batching · sheet-size comparison · router profile and G-code · common-line cutting · watch folder · auto-update · licensing (if sold).
@@ -1306,7 +1430,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [x] T3.4 · [x] T3.5 · [x] T3.6 · [x] T3.7 · [x] T3.8 · [x] T3.9
 **Phase 4** — [ ] T4.0 (skipped at owner request, ADR-031) · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate (T4.1–T4.7 first pass built, waiting for owner check)
 **Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
-**Phase 6** — [ ] T6.1 · [ ] T6.2 · [ ] T6.3 · [ ] T6.4 · [ ] T6.5 · [ ] gate
+**Phase 6** — [ ] T6.1 · [ ] T6.2 · [ ] T6.3 · [ ] T6.4 · [ ] T6.5 · [ ] T6.6 · [ ] gate
 **Phase 7** — [ ] T7.1 · [ ] T7.2 · [ ] T7.3 · [ ] T7.4
 
 **Notes log**
@@ -1351,6 +1475,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T3.9 · Headless S1 end-to-end test (crates/nest-store/tests/e2e.rs): import → library → job → nest → validate → save → reload → export → re-import, plus a determinism check; ADR-030.
 - 2026-12-19 · T4.1–T4.7 (first pass) · ⏳ **Waiting for owner check.** New Iced GUI replacing the T0.6 prototype: toolbar, quick bar, parts panel with overrides, canvas (sheets, margins, used length, remnant, hover, selection, scale bar), import dialog with questions and layer roles, settings window (9 pages), live nesting with Stop/Improve/unplaced fixes, exact check gating export, export dialog (DXF/PNG/manifest), English + Arabic. Still open: TSV paste, batch edit, settings search/presets/wizard, canvas editing, T4.8 editors. ADR-031.
 - 2026-12-21 · T4.4 (partial) · Quantity paste from Excel/CSV on the job table (button + Ctrl+Shift+V): rows matched by part name (case-insensitive, `.dxf` optional), unmatched rows reported, one undo step; English + Arabic. Column-mapping step and batch edit still open.
+- 2026-12-22 · Plan edit (owner request, no code) · Detailed the parts library (§11.10, new T6.6, S18) and the gap filler (§9.1, F1.1–F1.4, S19), with their settings, planned schema additions, and edge cases. Phase order unchanged.
 
 ---
 
@@ -1379,7 +1504,8 @@ DWG import (users save as DXF) · full CAD drawing and editing · multi-user net
 | Container | Sheet area available to collision shapes after margins |
 | Utilization | Net part area ÷ sheet area |
 | Dead zone | Free space too small or awkward to be a useful remnant |
-| Filler part | Consumable part used only to fill dead zones |
+| Filler part | Small consumable part (a library part with the filler mark) placed in the gaps left after nesting; never moves job parts |
+| Category / tag | A part has one category (its place in the library tree) and any number of tags |
 | Part-in-part | Small parts nested inside holes of larger parts |
 | Cluster | Saved rigid group of placed parts |
 | Preset | Named bundle of settings |
@@ -1462,7 +1588,9 @@ Each line needs a corpus file or a test (§14.2).
 
 **Laser:** lead-in room (spacing) · heat on thin sheets (spacing per thickness) · small parts falling (warning, v2) · thin skeleton webs (v2) · marking text · compatibility of exported files.
 
-**Libraries:** editing a part used by nests · deleting a used part (archive) · same part in several thicknesses · 10,000+ parts · backup and restore · second app instance.
+**Libraries:** editing a part used by nests · deleting a used part (archive) · same part in several thicknesses · 10,000+ parts · backup and restore · second app instance · renaming a part used by saved nests · two parts with the same name or code · deleting or merging a category that has parts and subcategories · Arabic names in search and pattern rename · the same file added twice.
+
+**Filler:** no filler part for the material · the same part as job item and as filler · limits with repeated sheets · "still needed" reaching 0 in the middle of a job · filler larger than every gap · full sheet with no gaps · locked filler with re-nest · hundreds of tiny parts on one sheet · cancel during filling.
 
 **Export:** sheet border never on the cut layer · arcs stay arcs · round-trip · identical sheets with repeat count · origin corner and output rotation · mirrored arcs and text · existing files (overwrite policy).
 
