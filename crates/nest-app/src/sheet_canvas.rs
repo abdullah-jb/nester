@@ -366,11 +366,11 @@ impl SheetCanvas<'_> {
                 let (dx, dy) = (b.x - a.x, b.y - a.y);
                 frame.fill_text(Text {
                     content: ltr(format!(
-                        "{:.2} {}   (Δx {:.2}, Δy {:.2})", // i18n-ok: numbers and symbols only
-                        dx.hypot(dy),
-                        self.labels.mm,
-                        dx.abs(),
-                        dy.abs()
+                        "{} {}   (Δx {}, Δy {})", // i18n-ok: numbers and symbols only
+                        self.labels.len(dx.hypot(dy)),
+                        self.labels.unit,
+                        self.labels.len(dx.abs()),
+                        self.labels.len(dy.abs())
                     )),
                     position: Point::new((pa.x + pb.x) / 2.0, (pa.y + pb.y) / 2.0 - 6.0),
                     color: t.warning,
