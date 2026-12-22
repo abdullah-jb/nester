@@ -1429,7 +1429,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [x] T3.4 · [x] T3.5 · [x] T3.6 · [x] T3.7 · [x] T3.8 · [x] T3.9
 **Phase 4** — [ ] T4.0 (skipped at owner request, ADR-031) · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate (T4.1–T4.7 first pass built, waiting for owner check)
 **Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
-**Phase 6** — [x] T6.1 · [ ] T6.2 (partly) · [ ] T6.3 (partly) · [x] T6.4 · [x] T6.5 · [x] T6.6 · [ ] gate (waiting for owner check on Windows)
+**Phase 6** — [x] T6.1 · [x] T6.2 · [ ] T6.3 (partly) · [x] T6.4 · [x] T6.5 · [x] T6.6 · [ ] gate (waiting for owner check on Windows)
 **Phase 7** — [ ] T7.1 · [ ] T7.2 · [ ] T7.3 · [ ] T7.4
 
 **Notes log**
@@ -1610,8 +1610,8 @@ Each line needs a corpus file or a test (§14.2).
 - **Writing:** R12 has no LWPOLYLINE (use POLYLINE/VERTEX with bulges); R2000 requires handles and owner references (the library or our writer must produce them); write coordinates with at least 6 decimals.
 - **Axes:** world is Y-up like DXF; only the screen flips Y.
 - 2026-12-21 · T6.1 · Library screen: search, filters, sorting, grid and table, built-in views, category tree, tags, thumbnails, add by double-click or drag to the job panel, archive; ADR-050. Not yet: drag to the canvas.
-- 2026-12-21 · T6.2 · Partly: dedupe prompt on import, code and notes, replace drawing (new revision). Not yet: item-level overrides, revision history, "Update and re-validate".
-- 2026-12-21 · T6.3 · Partly: save (Ctrl+S), search, open, rename, duplicate, archive, repeat ×N, export again. Not yet: version list, setting "sent".
+- 2026-12-21 · T6.2 · Code and notes, per-part rotation, grain, mirroring and priority, drawing history, "Use the newest drawings" with re-validation, dedupe prompt on import.
+- 2026-12-21 · T6.3 · Partly: save (Ctrl+S), search, open, rename, duplicate, archive, repeat ×N, versions, "sent", export again. S4 (keep locked parts, re-nest the rest) waits for the manual editing work (T5).
 - 2026-12-21 · T6.4 · Mark sheets cut, then nest what is left.
 - 2026-12-21 · T6.5 · Back up, restore, `.nestpkg` export and import, settings export and import.
 - 2026-12-21 · T6.6 · Categories, tags, rename one and many, batch edit, duplicate, export, permanent delete, add straight to the library, quick add (Ctrl+L).

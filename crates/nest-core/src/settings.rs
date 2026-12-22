@@ -318,6 +318,8 @@ pub struct Features {
     pub manifest: bool,
     /// `features.live_stats`.
     pub live_stats: bool,
+    /// `features.revisions`: drawing history and newer-drawing notices.
+    pub revisions: bool,
 }
 
 impl Default for Features {
@@ -329,6 +331,7 @@ impl Default for Features {
             png_export: true,
             manifest: true,
             live_stats: true,
+            revisions: true,
         }
     }
 }
