@@ -34,11 +34,14 @@ That is the whole job: **Import → Nest → Export**.
 
 | | Area | What it is for |
 |---|---|---|
-| 1 | Toolbar | Import, library, save, Nest / Stop, Improve, Export, undo and redo; on the right: Simple / Advanced, language, theme, shortcuts, about, settings |
+| 1 | Toolbar | Import, folder, **Library**, **Save**, **Nest** / **Stop**, **Improve**, **Export**, undo and redo, and **Fill gaps** when gap filling is on. On the right: Simple / Advanced, language, light or dark theme, shortcuts, about, settings |
 | 2 | Quick bar | Preset, material, sheet, rotation and quality for this job |
 | 3 | Parts | The job's parts and how many of each you need |
-| 4 | Sheet view | The sheets. Drag with the middle button to move, use the wheel to zoom, **F** to see everything |
-| 5 | Job and result | Editing tools, job name and customer, result figures and the exact check |
+| 4 | Sheet view | The sheets (switch to **Parts** to see the drawings). Use the wheel to zoom; drag with the middle button, or hold Space and drag, to move; **F** shows everything. Point at a part to see its details |
+| 5 | Job and result | The **Result** tab: job name (and customer in Advanced mode), result figures and the exact check. The **Edit sheets** tab: tools for adjusting by hand |
+
+Drag the edge of a side panel to make it wider or narrower. The two buttons at the bottom right hide or show the
+side panels.
 
 ## 4. Import
 
@@ -58,15 +61,17 @@ Nester may ask about a file:
 | Open lines inside parts | Use them as **marking**, or ignore them |
 | Quantity in the file name | `flange_x8.dxf` means 8 pieces |
 | Identical parts | Count them as one part with a quantity |
+| Already in the library | Use the saved part, so it is not added twice |
 
-Try `old-arranged-sheet.dxf` to see the first two. Each question has **Don't ask again**; change your answer later
-under **Settings → Import**. A file is read in its own units; if it has none, the default unit is assumed and shown.
+Try `old-arranged-sheet.dxf` to see the sheet border and arranged file questions. To answer the same way every
+time, set it under **Settings → Import**. A file is read in its own units; if it has none, the default unit is assumed
+and shown.
 
 ## 5. Parts and quantities
 
 - Change a quantity with **−** and **+**, or type it.
-- Click a part to give it its own rotation or material, to leave it out, duplicate it or remove it. **Advanced**
-  mode adds a priority.
+- Click a part to give it its own rotation or material, to leave it out, duplicate it, remove it or show it in the
+  library. **Advanced** mode adds a priority.
 - **Paste from Excel:** copy two columns (part name, quantity) and press **Ctrl+Shift+V**. Check what each column
   holds, then press **Apply**. Try it with `samples/getting-started/quantities.tsv`.
 
@@ -90,7 +95,7 @@ pairing parts and compacting the last sheet.
 Press **Nest** (F5). The result keeps improving on screen; **Stop** (Esc) keeps the best one found. **Improve**
 searches again from the current result.
 
-The panel on the right shows the share of material used, the number of sheets, cut length, pierces, weight, the
+The **Result** tab on the right shows the share of material used, the number of sheets, cut length, pierces, weight, the
 length used on the last sheet and the clean remnant. Parts that did not fit are listed with the reason and a button
 that fixes it.
 
@@ -101,7 +106,7 @@ If it finds a problem, export is blocked.
 
 ![Editing a part on the sheet](guide/en/04-edit.png)
 
-Click a part, or drag a box over several, then drag to move. The tools are in the right panel.
+Click a part, or drag a box over several, then drag to move. The buttons are on the **Edit sheets** tab on the right.
 
 | Keys | Action |
 |---|---|
@@ -124,14 +129,17 @@ Hold **Alt** while dragging to move freely without snapping or collision checks.
 
 Small consumable parts (washers, spacers) can be packed into the space left between the job's parts.
 
-1. Turn on **Settings → Features → Gap filling**.
-2. Open the library, select the small part and press **Use as filler**. You can limit how many per sheet or job.
-3. Nest the job, then press **Fill gaps**. Check the preview and press **Apply**.
+1. Turn on **Settings → Features → Gap filler**.
+2. Open the **Library**, select the small part and press **Use as filler**. The **Filler** view of the library lists
+   these parts; there you can limit how many go on a sheet or in a job.
+3. Nest the job. Nester shows a preview of the filled sheets: press **Apply** or **Cancel**. Tick **Don't ask
+   again** first to always fill (Apply) or never fill after nesting (Cancel). **Fill gaps** in the toolbar runs it at
+   any time.
 
 ![Preview of gap filling](guide/en/05-filler.png)
 
 **Gaps only** keeps the clean remnant; **All free space** fills everything. **Remove filler** takes the pieces out
-again. The job's own parts never move.
+again. The job's own parts stay where they are.
 
 ## 10. Export
 
@@ -148,7 +156,7 @@ again. The job's own parts never move.
 
 ## 11. Library
 
-Open it with the box button in the toolbar. Imported parts are kept there.
+Press **Library** in the toolbar. Imported parts are kept there.
 
 ![The parts library](guide/en/07-library.png)
 
@@ -158,8 +166,8 @@ Open it with the box button in the toolbar. Imported parts are kept there.
 - **Organise:** add files or folders without touching the open job, rename (F2), rename many at once, tag, move to
   a category, archive. Deleting a category never deletes parts.
 
-**Saved nests:** press **Ctrl+S** (or the disk button) after nesting. On the **Nests** tab you can open a nest, repeat
-it ×N, mark it as sent, tick the sheets already cut and **Nest what is left**.
+**Saved nests:** press **Save** (Ctrl+S) after nesting. On the **Nests** tab you can open a nest, repeat it ×N, add its
+parts to the job you have open, mark it as sent, tick the sheets already cut and **Nest what is left**.
 
 ![Saved nests](guide/en/08-nests.png)
 
@@ -173,9 +181,14 @@ parts and nests. Nester also makes a backup once a day.
 - **Simple** mode shows the essentials; **Advanced** shows every option. Ctrl+, opens Settings.
 - **Features:** switch off what you do not use. It disappears completely and its data is kept.
 - **General:** language (English / العربية), light or dark theme, millimetres or inches, interface size, autosave.
+- **View:** part numbers, margins and dead zones (the areas that are wasted) on the sheet.
+- **Shortcuts:** change, remove or reset the keys.
 - **Search** the settings in the box above the list. A setting you changed is marked, with a button to reset it.
 
 ## 13. Keyboard shortcuts
+
+These are the standard keys. Change them under **Settings → Shortcuts**. They also work when the keyboard is set to
+Arabic.
 
 | Keys | Action |
 |---|---|
@@ -185,7 +198,7 @@ parts and nests. Nester also makes a backup once a day.
 | Ctrl+E | Export |
 | Ctrl+S | Save to the library |
 | Ctrl+L | Quick add from the library |
-| Ctrl+Z / Ctrl+Y | Undo / redo |
+| Ctrl+Z / Ctrl+Y or Ctrl+Shift+Z | Undo / redo |
 | Ctrl+Shift+V | Paste quantities |
 | F, +, − | Fit everything, zoom in, zoom out |
 | Page Up / Page Down | Previous / next sheet |
@@ -195,6 +208,8 @@ parts and nests. Nester also makes a backup once a day.
 
 ## 14. If something goes wrong
 
+- **A red message stays on screen:** it stays until you close it, so you can read it. Other messages appear at the
+  bottom right and go away by themselves.
 - **The program closed suddenly:** on the next start it offers to **Restore** your unsaved work.
 - **The window is black or the sheets do not draw:** set **Settings → View → Graphics card** to **Off** and start
   Nester again. If you cannot reach Settings, open a command prompt in the program's folder, type
