@@ -9,6 +9,7 @@ use crate::paste_dialog::{PasteMsg, PasteState};
 use crate::persist;
 use crate::scene::{Camera, ItemGeo, Scene};
 use crate::sheet_canvas::{CanvasCache, CanvasMsg};
+use crate::shortcuts::{self, Action};
 use crate::theme::{self, Tokens};
 use iced::keyboard::{self, Key, key::Named};
 use iced::{Size, Subscription, Task};
@@ -87,10 +88,11 @@ pub enum Tab {
     Materials,
     Sheets,
     QuickBar,
+    Shortcuts,
 }
 
 impl Tab {
-    pub const ALL: [Tab; 11] = [
+    pub const ALL: [Tab; 12] = [
         Tab::General,
         Tab::Nesting,
         Tab::Import,
@@ -102,6 +104,7 @@ impl Tab {
         Tab::Materials,
         Tab::Sheets,
         Tab::QuickBar,
+        Tab::Shortcuts,
     ];
 
     pub fn key(self) -> &'static str {
@@ -117,6 +120,7 @@ impl Tab {
             Tab::Materials => "tab-materials",
             Tab::Sheets => "tab-sheets",
             Tab::QuickBar => "tab-quickbar",
+            Tab::Shortcuts => "tab-shortcuts",
         }
     }
 }
@@ -153,6 +157,24 @@ pub type BoolRef = fn(&mut AppSettings) -> &mut bool;
 pub type AutoRef = fn(&mut AppSettings) -> &mut AutoMode;
 pub type JobBoolRef = fn(&mut Job) -> &mut bool;
 
+/// A key press as Iced reports it.
+#[derive(Clone, Debug)]
+pub struct KeyPress {
+    pub key: Key,
+    pub modified: Key,
+    pub physical: keyboard::key::Physical,
+    pub mods: keyboard::Modifiers,
+}
+
+/// Changing the keyboard shortcuts.
+#[derive(Clone, Copy, Debug)]
+pub enum ShortcutMsg {
+    /// Wait for the new key of an action.
+    Capture(Action),
+    Reset(Action),
+    ResetAll,
+}
+
 #[derive(Debug, Clone)]
 pub enum Message {
     // files
@@ -169,6 +191,7 @@ pub enum Message {
     Save,
     QuickMove(usize),
     Modifiers(keyboard::Modifiers),
+    Shortcut(ShortcutMsg),
     // job table
     SelectItem(Option<u64>),
     QtyStep(u64, i64),
@@ -247,7 +270,7 @@ pub enum Message {
     TogglePanel(bool),
     Undo,
     Redo,
-    Key(keyboard::Key, keyboard::Modifiers),
+    Key(KeyPress),
     WindowResized(Size),
 }
 
@@ -401,7 +424,8 @@ pub struct Toast {
     pub kind: ToastKind,
     pub text: String,
     pub folder: Option<PathBuf>,
-    pub until: Instant,
+    /// `None`: stays until the user closes it.
+    pub until: Option<Instant>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -461,6 +485,8 @@ pub struct App {
     pub comfort: crate::comfort_ui::State,
     /// Autosave and crash recovery.
     pub recover: crate::autosave::State,
+    /// The action waiting for its new key in Settings → Shortcuts.
+    pub shortcut_capture: Option<Action>,
     /// Manual editing of the sheets.
     pub edit: crate::editing_ui::EditUi,
 }
@@ -526,6 +552,7 @@ impl App {
             fit_pending: true,
             comfort: crate::comfort_ui::State::new(&settings, first_run),
             recover: crate::autosave::State::new(&settings),
+            shortcut_capture: None,
             edit: crate::editing_ui::EditUi::default(),
             settings,
         };
@@ -571,17 +598,18 @@ impl App {
 
     pub fn toast(&mut self, kind: ToastKind, text: String, folder: Option<PathBuf>) {
         self.toast_id += 1;
+        // errors stay until the user has read them
         let secs = match kind {
-            ToastKind::Error => 10,
-            ToastKind::Warning => 7,
-            _ => 4,
+            ToastKind::Error => None,
+            ToastKind::Warning => Some(7),
+            ToastKind::Success => Some(4),
         };
         self.toasts.push(Toast {
             id: self.toast_id,
             kind,
             text,
             folder,
-            until: Instant::now() + Duration::from_secs(secs),
+            until: secs.map(|s| Instant::now() + Duration::from_secs(s)),
         });
         if self.toasts.len() > 4 {
             self.toasts.remove(0);
@@ -1467,7 +1495,7 @@ impl App {
                 self.poll_library();
                 self.poll_filler();
                 let now = Instant::now();
-                self.toasts.retain(|t| t.until > now);
+                self.toasts.retain(|t| t.until.is_none_or(|u| u > now));
             }
             Message::ApplyFix(fix) => self.apply_fix(fix),
             Message::Library(m) => return self.library_update(m),
@@ -1568,6 +1596,7 @@ impl App {
                 self.modal = Some(m);
             }
             Message::CloseModal => {
+                self.shortcut_capture = None;
                 self.filler.dialog = None;
                 self.modal = None;
                 self.paste = None;
@@ -1724,6 +1753,7 @@ impl App {
                         s.default_sheet = d.default_sheet;
                     }
                     Tab::QuickBar => s.quick_bar = d.quick_bar,
+                    Tab::Shortcuts => s.shortcuts = d.shortcuts,
                     Tab::Machine => {
                         self.comfort.machine.update(crate::machine::Msg::Reset, s);
                     }
@@ -1796,7 +1826,20 @@ impl App {
                 }
             }
             Message::Filler(m) => return self.filler_update(m),
-            Message::Key(key, mods) => return self.on_key(key, mods),
+            Message::Key(k) => return self.on_key(k),
+            Message::Shortcut(m) => match m {
+                ShortcutMsg::Capture(a) => self.shortcut_capture = Some(a),
+                ShortcutMsg::Reset(a) => {
+                    shortcuts::reset(&mut self.settings.shortcuts, a);
+                    self.shortcut_capture = None;
+                    self.save_settings();
+                }
+                ShortcutMsg::ResetAll => {
+                    self.settings.shortcuts.clear();
+                    self.shortcut_capture = None;
+                    self.save_settings();
+                }
+            },
             Message::WindowResized(sz) => {
                 self.window = sz;
                 self.settings.layout.window = (sz.width, sz.height);
@@ -2116,8 +2159,24 @@ impl App {
         }
     }
 
-    fn on_key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Message> {
+    fn on_key(&mut self, k: KeyPress) -> Task<Message> {
+        let KeyPress {
+            key,
+            modified,
+            physical,
+            mods,
+        } = k;
         if self.recover.prompt.is_some() {
+            return Task::none();
+        }
+        if let Some(a) = self.shortcut_capture {
+            let k = KeyPress {
+                key,
+                modified,
+                physical,
+                mods,
+            };
+            self.capture_shortcut(a, &k);
             return Task::none();
         }
         if self.comfort.wizard.is_some() && self.import.is_none() {
@@ -2128,17 +2187,19 @@ impl App {
                 _ => Task::none(),
             };
         }
-        if let Some(m) = self.library_key(&key, mods) {
+        let action = shortcuts::pressed(&key, &modified, physical, mods)
+            .and_then(|c| shortcuts::action(&self.settings.shortcuts, &c));
+        if let Some(m) = self.library_key(&key, action) {
             return self.update(m);
         }
         // the library screen covers the job: its shortcuts must not reach the job behind it
         if self.lib.open && self.import.is_none() {
             return Task::none();
         }
-        let ctrl = mods.command();
-        if let Some(m) = self.edit_key(&key, mods) {
+        if let Some(m) = self.edit_key(&key, mods, action) {
             return self.update(m);
         }
+        let plain = self.modal.is_none() && self.import.is_none();
         let msg = match key.as_ref() {
             Key::Named(Named::Escape) => {
                 if self.import.is_some() {
@@ -2153,42 +2214,67 @@ impl App {
                     None
                 }
             }
-            Key::Named(Named::F5) => Some(Message::Nest),
-            Key::Named(Named::PageDown) => Some(Message::StepSheet(1)),
-            Key::Named(Named::PageUp) => Some(Message::StepSheet(-1)),
-            Key::Named(Named::Delete) => self.selected.map(Message::RemoveItem),
-            Key::Character(c) if ctrl => match c.to_lowercase().as_str() {
-                "o" if mods.shift() => Some(Message::PickFolder),
-                "o" => Some(Message::PickFiles),
-                "e" => self
+            _ => match action {
+                Some(Action::Nest) => Some(Message::Nest),
+                Some(Action::SheetNext) => Some(Message::StepSheet(1)),
+                Some(Action::SheetPrev) => Some(Message::StepSheet(-1)),
+                Some(Action::Delete) => self.selected.map(Message::RemoveItem),
+                Some(Action::Import) => Some(Message::PickFiles),
+                Some(Action::ImportFolder) => Some(Message::PickFolder),
+                Some(Action::Export) => self
                     .result
                     .is_some()
                     .then_some(Message::Open(Modal::Export)),
-                "z" if mods.shift() => Some(Message::Redo),
-                "z" => Some(Message::Undo),
-                "y" => Some(Message::Redo),
-                "v" if mods.shift() && self.modal.is_none() && !self.doc.job.items.is_empty() => {
-                    Some(Message::Paste(PasteMsg::Start))
-                }
-                "," => Some(Message::Open(Modal::Settings(Tab::General))),
-                "m" => Some(Message::ToggleMode),
+                Some(Action::Undo) => Some(Message::Undo),
+                Some(Action::Redo) => Some(Message::Redo),
+                Some(Action::Paste) => (self.modal.is_none() && !self.doc.job.items.is_empty())
+                    .then_some(Message::Paste(PasteMsg::Start)),
+                Some(Action::Settings) => Some(Message::Open(Modal::Settings(Tab::General))),
+                Some(Action::Mode) => Some(Message::ToggleMode),
+                Some(Action::Fit) if plain => Some(Message::FitAll),
+                Some(Action::ZoomIn) if plain => Some(Message::ZoomBy(1.25)),
+                Some(Action::ZoomOut) if plain => Some(Message::ZoomBy(0.8)),
+                Some(Action::Help) if plain => Some(Message::Open(Modal::Shortcuts)),
                 _ => None,
             },
-            Key::Character(c) if !ctrl && self.modal.is_none() && self.import.is_none() => {
-                match c.to_lowercase().as_str() {
-                    "f" => Some(Message::FitAll),
-                    "+" | "=" => Some(Message::ZoomBy(1.25)),
-                    "-" => Some(Message::ZoomBy(0.8)),
-                    "?" => Some(Message::Open(Modal::Shortcuts)),
-                    _ => None,
-                }
-            }
-            _ => None,
         };
         match msg {
             Some(m) => self.update(m),
             None => Task::none(),
         }
+    }
+
+    /// The next key becomes the shortcut of the waiting action. Escape cancels, Backspace removes.
+    fn capture_shortcut(&mut self, a: Action, k: &KeyPress) {
+        match k.key.as_ref() {
+            Key::Named(Named::Escape) => {
+                self.shortcut_capture = None;
+                return;
+            }
+            Key::Named(Named::Backspace) => {
+                self.settings
+                    .shortcuts
+                    .insert(shortcuts::def(a).id.to_string(), String::new());
+            }
+            _ => {
+                let Some(c) = shortcuts::pressed(&k.key, &k.modified, k.physical, k.mods) else {
+                    return; // a modifier on its own, or a key that cannot be used
+                };
+                if let Some(lost) = shortcuts::assign(&mut self.settings.shortcuts, a, &c) {
+                    let what = self.tr(shortcuts::def(lost).label);
+                    let m = self.i18n.ta(
+                        "sc-moved",
+                        &[
+                            ("keys", format!("\u{2066}{}\u{2069}", c.text()).into()),
+                            ("action", what.into()),
+                        ],
+                    );
+                    self.toast(ToastKind::Warning, m, None);
+                }
+            }
+        }
+        self.shortcut_capture = None;
+        self.save_settings();
     }
 
     pub fn subscription(&self) -> Subscription<Message> {
@@ -2216,26 +2302,53 @@ impl App {
             iced::Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => {
                 Some(Message::Modifiers(m))
             }
-            iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
-                // keys typed into a text field stay there, except the global shortcuts
-                let global = modifiers.command()
+            iced::Event::Keyboard(keyboard::Event::KeyPressed {
+                key,
+                modified_key,
+                physical_key,
+                modifiers,
+                ..
+            }) => {
+                // keys typed into a text field stay there, except the global shortcuts; copying,
+                // pasting and selecting all belong to the field
+                let in_field = status == iced::event::Status::Captured
+                    && matches!(key.to_latin(physical_key), Some('a' | 'c' | 'v' | 'x'));
+                let global = (modifiers.command() && !in_field)
                     || matches!(
                         key.as_ref(),
                         Key::Named(
                             Named::Escape
+                                | Named::F1
+                                | Named::F2
+                                | Named::F3
+                                | Named::F4
                                 | Named::F5
+                                | Named::F6
+                                | Named::F7
+                                | Named::F8
+                                | Named::F9
+                                | Named::F10
+                                | Named::F11
+                                | Named::F12
                                 | Named::PageDown
                                 | Named::PageUp
                                 | Named::ArrowUp
                                 | Named::ArrowDown
                         )
                     );
-                (status == iced::event::Status::Ignored || global)
-                    .then_some(Message::Key(key, modifiers))
+                (status == iced::event::Status::Ignored || global).then_some(Message::Key(
+                    KeyPress {
+                        key,
+                        modified: modified_key,
+                        physical: physical_key,
+                        mods: modifiers,
+                    },
+                ))
             }
             _ => None,
         }));
-        if self.run.is_some() || self.busy() || self.lib.waiting > 0 || !self.toasts.is_empty() {
+        let timed_toast = self.toasts.iter().any(|t| t.until.is_some());
+        if self.run.is_some() || self.busy() || self.lib.waiting > 0 || timed_toast {
             subs.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick));
         }
         Subscription::batch(subs)

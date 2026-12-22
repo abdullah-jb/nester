@@ -5,6 +5,7 @@ use crate::app::{App, CanvasMode, Field, Message, Modal, Tab, ToastKind};
 use crate::dialogs;
 use crate::icons;
 use crate::sheet_canvas::{CanvasLabels, Display, SheetCanvas, Thumb};
+use crate::shortcuts::Action;
 use crate::theme::{self, Btn};
 use crate::widgets::{
     Ctx, body, field, icon, icon_button, metric, mini_button, muted, num_input, pill, section,
@@ -72,6 +73,7 @@ impl App {
             tooltips: self.settings.general.tooltips,
             units: self.settings.general.units,
             decimals: self.settings.general.decimals,
+            keys: &self.settings.shortcuts,
         }
     }
 
@@ -178,7 +180,7 @@ impl App {
                 c.tr("tb-nest"),
                 has_items.then_some(Message::Nest),
                 Btn::Primary,
-                c.tr("tip-nest"),
+                c.hint("tip-nest", Action::Nest),
             )
         };
         let can_export = self.result.as_ref().is_some_and(|r| r.finished) && !running;
@@ -193,13 +195,13 @@ impl App {
                 c.tr("tb-import"),
                 Some(Message::PickFiles),
                 Btn::Secondary,
-                c.tr("tip-import")
+                c.hint("tip-import", Action::Import)
             ),
             icon_button(
                 c,
                 icons::FOLDER_OPEN,
                 Some(Message::PickFolder),
-                c.tr("tip-import-folder")
+                c.hint("tip-import-folder", Action::ImportFolder)
             ),
             icon_button(
                 c,
@@ -207,13 +209,13 @@ impl App {
                 Some(Message::Library(crate::library_ui::LibMsg::Open(
                     crate::library_ui::LibTab::Parts
                 ))),
-                c.tr("lib-tip-open")
+                c.hint("lib-tip-open", Action::QuickAdd)
             ),
             icon_button(
                 c,
                 icons::SAVE,
                 can_export.then_some(Message::Save),
-                c.tr("lib-tip-save")
+                c.hint("lib-tip-save", Action::Save)
             ),
             Space::new().width(theme::S2),
             nest_btn,
@@ -231,20 +233,20 @@ impl App {
                 c.tr("tb-export"),
                 can_export.then_some(Message::Open(Modal::Export)),
                 Btn::Secondary,
-                c.tr("tip-export")
+                c.hint("tip-export", Action::Export)
             ),
             Space::new().width(theme::S2),
             icon_button(
                 c,
                 icons::UNDO_2,
                 self.can_undo().then_some(Message::Undo),
-                c.tr("tip-undo")
+                c.hint("tip-undo", Action::Undo)
             ),
             icon_button(
                 c,
                 icons::REDO_2,
                 self.can_redo().then_some(Message::Redo),
-                c.tr("tip-redo")
+                c.hint("tip-redo", Action::Redo)
             ),
         ]
         .spacing(theme::S1)
@@ -290,7 +292,7 @@ impl App {
                 c,
                 icons::KEYBOARD,
                 Some(Message::Open(Modal::Shortcuts)),
-                c.tr("tip-shortcuts")
+                c.hint("tip-shortcuts", Action::Help)
             ),
             icon_button(
                 c,
@@ -302,7 +304,7 @@ impl App {
                 c,
                 icons::SETTINGS,
                 Some(Message::Open(Modal::Settings(Tab::General))),
-                c.tr("tip-settings")
+                c.hint("tip-settings", Action::Settings)
             ),
         ]
         .spacing(theme::S1)
@@ -610,7 +612,7 @@ impl App {
                 c,
                 icons::FILE_PLUS,
                 Some(Message::PickFiles),
-                c.tr("tip-import")
+                c.hint("tip-import", Action::Import)
             ),
             icon_button(
                 c,
@@ -1036,14 +1038,19 @@ impl App {
                     c,
                     icons::ZOOM_OUT,
                     Some(Message::ZoomBy(0.8)),
-                    c.tr("tip-zoom-out")
+                    c.hint("tip-zoom-out", Action::ZoomOut)
                 ),
-                icon_button(c, icons::MAXIMIZE, Some(Message::FitAll), c.tr("tip-fit")),
+                icon_button(
+                    c,
+                    icons::MAXIMIZE,
+                    Some(Message::FitAll),
+                    c.hint("tip-fit", Action::Fit)
+                ),
                 icon_button(
                     c,
                     icons::ZOOM_IN,
                     Some(Message::ZoomBy(1.25)),
-                    c.tr("tip-zoom-in")
+                    c.hint("tip-zoom-in", Action::ZoomIn)
                 ),
             ]
             .spacing(2),
@@ -1192,7 +1199,7 @@ impl App {
                     c.tr("empty-files"),
                     Some(Message::PickFiles),
                     Btn::Primary,
-                    c.tr("tip-import")
+                    c.hint("tip-import", Action::Import)
                 ),
                 tool_button(
                     c,
@@ -1200,7 +1207,7 @@ impl App {
                     c.tr("empty-folder"),
                     Some(Message::PickFolder),
                     Btn::Secondary,
-                    c.tr("tip-import-folder")
+                    c.hint("tip-import-folder", Action::ImportFolder)
                 ),
             ]
             .spacing(theme::S2),

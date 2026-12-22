@@ -883,6 +883,8 @@ pub struct AppSettings {
     pub default_sheet: SheetSize,
     /// Settings pinned to the quick bar (keys), in order.
     pub quick_bar: Vec<String>,
+    /// Keyboard shortcuts the user changed: action id → keys (empty = none).
+    pub shortcuts: std::collections::BTreeMap<String, String>,
     /// Presets the user saved or imported (built-in ones are in the code).
     pub presets: Vec<crate::layers::Preset>,
     /// Recent files and folders (newest first).
@@ -960,6 +962,7 @@ impl Default for AppSettings {
                 length_mm: 3000.0,
                 width_mm: 1500.0,
             },
+            shortcuts: Default::default(),
             quick_bar: ["preset", "material", "sheet", "rotation", "quality"]
                 .into_iter()
                 .map(String::from)

@@ -2,8 +2,8 @@
 lib-title = Library
 lib-tab-parts = Parts
 lib-tab-nests = Nests
-lib-tip-open = Library (Ctrl+L adds a part quickly)
-lib-tip-save = Save the job and its nest (Ctrl+S)
+lib-tip-open = Library. Add a part quickly
+lib-tip-save = Save the job and its nest
 lib-close = Close
 lib-search = Search name, code, tags, notes
 lib-search-nests = Search name, customer, material, date, part

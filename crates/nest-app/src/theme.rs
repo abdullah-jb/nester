@@ -108,7 +108,7 @@ pub const LIGHT: Tokens = Tokens {
     accent_soft: Color::from_rgba(0.976, 0.451, 0.086, 0.12),
     secondary: rgb(0x0F766E),
     success: rgb(0x15803D),
-    warning: rgb(0xA16207),
+    warning: rgb(0x854D0E),
     danger: rgb(0xB91C1C),
     info: rgb(0x0369A1),
     canvas: rgb(0xDBE2EA),

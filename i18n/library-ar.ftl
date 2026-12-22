@@ -2,8 +2,8 @@
 lib-title = المكتبة
 lib-tab-parts = القطع
 lib-tab-nests = التصفيطات
-lib-tip-open = المكتبة (Ctrl+L لإضافة قطعة بسرعة)
-lib-tip-save = حفظ الشغلة والتصفيطة (Ctrl+S)
+lib-tip-open = المكتبة. إضافة قطعة بسرعة
+lib-tip-save = حفظ الشغلة والتعشيق
 lib-close = إغلاق
 lib-search = ابحث بالاسم أو الرمز أو الوسوم أو الملاحظات
 lib-search-nests = ابحث بالاسم أو الزبون أو المادة أو التاريخ أو القطعة

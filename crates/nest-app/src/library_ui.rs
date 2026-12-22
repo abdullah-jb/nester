@@ -8,8 +8,9 @@ use crate::app::{App, CanvasMode, Message, RunCtx, ToastKind};
 use crate::importer::{Dest, ImportFile, ImportSession, Match};
 use crate::persist;
 use crate::scene::ItemGeo;
+use crate::shortcuts::Action;
 use iced::Task;
-use iced::keyboard::{self, Key, key::Named};
+use iced::keyboard::{Key, key::Named};
 use nest_core::commands::{Command, ItemEdit};
 use nest_core::library_ops::PartDefaults;
 use nest_core::library_ops::{JobAdd, RenameInput, RenameRule, add_to_job, parse_quick_add};
@@ -1583,9 +1584,8 @@ impl App {
     }
 
     /// Keys of the library; `None` when the key is not for it.
-    pub(crate) fn library_key(&self, key: &Key, mods: keyboard::Modifiers) -> Option<Message> {
+    pub(crate) fn library_key(&self, key: &Key, action: Option<Action>) -> Option<Message> {
         use LibMsg as L;
-        let ctrl = mods.command();
         if self.import.is_some() {
             return None;
         }
@@ -1601,13 +1601,11 @@ impl App {
                 _ => return None,
             }
         } else {
-            match key.as_ref() {
-                Key::Character(c) if ctrl && c.eq_ignore_ascii_case("l") => L::Quick,
-                Key::Character(c) if ctrl && c.eq_ignore_ascii_case("s") => {
-                    return Some(Message::Save);
-                }
+            match action {
+                Some(Action::QuickAdd) => L::Quick,
+                Some(Action::Save) => return Some(Message::Save),
                 _ if !self.lib.open => return None,
-                Key::Named(Named::Escape) => {
+                _ if matches!(key, Key::Named(Named::Escape)) => {
                     if self.lib.rename.is_some() {
                         L::RenameCancel
                     } else if self.lib.dialog.is_some() {
@@ -1616,12 +1614,12 @@ impl App {
                         L::Close
                     }
                 }
-                Key::Named(Named::F2) => {
+                Some(Action::Rename) => {
                     let r = self.single_part()?;
                     L::Rename(RenameTarget::Part(r.part.id.clone()), r.part.name.clone())
                 }
-                Key::Named(Named::Delete) if !self.lib.selected.is_empty() => L::Archive(true),
-                Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") => L::SelectAll,
+                Some(Action::Delete) if !self.lib.selected.is_empty() => L::Archive(true),
+                Some(Action::SelectAll) => L::SelectAll,
                 _ => return None,
             }
         };

@@ -127,6 +127,7 @@ pub const ENTRIES: &[Entry] = &[
     e(Tab::View, "view-origin", ""),
     e(Tab::View, "view-margins", ""),
     e(Tab::View, "view-halo", "view-halo-help"),
+    e(Tab::View, "view-dead-zones", "view-dead-zones-help"),
     e(Tab::View, "view-quality", "view-quality-help"),
     e(Tab::View, "view-gpu", "view-gpu-help"),
     e(Tab::View, "view-color", ""),
@@ -139,6 +140,7 @@ pub const ENTRIES: &[Entry] = &[
     e(Tab::Materials, "tab-materials", "mat-help"),
     e(Tab::Sheets, "tab-sheets", "sheets-help"),
     e(Tab::QuickBar, "tab-quickbar", "quick-help"),
+    e(Tab::Shortcuts, "tab-shortcuts", "sc-help-settings"),
 ];
 
 /// The rows that match `query`, without those of features that are off (R1).

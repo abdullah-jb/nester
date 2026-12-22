@@ -25,6 +25,7 @@ mod scene;
 mod settings_more;
 mod settings_search;
 mod sheet_canvas;
+mod shortcuts;
 mod theme;
 mod view;
 mod widgets;

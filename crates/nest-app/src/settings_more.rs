@@ -573,7 +573,13 @@ mod tests {
     #[test]
     fn rows_have_a_reset() {
         let d = AppSettings::default();
-        let pages = [Tab::Materials, Tab::Sheets, Tab::QuickBar, Tab::Presets];
+        let pages = [
+            Tab::Materials,
+            Tab::Sheets,
+            Tab::QuickBar,
+            Tab::Presets,
+            Tab::Shortcuts,
+        ];
         let buttons = [
             "set-wizard",
             "set-prompts",
