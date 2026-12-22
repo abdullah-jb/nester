@@ -472,7 +472,8 @@ impl ImportSession {
                 None => Space::new().width(48).height(48).into(),
             };
             let m = nest_dxf::PartMetrics::of(p);
-            let mut info = format!("{:.1} × {:.1} mm", m.width_mm, m.height_mm);
+            let size = c.size(m.width_mm, m.height_mm);
+            let mut info = format!("{size} {}", c.tr("unit-now"));
             let holes: usize = p.geometry.islands.iter().map(|i| i.holes.len()).sum();
             if holes > 0 {
                 info.push_str(&format!(" · {}", c.i.ta("holes", &[("n", holes.into())])));

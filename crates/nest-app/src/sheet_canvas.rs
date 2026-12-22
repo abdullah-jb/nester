@@ -10,6 +10,7 @@ use iced::mouse::{self, Cursor};
 use iced::widget::canvas::{self, Action, Cache, Event, Frame, Geometry, Path, Stroke, Text};
 use iced::widget::text::{Alignment as TextAlign, Shaping};
 use iced::{Color, Pixels, Point, Rectangle, Renderer, Size, Theme};
+use nest_core::units::{Units, fmt_number};
 use nest_geom::orig::BBox;
 use nest_geom::{Affine2, P2};
 use std::cell::Cell;
@@ -119,10 +120,21 @@ pub struct CanvasLabels {
     pub sheet: String,
     pub used: String,
     pub remnant: String,
-    pub mm: String,
+    /// The length unit's name.
+    pub unit: String,
+    pub units: Units,
+    pub decimals: u8,
     pub angle: String,
     pub mirrored: String,
     pub size: String,
+}
+
+impl CanvasLabels {
+    /// A length in mm as shown on the canvas.
+    fn len(&self, mm: f64) -> String {
+        let d = self.units.length_decimals(self.decimals.min(2));
+        fmt_number(self.units.from_mm(mm), d)
+    }
 }
 
 #[derive(Default)]
@@ -430,7 +442,12 @@ impl SheetCanvas<'_> {
                     );
                     if br.x - x > 90.0 && rs.height > 40.0 {
                         frame.fill_text(Text {
-                            content: ltr(format!("{} {rl:.0} × {rw:.0}", self.labels.remnant)),
+                            content: ltr(format!(
+                                "{} {} × {}",
+                                self.labels.remnant,
+                                self.labels.len(rl),
+                                self.labels.len(rw)
+                            )),
                             position: Point::new((x + br.x) / 2.0, (tl.y + br.y) / 2.0),
                             color: theme::with_alpha(t.success, 0.85),
                             size: Pixels(theme::FONT_S),
@@ -458,8 +475,10 @@ impl SheetCanvas<'_> {
                 if rs.height > 60.0 {
                     frame.fill_text(Text {
                         content: ltr(format!(
-                            "{} {:.0} {}",
-                            self.labels.used, sh.used_length, self.labels.mm
+                            "{} {} {}",
+                            self.labels.used,
+                            self.labels.len(sh.used_length),
+                            self.labels.unit
                         )),
                         position: Point::new(x + 6.0, br.y - 8.0),
                         color: t.success,
@@ -658,10 +677,11 @@ impl SheetCanvas<'_> {
                 let g = self.geo.get(sp.item);
                 let dims = g.map_or(String::new(), |g| {
                     format!(
-                        "{} {:.1} × {:.1} mm",
+                        "{} {} × {} {}",
                         self.labels.size,
-                        g.bbox.width(),
-                        g.bbox.height()
+                        self.labels.len(g.bbox.width()),
+                        self.labels.len(g.bbox.height()),
+                        self.labels.unit
                     )
                 });
                 let mut lines = vec![format!("#{}  {}", sp.item + 1, name), dims];
@@ -721,9 +741,13 @@ impl SheetCanvas<'_> {
                 Some(sh) => (wpt.x - sh.origin.x, wpt.y - sh.origin.y),
                 None => (wpt.x, wpt.y),
             };
-            info = format!("X {x:.1}   Y {y:.1} {}", self.labels.mm); // i18n-ok: axis names
+            let (x, y) = (self.labels.len(x), self.labels.len(y));
+            info = format!("X {x}   Y {y} {}", self.labels.unit); // i18n-ok: axis names
         }
-        let bar_mm = nice_length(120.0 / self.camera.zoom);
+        // a round number in the display unit
+        let units = self.labels.units;
+        let bar = nice_length(units.from_mm(120.0 / self.camera.zoom));
+        let bar_mm = units.to_mm(bar);
         let bar_px = (bar_mm * self.camera.zoom) as f32;
         let by = size.height - 14.0;
         let bx = size.width - 14.0 - 64.0 - bar_px;
@@ -739,8 +763,8 @@ impl SheetCanvas<'_> {
         frame.fill_text(Text {
             content: ltr(format!(
                 "{} {}",
-                nest_core::library::fmt_num(bar_mm),
-                self.labels.mm
+                nest_core::library::fmt_num(bar),
+                self.labels.unit
             )),
             position: Point::new(bx + bar_px + 8.0, by),
             color: t.muted,

@@ -4,6 +4,16 @@ use crate::i18n::I18n;
 use crate::theme::{self, Btn, Tokens};
 use iced::widget::{button, container, row, text, text_input, tooltip};
 use iced::{Alignment, Color, Element, Length, Padding};
+use nest_core::units::{Units, fmt_number};
+
+/// A length in mm as the text a box starts with.
+pub fn input_value(mm: f64, units: Units) -> String {
+    let d = match units {
+        Units::Mm => 3,
+        Units::Inch => 4,
+    };
+    fmt_number(units.from_mm(mm), d)
+}
 
 /// What every view function needs.
 #[derive(Clone, Copy)]
@@ -12,11 +22,35 @@ pub struct Ctx<'a> {
     pub i: &'a I18n,
     pub advanced: bool,
     pub tooltips: bool,
+    pub units: Units,
+    pub decimals: u8,
 }
 
 impl Ctx<'_> {
     pub fn tr(&self, key: &str) -> String {
         self.i.t(key)
+    }
+
+    /// A length for a text box: the display unit, without losing typed precision.
+    pub fn num(&self, mm: f64) -> String {
+        input_value(mm, self.units)
+    }
+
+    /// A length for reading (`general.decimals`), without the unit.
+    pub fn len(&self, mm: f64) -> String {
+        let d = self.units.length_decimals(self.decimals);
+        fmt_number(self.units.from_mm(mm), d)
+    }
+
+    /// An area in the display unit squared, without the unit.
+    pub fn len_area(&self, mm2: f64) -> String {
+        let k = self.units.from_mm(1.0);
+        fmt_number(mm2 * k * k, usize::from(self.decimals.min(2)))
+    }
+
+    /// `3000 × 1500`, without the unit.
+    pub fn size(&self, x_mm: f64, y_mm: f64) -> String {
+        format!("{} × {}", self.len(x_mm), self.len(y_mm))
     }
 }
 

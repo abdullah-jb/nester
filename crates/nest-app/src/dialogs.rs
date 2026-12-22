@@ -91,10 +91,10 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
     let s = &app.settings;
     let page: Element<'a, Message> = match tab {
         Tab::General => {
-            let mut col = column![
-                setting_row(
+            let col = column![
+                app.row(
                     c,
-                    c.tr("set-language"),
+                    "set-language",
                     String::new(),
                     segmented(
                         c,
@@ -106,9 +106,9 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                         Message::SetLang
                     )
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-theme"),
+                    "set-theme",
                     String::new(),
                     segmented(
                         c,
@@ -121,9 +121,9 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                         Message::SetTheme
                     )
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-ui-mode"),
+                    "set-ui-mode",
                     c.tr("set-ui-mode-help"),
                     segmented(
                         c,
@@ -135,9 +135,9 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                         Message::SetUiMode
                     )
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-ui-scale"),
+                    "set-ui-scale",
                     c.tr("set-ui-scale-help"),
                     num_input(
                         c,
@@ -146,21 +146,14 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                         |v| Message::Edit(Field::UiScale, v)
                     )
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-tooltips"),
+                    "set-tooltips",
                     String::new(),
                     switch(c, s.general.tooltips, |a| &mut a.general.tooltips)
                 ),
             ]
             .spacing(2);
-            col = col.push(app.general_extras(c));
-            if let Some(p) = crate::persist::path() {
-                col = col.push(muted(
-                    c,
-                    c.i.ta("set-file", &[("path", p.display().to_string().into())]),
-                ));
-            }
             col.into()
         }
         Tab::Nesting => {
@@ -178,9 +171,9 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                 .collect();
             let mut col = column![
                 muted(c, c.tr("set-nest-defaults-help")),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("qb-rotation"),
+                    "qb-rotation",
                     c.tr("set-rotation-help"),
                     styled_pick(
                         c,
@@ -190,9 +183,9 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                     )
                     .width(180)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("qb-quality"),
+                    "qb-quality",
                     c.tr("set-quality-help"),
                     styled_pick(
                         c,
@@ -202,23 +195,23 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                     )
                     .width(180)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("qb-smart"),
+                    "qb-smart",
                     c.tr("set-smart-help"),
                     switch(c, s.nest.smart_angles, |a| &mut a.nest.smart_angles)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("qb-compact"),
+                    "qb-compact",
                     c.tr("set-compact-help"),
                     switch(c, s.nest.compact_last_sheet, |a| &mut a
                         .nest
                         .compact_last_sheet)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("qb-pairs"),
+                    "qb-pairs",
                     c.tr("set-pairs-help"),
                     switch(c, s.nest.pair_clustering, |a| &mut a.nest.pair_clustering)
                 ),
@@ -226,24 +219,26 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             .spacing(2);
             if c.advanced {
                 col = col
-                    .push(setting_row(
-                        c,
-                        c.tr("qb-objective"),
-                        c.tr("set-objective-help"),
-                        styled_pick(
+                    .push(
+                        app.row(
                             c,
-                            os,
-                            Some(Choice(
-                                s.nest.objective,
-                                objective_label(c, s.nest.objective),
-                            )),
-                            |o: Choice<ObjectiveChoice>| Message::SetDefaultObjective(o.0),
-                        )
-                        .width(180),
-                    ))
-                    .push(setting_row(
+                            "qb-objective",
+                            c.tr("set-objective-help"),
+                            styled_pick(
+                                c,
+                                os,
+                                Some(Choice(
+                                    s.nest.objective,
+                                    objective_label(c, s.nest.objective),
+                                )),
+                                |o: Choice<ObjectiveChoice>| Message::SetDefaultObjective(o.0),
+                            )
+                            .width(180),
+                        ),
+                    )
+                    .push(app.row(
                         c,
-                        c.tr("set-threads"),
+                        "set-threads",
                         c.tr("set-threads-help"),
                         num_input(
                             c,
@@ -254,9 +249,9 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                     ));
                 col = col.push(section(c, c.tr("set-this-job")));
                 col = col
-                    .push(setting_row(
+                    .push(app.row(
                         c,
-                        c.tr("set-time-limit"),
+                        "set-time-limit",
                         c.tr("set-time-limit-help"),
                         num_input(
                             c,
@@ -265,27 +260,29 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                             |v| Message::Edit(Field::TimeLimit, v),
                         ),
                     ))
-                    .push(setting_row(
+                    .push(
+                        app.row(
+                            c,
+                            "set-seed",
+                            c.tr("set-seed-help"),
+                            text_input(
+                                &c.tr("auto"),
+                                &buf(
+                                    app,
+                                    Field::Seed,
+                                    app.doc.job.seed.map(|s| s.to_string()).unwrap_or_default(),
+                                ),
+                            )
+                            .on_input(|v| Message::Edit(Field::Seed, v))
+                            .size(theme::FONT_M)
+                            .padding([5, 8])
+                            .width(160)
+                            .style(theme::input(t)),
+                        ),
+                    )
+                    .push(app.row(
                         c,
-                        c.tr("set-seed"),
-                        c.tr("set-seed-help"),
-                        text_input(
-                            &c.tr("auto"),
-                            &buf(
-                                app,
-                                Field::Seed,
-                                app.doc.job.seed.map(|s| s.to_string()).unwrap_or_default(),
-                            ),
-                        )
-                        .on_input(|v| Message::Edit(Field::Seed, v))
-                        .size(theme::FONT_M)
-                        .padding([5, 8])
-                        .width(160)
-                        .style(theme::input(t)),
-                    ))
-                    .push(setting_row(
-                        c,
-                        c.tr("set-pair-min"),
+                        "set-pair-min",
                         c.tr("set-pair-min-help"),
                         num_input(
                             c,
@@ -296,9 +293,9 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                     ));
             }
             if s.features.mirror {
-                col = col.push(setting_row(
+                col = col.push(app.row(
                     c,
-                    c.tr("qb-mirror"),
+                    "qb-mirror",
                     c.tr("set-mirror-help"),
                     switch(c, s.nest.mirror, |a| &mut a.nest.mirror),
                 ));
@@ -307,47 +304,47 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
         }
         Tab::Import => {
             let mut col = column![
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-arranged"),
+                    "set-arranged",
                     c.tr("set-arranged-help"),
                     auto(c, s.import.arranged_file, |a| &mut a.import.arranged_file)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-border"),
+                    "set-border",
                     c.tr("set-border-help"),
                     auto(c, s.import.sheet_border, |a| &mut a.import.sheet_border)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-open-paths"),
+                    "set-open-paths",
                     c.tr("set-open-paths-help"),
                     auto(c, s.import.open_paths, |a| &mut a.import.open_paths)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-qty-name"),
+                    "set-qty-name",
                     c.tr("set-qty-name-help"),
                     auto(c, s.import.qty_from_filename, |a| &mut a
                         .import
                         .qty_from_filename)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-dedupe"),
+                    "set-dedupe",
                     c.tr("set-dedupe-help"),
                     auto(c, s.import.dedupe_in_file, |a| &mut a.import.dedupe_in_file)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("set-auto-fix"),
+                    "set-auto-fix",
                     c.tr("set-auto-fix-help"),
                     auto(c, s.import.auto_fix, |a| &mut a.import.auto_fix)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("import-only-when-needed"),
+                    "import-only-when-needed",
                     String::new(),
                     switch(c, s.import.dialog_only_when_needed, |a| &mut a
                         .import
@@ -357,24 +354,24 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             .spacing(2);
             if c.advanced {
                 col = col
-                    .push(setting_row(
+                    .push(app.row(
                         c,
-                        c.tr("set-join-tol"),
+                        "set-join-tol",
                         c.tr("set-join-tol-help"),
                         num_input(
                             c,
-                            &buf(app, Field::JoinTol, fmt_num(s.import.join_tolerance_mm)),
+                            &buf(app, Field::JoinTol, c.num(s.import.join_tolerance_mm)),
                             70.0,
                             |v| Message::Edit(Field::JoinTol, v),
                         ),
                     ))
-                    .push(setting_row(
+                    .push(app.row(
                         c,
-                        c.tr("set-gap-close"),
+                        "set-gap-close",
                         c.tr("set-gap-close-help"),
                         num_input(
                             c,
-                            &buf(app, Field::GapClose, fmt_num(s.import.gap_close_max_mm)),
+                            &buf(app, Field::GapClose, c.num(s.import.gap_close_max_mm)),
                             70.0,
                             |v| Message::Edit(Field::GapClose, v),
                         ),
@@ -384,42 +381,42 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
         }
         Tab::Export => {
             let mut col = column![
-                setting_row(
+                app.row(
                     c,
-                    c.tr("exp-open-after"),
+                    "exp-open-after",
                     String::new(),
                     switch(c, s.export.open_folder_after, |a| &mut a
                         .export
                         .open_folder_after)
                 ),
-                setting_row(
+                app.row(
                     c,
-                    c.tr("exp-block"),
+                    "exp-block",
                     c.tr("exp-block-help"),
                     switch(c, s.export.block_on_error, |a| &mut a.export.block_on_error)
                 ),
             ]
             .spacing(2);
             if s.features.png_export {
-                col = col.push(setting_row(
+                col = col.push(app.row(
                     c,
-                    c.tr("exp-png"),
+                    "exp-png",
                     String::new(),
                     switch(c, s.export.png, |a| &mut a.export.png),
                 ));
             }
             if s.features.manifest {
-                col = col.push(setting_row(
+                col = col.push(app.row(
                     c,
-                    c.tr("exp-manifest"),
+                    "exp-manifest",
                     String::new(),
                     switch(c, s.export.manifest, |a| &mut a.export.manifest),
                 ));
             }
             if s.features.marking {
-                col = col.push(setting_row(
+                col = col.push(app.row(
                     c,
-                    c.tr("exp-text"),
+                    "exp-text",
                     String::new(),
                     switch(c, s.export.text, |a| &mut a.export.text),
                 ));
@@ -429,33 +426,33 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             }
             col.into()
         }
-        Tab::Machine => crate::machine::page(&app.comfort.machine, c, s)
+        Tab::Machine => crate::machine::page(&app.comfort.machine, c, s, &app.comfort.defaults)
             .map(|m| Message::Comfort(crate::comfort_ui::Msg::Machine(m))),
         Tab::Presets => app.presets_page(c),
         Tab::View => column![
-            setting_row(
+            app.row(
                 c,
-                c.tr("view-ids"),
+                "view-ids",
                 String::new(),
                 switch(c, s.view.show_ids, |a| &mut a.view.show_ids)
             ),
-            setting_row(
+            app.row(
                 c,
-                c.tr("view-origin"),
+                "view-origin",
                 String::new(),
                 switch(c, s.view.show_machine_origin, |a| &mut a
                     .view
                     .show_machine_origin)
             ),
-            setting_row(
+            app.row(
                 c,
-                c.tr("view-margins"),
+                "view-margins",
                 String::new(),
                 switch(c, s.view.show_margins, |a| &mut a.view.show_margins)
             ),
-            setting_row(
+            app.row(
                 c,
-                c.tr("view-color"),
+                "view-color",
                 String::new(),
                 segmented(
                     c,
@@ -472,9 +469,9 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
         .into(),
         Tab::Features => {
             let row_f = |key: &str, on: bool, f: crate::app::BoolRef| {
-                setting_row(
+                app.row(
                     c,
-                    c.tr(&format!("feat-{key}")),
+                    &format!("feat-{key}"),
                     c.tr(&format!("feat-{key}-help")),
                     switch(c, on, f),
                 )
@@ -513,13 +510,13 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                     row![
                         num_input(
                             c,
-                            &buf(app, Field::SizeLen(i), fmt_num(sz.length_mm)),
+                            &buf(app, Field::SizeLen(i), c.num(sz.length_mm)),
                             100.0,
                             move |v| Message::Edit(Field::SizeLen(i), v)
                         ),
                         num_input(
                             c,
-                            &buf(app, Field::SizeWid(i), fmt_num(sz.width_mm)),
+                            &buf(app, Field::SizeWid(i), c.num(sz.width_mm)),
                             100.0,
                             move |v| Message::Edit(Field::SizeWid(i), v)
                         ),
@@ -599,6 +596,7 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
     ]
     .spacing(theme::S2)
     .align_y(Alignment::Center);
+    let page: Element<'a, Message> = column![page, app.more_rows(c, tab)].spacing(2).into();
     let page = app.search_results(c).unwrap_or(page);
     row![
         container(tabs)
@@ -654,11 +652,11 @@ fn materials_page<'a>(app: &'a App, c: Ctx<'a>, s: &'a AppSettings) -> Element<'
                     move |v| Message::Edit(Field::MatDensity(i), v)
                 ),
                 text_input(
-                    &format!("{} ({})", fmt_num(m.thickness_mm.max(2.0)), c.tr("auto")),
+                    &format!("{} ({})", c.num(m.thickness_mm.max(2.0)), c.tr("auto")),
                     &buf(
                         app,
                         Field::MatSpacing(i),
-                        m.spacing_mm.map(fmt_num).unwrap_or_default()
+                        m.spacing_mm.map(|v| c.num(v)).unwrap_or_default()
                     )
                 )
                 .on_input(move |v| Message::Edit(Field::MatSpacing(i), v))
@@ -668,7 +666,7 @@ fn materials_page<'a>(app: &'a App, c: Ctx<'a>, s: &'a AppSettings) -> Element<'
                 .style(theme::input(t)),
                 num_input(
                     c,
-                    &buf(app, Field::MatEdge(i), fmt_num(m.edge_mm)),
+                    &buf(app, Field::MatEdge(i), c.num(m.edge_mm)),
                     70.0,
                     move |v| Message::Edit(Field::MatEdge(i), v)
                 ),
@@ -697,6 +695,9 @@ fn materials_page<'a>(app: &'a App, c: Ctx<'a>, s: &'a AppSettings) -> Element<'
             .spacing(theme::S2)
             .align_y(Alignment::Center),
         );
+    }
+    if app.duplicate_materials() {
+        col = col.push(warning_badge(c, c.tr("mat-duplicate")));
     }
     col.push(text_button(
         c,
@@ -894,6 +895,9 @@ pub fn export<'a>(app: &'a App, c: Ctx<'a>) -> Element<'a, Message> {
     };
     if app.stale {
         col = col.push(warning_badge(c, c.tr("exp-stale")));
+    }
+    if let Some(q) = app.overwrite_question(c) {
+        col = col.push(q);
     }
     col = col.push(Space::new().height(Length::Fill));
     col = col.push(

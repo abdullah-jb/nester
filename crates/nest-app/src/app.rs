@@ -18,6 +18,7 @@ use nest_core::settings::{
     AppSettings, AutoMode, Language, ObjectiveChoice, Rotation, ThemeChoice, UiMode,
 };
 use nest_core::tasks::{TaskCtx, TaskId, TaskManager, TaskResult};
+use nest_dxf::write::Overwrite;
 use nest_engine::engine::{EngineEvent, Summary};
 use nest_engine::optimize::CancelToken;
 use nest_engine::problem::UnplacedReason;
@@ -59,6 +60,12 @@ pub enum Field {
     SizeWid(usize),
     JoinTol,
     GapClose,
+    CurveTol,
+    MatchTol,
+    QtyPattern,
+    RulePattern(usize),
+    CacheMb,
+    Tolerance,
     UiScale,
     ExportFolder,
     ExportPattern,
@@ -435,11 +442,16 @@ impl App {
     pub fn new() -> (App, Task<Message>) {
         let first_run = persist::path().is_some_and(|p| !p.exists());
         let (settings, problem) = persist::load();
+        let units = settings.general.units;
         let tokens = tokens_for(&settings);
         let job = Job::new(&settings);
         let (store_actor, store_problem) = open_library();
         let mut app = App {
-            i18n: I18n::new(settings.general.language),
+            i18n: {
+                let mut i = I18n::new(settings.general.language);
+                i.units = units;
+                i
+            },
             tokens,
             doc: Doc {
                 job,
@@ -1232,12 +1244,23 @@ impl App {
         if let Some(p) = self.bufs.get(&Field::ExportPattern) {
             o.pattern = p.clone();
         }
+        if let Some(answer) = self.comfort.overwrite_answer.take() {
+            o.overwrite = answer;
+        }
         let block = self.settings.export.block_on_error && !self.export_override;
         let ctx = r.ctx.clone();
         let sol = r.solution.clone();
         let mut job = ctx.job.clone();
         job.name = self.doc.job.name.clone();
         job.customer = self.doc.job.customer.clone();
+        if o.overwrite == Overwrite::Ask {
+            let found = nest_core::project::existing_targets(&job, &ctx.plan, &sol, &o);
+            if !found.is_empty() {
+                self.comfort.overwrite_ask = Some(found.len());
+                return;
+            }
+        }
+        self.comfort.overwrite_ask = None;
         self.exporting = true;
         self.settings.export.folder = folder.display().to_string();
         self.save_settings();
@@ -1481,6 +1504,7 @@ impl App {
                     self.export_override = false;
                     self.bufs.remove(&Field::ExportFolder);
                     self.bufs.remove(&Field::ExportPattern);
+                    self.comfort.overwrite_ask = None;
                 }
                 self.modal = Some(m);
             }
@@ -1720,7 +1744,23 @@ impl App {
         Task::none()
     }
 
+    /// Keeps the default material and the job pointing at a material that was renamed.
+    fn material_renamed(&mut self, old: &str, new: &str) {
+        if self.settings.default_material == old {
+            self.settings.default_material = new.to_string();
+        }
+        if self.doc.job.material == old {
+            self.doc.job.material = new.to_string();
+        }
+        for it in &mut self.doc.job.items {
+            if it.material.as_deref() == Some(old) {
+                it.material = Some(new.to_string());
+            }
+        }
+    }
+
     pub(crate) fn settings_changed(&mut self) {
+        self.i18n.units = self.settings.general.units;
         self.save_settings();
         if self.canvas_mode == CanvasMode::Parts {
             self.rebuild_scene();
@@ -1770,7 +1810,24 @@ impl App {
                 .ok()
                 .filter(|v| v.is_finite())
         };
-        let v = num(&s);
+        // lengths are typed in the display unit and stored in mm
+        let units = self.settings.general.units;
+        let length = matches!(
+            field,
+            Field::SheetLen
+                | Field::SheetWid
+                | Field::Spacing
+                | Field::Edge
+                | Field::MatSpacing(_)
+                | Field::MatEdge(_)
+                | Field::SizeLen(_)
+                | Field::SizeWid(_)
+                | Field::JoinTol
+                | Field::GapClose
+                | Field::CurveTol
+                | Field::MatchTol
+        );
+        let v = num(&s).map(|x| if length { units.to_mm(x) } else { x });
         self.bufs.insert(field.clone(), s.clone());
         let mut settings_change = false;
         let mut cmd: Option<Command> = None;
@@ -1850,7 +1907,10 @@ impl App {
                 if !s.trim().is_empty()
                     && let Some(m) = self.settings.materials.get_mut(*i)
                 {
+                    let old = m.label();
                     m.name = s.trim().to_string();
+                    let new = m.label();
+                    self.material_renamed(&old, &new);
                     settings_change = true;
                 }
             }
@@ -1859,7 +1919,10 @@ impl App {
                     v.filter(|x| *x > 0.0 && *x <= 500.0),
                     self.settings.materials.get_mut(*i),
                 ) {
+                    let old = m.label();
                     m.thickness_mm = x;
+                    let new = m.label();
+                    self.material_renamed(&old, &new);
                     settings_change = true;
                 }
             }
@@ -1907,6 +1970,42 @@ impl App {
             Field::GapClose => {
                 if let Some(x) = v.filter(|x| *x >= 0.0 && *x <= 10.0) {
                     self.settings.import.gap_close_max_mm = x;
+                    settings_change = true;
+                }
+            }
+            Field::CurveTol => {
+                if let Some(x) = v.filter(|x| *x >= 0.001 && *x <= 1.0) {
+                    self.settings.import.curve_tolerance_mm = x;
+                    settings_change = true;
+                }
+            }
+            Field::MatchTol => {
+                if let Some(x) = v.filter(|x| *x >= 0.0 && *x <= 10.0) {
+                    self.settings.import.match_tolerance_mm = x;
+                    settings_change = true;
+                }
+            }
+            Field::QtyPattern => {
+                if nest_dxf::import::valid_quantity_pattern(&s) {
+                    self.settings.import.qty_pattern = s.clone();
+                    settings_change = true;
+                }
+            }
+            Field::RulePattern(i) => {
+                if let Some(r) = self.settings.import.layer_rules.get_mut(*i) {
+                    r.pattern = s.clone();
+                    settings_change = true;
+                }
+            }
+            Field::CacheMb => {
+                if let Some(x) = v.filter(|x| *x >= 16.0 && *x <= 16_384.0) {
+                    self.settings.perf.shape_cache_mb = x as u32;
+                    settings_change = true;
+                }
+            }
+            Field::Tolerance => {
+                if let Some(x) = v.filter(|x| *x >= 0.0 && *x <= 100.0) {
+                    self.settings.perf.tolerance_um = x as u32;
                     settings_change = true;
                 }
             }

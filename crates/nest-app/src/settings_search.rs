@@ -101,6 +101,24 @@ pub const ENTRIES: &[Entry] = &[
     e(Tab::General, "set-prompts", ""),
     e(Tab::General, "set-export-all", ""),
     e(Tab::General, "set-import-all", ""),
+    e(Tab::General, "set-units", "set-units-help"),
+    e(Tab::General, "set-decimals", ""),
+    adv(Tab::Nesting, "set-start-corner", "set-start-corner-help"),
+    adv(Tab::Nesting, "set-fill-direction", "set-fill-direction-help"),
+    adv(Tab::Nesting, "set-priority-first", "set-priority-first-help"),
+    adv(Tab::Nesting, "set-keep-core", "set-keep-core-help"),
+    adv(Tab::Nesting, "set-cache", "set-cache-help"),
+    e(Tab::Import, "set-default-units", "set-default-units-help"),
+    flagged(e(Tab::Import, "set-text-mark", "set-text-mark-help"), marking),
+    adv(Tab::Import, "set-hidden-layers", ""),
+    adv(Tab::Import, "set-auto-orient", "set-auto-orient-help"),
+    adv(Tab::Import, "set-curve-tol", "set-curve-tol-help"),
+    adv(Tab::Import, "set-match-tol", "set-match-tol-help"),
+    adv(Tab::Import, "set-qty-pattern", "set-qty-pattern-help"),
+    adv(Tab::Import, "set-layer-rules", "set-layer-rules-help"),
+    e(Tab::Export, "exp-overwrite", ""),
+    adv(Tab::Export, "set-tolerance", "set-tolerance-help"),
+    e(Tab::View, "set-thumbnails", ""),
     e(Tab::View, "view-ids", ""),
     e(Tab::View, "view-origin", ""),
     e(Tab::View, "view-margins", ""),
@@ -157,8 +175,8 @@ mod tests {
     /// A row added to the settings window must be searchable.
     #[test]
     fn every_setting_row_is_listed() {
-        let src = include_str!("dialogs.rs");
-        let re = regex::Regex::new(r#"setting_row\(\s*c,\s*c\.tr\("([a-z0-9-]+)"\)"#).unwrap();
+        let src = concat!(include_str!("dialogs.rs"), include_str!("settings_more.rs"));
+        let re = regex::Regex::new(r#"\.row\(\s*c,\s*"([a-z0-9-]+)""#).unwrap();
         for m in re.captures_iter(src) {
             assert!(
                 ENTRIES.iter().any(|x| x.label == &m[1]),

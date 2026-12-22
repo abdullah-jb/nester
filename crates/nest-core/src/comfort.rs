@@ -70,6 +70,9 @@ pub fn apply_to_job(app: &AppSettings, preset: &Preset, job: &mut Job) {
     set(&o, "nest.objective", &mut n.objective);
     set(&o, "nest.pair_clustering", &mut n.pair_clustering);
     set(&o, "nest.pair_min_qty", &mut n.pair_min_qty);
+    set(&o, "nest.start_corner", &mut n.start_corner);
+    set(&o, "nest.fill_direction", &mut n.fill_direction);
+    set(&o, "nest.priority_first", &mut n.priority_first);
     if let Some(v) = get::<String>(&o, "nest.last_sheet") {
         n.compact_last_sheet = v == "compact";
     }
@@ -84,6 +87,9 @@ pub fn apply_to_job(app: &AppSettings, preset: &Preset, job: &mut Job) {
     job.compact_last_sheet = n.compact_last_sheet;
     job.pair_clustering = n.pair_clustering;
     job.pair_min_qty = n.pair_min_qty;
+    job.start_corner = n.start_corner;
+    job.fill_direction = n.fill_direction;
+    job.priority_first = n.priority_first;
 }
 
 /// The first preset whose values the job has now (so a hand-changed job shows no preset).
@@ -117,7 +123,10 @@ pub fn job_overrides(job: &Job) -> Overrides {
     } else {
         "none"
     };
-    let values: [(&str, Value); 10] = [
+    let values: [(&str, Value); 13] = [
+        ("nest.start_corner", json!(job.start_corner)),
+        ("nest.fill_direction", json!(job.fill_direction)),
+        ("nest.priority_first", json!(job.priority_first)),
         ("nest.rotation", json!(job.rotation)),
         ("nest.rotation_custom_deg", json!(job.rotation_custom_deg)),
         ("nest.smart_angles", json!(job.smart_angles)),
@@ -226,5 +235,50 @@ mod tests {
         assert_eq!(settings_from_export(&app.to_json()).unwrap(), app);
         assert!(settings_from_export("{}").is_err());
         assert!(settings_from_export("nope").is_err());
+    }
+}
+
+#[cfg(test)]
+mod wired_settings {
+    use super::job_overrides;
+    use crate::project::Job;
+    use crate::settings::{AppSettings, FillChoice, LayerRuleSetting, OriginChoice};
+    use nest_dxf::options::Role;
+
+    #[test]
+    fn import_settings_reach_the_importer() {
+        let mut a = AppSettings::default();
+        assert_eq!(a.import_options(), nest_dxf::ImportOptions::default());
+        a.import.curve_tolerance_mm = 0.2;
+        a.import.include_hidden_layers = true;
+        a.import.layer_rules.insert(
+            0,
+            LayerRuleSetting {
+                pattern: "SCRAP*".into(),
+                role: "ignore".into(),
+            },
+        );
+        let o = a.import_options();
+        assert_eq!(o.curve_tolerance_mm, 0.2);
+        assert!(o.include_hidden_layers);
+        assert_eq!(o.layer_role("scrap-1"), Role::Ignore);
+    }
+
+    #[test]
+    fn run_settings_reach_the_engine_plan() {
+        let mut a = AppSettings::default();
+        a.nest.start_corner = OriginChoice::TopRight;
+        a.nest.fill_direction = FillChoice::Y;
+        a.perf.tolerance_um = 5;
+        a.perf.shape_cache_mb = 32;
+        let mut job = Job::new(&a);
+        assert_eq!(job.start_corner, OriginChoice::TopRight);
+        let plan = job.plan(&a);
+        assert_eq!(plan.opts.cache_bytes, 32 * 1024 * 1024);
+        job.priority_first = false;
+        assert_eq!(
+            job_overrides(&job).get("nest.priority_first"),
+            Some(&false.into())
+        );
     }
 }

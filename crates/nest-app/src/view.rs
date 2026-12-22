@@ -18,6 +18,7 @@ use iced::{Alignment, Element, Length, Padding};
 use nest_core::library::{Quality, SheetSize, fmt_num};
 use nest_core::project::GrainChoice;
 use nest_core::settings::{ColorBy, ObjectiveChoice, Rotation, UiMode};
+use nest_core::units::Units;
 
 /// A pick-list entry with a translated label.
 #[derive(Clone, Debug, PartialEq)]
@@ -68,6 +69,8 @@ impl App {
             i: &self.i18n,
             advanced: self.advanced(),
             tooltips: self.settings.general.tooltips,
+            units: self.settings.general.units,
+            decimals: self.settings.general.decimals,
         }
     }
 
@@ -307,13 +310,15 @@ impl App {
                 .settings
                 .sheet_sizes
                 .iter()
-                .map(|s| Choice(*s, s.label()))
+                .map(|s| Choice(*s, c.size(s.length_mm, s.width_mm)))
                 .collect();
-            let cur = Choice(self.doc.job.sheet, self.doc.job.sheet.label());
+            let sheet = self.doc.job.sheet;
+            let own = c.size(sheet.length_mm, sheet.width_mm);
+            let cur = Choice(sheet, own.clone());
             if !sizes.contains(&cur) {
                 sizes.push(Choice(
                     self.doc.job.sheet,
-                    format!("{} ({})", self.doc.job.sheet.label(), c.tr("custom")),
+                    format!("{own} ({})", c.tr("custom")),
                 ));
             }
             let sel = sizes.iter().find(|s| s.0 == self.doc.job.sheet).cloned();
@@ -326,14 +331,14 @@ impl App {
                 sheet_row = sheet_row
                     .push(num_input(
                         c,
-                        &self.buf(&Field::SheetLen, fmt_num(self.doc.job.sheet.length_mm)),
+                        &self.buf(&Field::SheetLen, c.num(self.doc.job.sheet.length_mm)),
                         64.0,
                         |s| Message::Edit(Field::SheetLen, s),
                     ))
                     .push(muted(c, "×"))
                     .push(num_input(
                         c,
-                        &self.buf(&Field::SheetWid, fmt_num(self.doc.job.sheet.width_mm)),
+                        &self.buf(&Field::SheetWid, c.num(self.doc.job.sheet.width_mm)),
                         64.0,
                         |s| Message::Edit(Field::SheetWid, s),
                     ));
@@ -386,35 +391,34 @@ impl App {
                 ));
                 rr = rr.push(muted(c, "°"));
             }
-            r = r.push(field(c, c.tr("qb-rotation"), rr));
+            let own = self.doc.job.rotation != self.settings.nest.rotation;
+            r = r.push(self.run_field(c, "qb-rotation", "rotation", own, rr));
         }
         if pinned("quality") {
             let qs: Vec<Choice<Quality>> = Quality::ALL
                 .iter()
                 .map(|q| Choice(*q, quality_label(c, *q)))
                 .collect();
-            r = r.push(field(
+            let own = self.doc.job.quality != self.settings.nest.quality;
+            let pick = styled_pick(
                 c,
-                c.tr("qb-quality"),
-                styled_pick(
-                    c,
-                    qs,
-                    Some(Choice(
-                        self.doc.job.quality,
-                        quality_label(c, self.doc.job.quality),
-                    )),
-                    |q: Choice<Quality>| Message::Quality(q.0),
-                )
-                .width(150),
-            ));
+                qs,
+                Some(Choice(
+                    self.doc.job.quality,
+                    quality_label(c, self.doc.job.quality),
+                )),
+                |q: Choice<Quality>| Message::Quality(q.0),
+            )
+            .width(150);
+            r = r.push(self.run_field(c, "qb-quality", "quality", own, pick));
         }
         if pinned("spacing") {
             let (sp, _) = self.doc.job.margins_for(&mat);
             let mut fr = row![
-                num_input(c, &self.buf(&Field::Spacing, fmt_num(sp)), 56.0, |s| {
+                num_input(c, &self.buf(&Field::Spacing, c.num(sp)), 68.0, |s| {
                     Message::Edit(Field::Spacing, s)
                 }),
-                muted(c, "mm")
+                muted(c, c.tr("unit-now"))
             ]
             .spacing(4)
             .align_y(Alignment::Center);
@@ -436,10 +440,10 @@ impl App {
         if pinned("edge") {
             let (_, ed) = self.doc.job.margins_for(&mat);
             let mut fr = row![
-                num_input(c, &self.buf(&Field::Edge, fmt_num(ed)), 56.0, |s| {
+                num_input(c, &self.buf(&Field::Edge, c.num(ed)), 68.0, |s| {
                     Message::Edit(Field::Edge, s)
                 }),
-                muted(c, "mm")
+                muted(c, c.tr("unit-now"))
             ]
             .spacing(4)
             .align_y(Alignment::Center);
@@ -463,20 +467,18 @@ impl App {
                 .iter()
                 .map(|o| Choice(*o, objective_label(c, *o)))
                 .collect();
-            r = r.push(field(
+            let own = self.doc.job.objective != self.settings.nest.objective;
+            let pick = styled_pick(
                 c,
-                c.tr("qb-objective"),
-                styled_pick(
-                    c,
-                    os,
-                    Some(Choice(
-                        self.doc.job.objective,
-                        objective_label(c, self.doc.job.objective),
-                    )),
-                    |o: Choice<ObjectiveChoice>| Message::Objective(o.0),
-                )
-                .width(170),
-            ));
+                os,
+                Some(Choice(
+                    self.doc.job.objective,
+                    objective_label(c, self.doc.job.objective),
+                )),
+                |o: Choice<ObjectiveChoice>| Message::Objective(o.0),
+            )
+            .width(170);
+            r = r.push(self.run_field(c, "qb-objective", "objective", own, pick));
         }
         if adv {
             let toggles = row![
@@ -514,6 +516,35 @@ impl App {
         .width(Length::Fill)
         .style(theme::bar(t))
         .into()
+    }
+
+    /// A quick-bar run setting: when the job differs from the App default, the label says so and a
+    /// button puts it back.
+    fn run_field<'a>(
+        &'a self,
+        c: Ctx<'a>,
+        label: &str,
+        key: &'static str,
+        own: bool,
+        control: impl Into<Element<'a, Message>>,
+    ) -> Element<'a, Message> {
+        if !own {
+            return field(c, c.tr(label), control);
+        }
+        let reset = mini_button(
+            c,
+            icons::REFRESH_CW,
+            Message::Comfort(crate::comfort_ui::Msg::ResetJob(key)),
+            c.t.accent,
+            c.tr("tip-reset-default"),
+        );
+        field(
+            c,
+            format!("{} · {}", c.tr(label), c.tr("prov-job")),
+            row![control.into(), reset]
+                .spacing(4)
+                .align_y(Alignment::Center),
+        )
     }
 
     /// Label with the provenance of a material value ("from material" / "set for this job").
@@ -632,7 +663,8 @@ impl App {
         } else {
             self.selected == Some(uid)
         };
-        let thumb: Element<'a, Message> = match self.geo.get(idx) {
+        let thumbs = self.settings.perf.thumbnails;
+        let thumb: Element<'a, Message> = match self.geo.get(idx).filter(|_| thumbs) {
             Some(g) => canvas(Thumb {
                 geo: g.clone(),
                 color: if it.skip {
@@ -648,7 +680,7 @@ impl App {
             None => Space::new().width(44).height(44).into(),
         };
         let m = &it.metrics;
-        let mut info = format!("{:.0} × {:.0} mm", m.width, m.height);
+        let mut info = format!("{} {}", c.size(m.width, m.height), c.tr("unit-now"));
         if m.holes > 0 {
             info.push_str(&format!(" · {}", c.i.ta("holes", &[("n", m.holes.into())])));
         }
@@ -888,8 +920,8 @@ impl App {
             c.i.ta(
                 "item-facts",
                 &[
-                    ("area", format!("{:.0}", m.net_area).into()),
-                    ("cut", format!("{:.0}", m.cut_length).into()),
+                    ("area", c.len_area(m.net_area).into()),
+                    ("cut", c.len(m.cut_length).into()),
                     ("pierces", m.pierces.into()),
                     ("file", it.source.clone().into()),
                 ],
@@ -914,7 +946,9 @@ impl App {
             sheet: c.tr("cv-sheet"),
             used: c.tr("cv-used"),
             remnant: c.tr("cv-remnant"),
-            mm: c.tr("units-mm"),
+            unit: c.tr("unit-now"),
+            units: c.units,
+            decimals: c.decimals,
             angle: c.tr("cv-angle"),
             mirrored: c.tr("cv-mirrored"),
             size: c.tr("cv-size"),
@@ -1211,9 +1245,13 @@ impl App {
                 "rp-job-line",
                 &[
                     ("material", mat.label().into()),
-                    ("sheet", self.doc.job.sheet.label().into()),
-                    ("spacing", fmt_num(sp).into()),
-                    ("edge", fmt_num(ed).into()),
+                    (
+                        "sheet",
+                        c.size(self.doc.job.sheet.length_mm, self.doc.job.sheet.width_mm)
+                            .into(),
+                    ),
+                    ("spacing", c.len(sp).into()),
+                    ("edge", c.len(ed).into()),
                 ],
             ),
         ));
@@ -1307,12 +1345,23 @@ impl App {
                         )
                     });
                 col = col.push(row![
-                    metric(c, format!("{:.1} m", stats.0 / 1000.0), c.tr("rp-cut")),
+                    metric(
+                        c,
+                        match c.units {
+                            Units::Mm => format!("{:.1} m", stats.0 / 1000.0),
+                            Units::Inch => format!("{:.1} ft", stats.0 / 304.8),
+                        },
+                        c.tr("rp-cut")
+                    ),
                     metric(c, stats.2.to_string(), c.tr("rp-pierces")),
                 ]);
                 col = col.push(row![
                     metric(c, format!("{:.0} kg", r.weight), c.tr("rp-weight")),
-                    metric(c, format!("{:.0} mm", stats.1), c.tr("rp-last-length")),
+                    metric(
+                        c,
+                        format!("{} {}", c.len(stats.1), c.tr("unit-now")),
+                        c.tr("rp-last-length")
+                    ),
                 ]);
                 col = col.push(muted(
                     c,
@@ -1436,10 +1485,7 @@ impl App {
                                 c,
                                 c.i.ta(
                                     "rp-remnant",
-                                    &[
-                                        ("l", format!("{l:.0}").into()),
-                                        ("w", format!("{w:.0}").into()),
-                                    ],
+                                    &[("l", c.len(l).into()), ("w", c.len(w).into())],
                                 ),
                             ));
                         }

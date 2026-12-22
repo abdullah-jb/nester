@@ -116,6 +116,12 @@ pub fn file_stem(name: &str) -> &str {
     }
 }
 
+/// Whether a text can be used as `import.qty_pattern`.
+pub fn valid_quantity_pattern(pattern: &str) -> bool {
+    // the first capture group is the quantity
+    regex::Regex::new(pattern).is_ok_and(|r| r.captures_len() > 1)
+}
+
 /// Quantity from a file stem with a regex (first capture group). `None` when the pattern is invalid or
 /// does not match, or the number is 0 or absurd.
 pub fn quantity_from_stem(stem: &str, pattern: &str) -> Option<u32> {

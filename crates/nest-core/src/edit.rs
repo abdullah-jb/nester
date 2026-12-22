@@ -748,6 +748,7 @@ impl Editor {
                 mirror: poses[k].1,
             },
             locked: false,
+            filler: false,
             children: Vec::new(),
         });
         Ok(self.finish(out))
