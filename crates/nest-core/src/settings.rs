@@ -356,9 +356,36 @@ pub enum OriginChoice {
 pub enum ColorBy {
     /// One colour per part.
     #[default]
+    #[serde(alias = "order")] // order batching is v2
     Item,
+    /// By the cut state of the sheet: cut or still pending.
+    Status,
     /// Single colour.
     Mono,
+}
+
+/// `view.render_quality`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RenderQuality {
+    /// Less detail when the layout is large.
+    #[default]
+    Auto,
+    /// Full detail.
+    High,
+    /// For slow computers.
+    Low,
+}
+
+/// `view.gpu`.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GpuChoice {
+    /// Use the graphics card when it works.
+    #[default]
+    Auto,
+    /// Draw with the processor.
+    Off,
 }
 
 /// Feature flags (PLAN §4.3). Off = absent (R1); turning a flag off never deletes data (R2).
@@ -679,6 +706,10 @@ pub struct ViewSettings {
     pub show_margins: bool,
     /// `view.show_spacing_halo`.
     pub show_spacing_halo: bool,
+    /// `view.render_quality`.
+    pub render_quality: RenderQuality,
+    /// `view.gpu`.
+    pub gpu: GpuChoice,
 }
 
 impl Default for ViewSettings {
@@ -689,6 +720,8 @@ impl Default for ViewSettings {
             show_machine_origin: true,
             show_margins: true,
             show_spacing_halo: false,
+            render_quality: RenderQuality::Auto,
+            gpu: GpuChoice::Auto,
         }
     }
 }

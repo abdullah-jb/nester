@@ -2,7 +2,7 @@
 //! Drawn with Iced's canvas, which runs on the GPU (wgpu) and on the CPU fallback (tiny-skia) alike.
 
 use crate::editing::Measure;
-use crate::scene::{Camera, ItemGeo, Scene};
+use crate::scene::{Camera, ItemGeo, Scene, ScenePart};
 use crate::theme::{self, Tokens};
 use iced::alignment::Vertical;
 use iced::keyboard;
@@ -10,6 +10,7 @@ use iced::mouse::{self, Cursor};
 use iced::widget::canvas::{self, Action, Cache, Event, Frame, Geometry, Path, Stroke, Text};
 use iced::widget::text::{Alignment as TextAlign, Shaping};
 use iced::{Color, Pixels, Point, Rectangle, Renderer, Size, Theme};
+use nest_core::settings::RenderQuality;
 use nest_core::units::{Units, fmt_number};
 use nest_geom::orig::BBox;
 use nest_geom::{Affine2, P2};
@@ -98,6 +99,21 @@ pub struct Display {
     /// Half the spacing around every part, so touching halos mean minimum distance.
     pub show_halo: bool,
     pub mono: bool,
+    /// Colour by the cut state of the sheet.
+    pub status: bool,
+    pub quality: RenderQuality,
+}
+
+/// What is left out to keep drawing fast: (smallest part drawn as an outline, smallest part with
+/// its marking, outlines around parts), in pixels.
+fn detail(q: RenderQuality, parts: usize) -> (f64, f64, bool) {
+    match q {
+        RenderQuality::High => (1.0, 10.0, true),
+        RenderQuality::Low => (12.0, f64::INFINITY, false),
+        // large layouts: coarser boxes and no marking until zoomed well in
+        RenderQuality::Auto if parts > 3000 => (8.0, 80.0, true),
+        RenderQuality::Auto => (4.0, 40.0, true),
+    }
 }
 
 /// The canvas program.
@@ -112,6 +128,8 @@ pub struct SheetCanvas<'a> {
     pub display: Display,
     pub selected: Option<usize>,
     pub labels: CanvasLabels,
+    /// Which sheets are cut (by sheet number).
+    pub cut: Vec<bool>,
     /// Set when the sheets can be edited.
     pub edit: Option<EditView>,
 }
@@ -190,10 +208,19 @@ impl SheetCanvas<'_> {
         self.tokens.dark.hash(&mut h);
         self.display.hash(&mut h);
         self.selected.hash(&mut h);
+        self.cut.hash(&mut h);
         h.finish()
     }
 
-    fn color(&self, item: usize) -> Color {
+    fn color(&self, part: &ScenePart) -> Color {
+        if self.display.status && part.sheet.is_some() {
+            let cut = part.sheet.and_then(|s| self.cut.get(s)) == Some(&true);
+            return if cut {
+                self.tokens.success
+            } else {
+                self.tokens.accent
+            };
+        }
         if self.display.mono {
             if self.tokens.dark {
                 Color::from_rgb8(0x8F, 0xA3, 0xBF)
@@ -201,7 +228,7 @@ impl SheetCanvas<'_> {
                 Color::from_rgb8(0x6B, 0x7F, 0x99)
             }
         } else {
-            theme::part_color(item)
+            theme::part_color(part.item)
         }
     }
 
@@ -327,11 +354,7 @@ impl SheetCanvas<'_> {
                 if self.display.show_halo {
                     self.draw_halo(frame, i, &path);
                 }
-                let base = self
-                    .scene
-                    .parts
-                    .get(i)
-                    .map_or(t.accent, |p| self.color(p.item));
+                let base = self.scene.parts.get(i).map_or(t.accent, |p| self.color(p));
                 let fill = if bad { t.danger } else { base };
                 frame.fill(
                     &path,
@@ -574,15 +597,16 @@ impl SheetCanvas<'_> {
             }
         }
         // parts
+        let (box_px, marks_px, outlines) = detail(self.display.quality, self.scene.parts.len());
         for (idx, sp) in self.scene.parts.iter().enumerate() {
             if !sp.bbox.intersects(&view) {
                 continue;
             }
-            let base = self.color(sp.item);
+            let base = self.color(sp);
             let fill = theme::with_alpha(base, if t.dark { 0.78 } else { 0.85 });
             let edge = theme::mix(base, Color::BLACK, if t.dark { 0.45 } else { 0.35 });
             let px = sp.bbox.width().max(sp.bbox.height()) * cam.zoom;
-            if px < 4.0 {
+            if px < box_px {
                 // level of detail: tiny parts as boxes
                 let tl = cam.to_screen(P2::new(sp.bbox.min.x, sp.bbox.max.y), w, h);
                 let br = cam.to_screen(P2::new(sp.bbox.max.x, sp.bbox.min.y), w, h);
@@ -601,10 +625,12 @@ impl SheetCanvas<'_> {
                         rule: canvas::fill::Rule::EvenOdd,
                     },
                 );
-                frame.stroke(&path, Stroke::default().with_color(edge).with_width(1.0));
+                if outlines {
+                    frame.stroke(&path, Stroke::default().with_color(edge).with_width(1.0));
+                }
             }
             // marking paths
-            if px > 40.0
+            if px > marks_px
                 && let Some(g) = self.geo.get(sp.item)
             {
                 for m in &g.marks {

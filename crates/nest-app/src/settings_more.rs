@@ -15,7 +15,8 @@ use iced::{Alignment, Element, Length};
 use nest_core::commands::Command;
 use nest_core::project::Job;
 use nest_core::settings::{
-    AppSettings, AutoMode, FillChoice, LayerRuleSetting, OriginChoice, OverwriteChoice,
+    AppSettings, AutoMode, FillChoice, GpuChoice, LayerRuleSetting, OriginChoice, OverwriteChoice,
+    RenderQuality,
 };
 use nest_core::units::Units;
 
@@ -26,6 +27,8 @@ pub enum Change {
     Decimals(u8),
     Autosave(u32),
     RestoreWork(AutoMode),
+    Quality(RenderQuality),
+    Gpu(GpuChoice),
     DefaultUnits(Units),
     Overwrite(OverwriteChoice),
     StartCorner(OriginChoice),
@@ -110,6 +113,8 @@ pub fn reset_row(label: &str, s: &mut AppSettings, d: &AppSettings) -> bool {
         "view-margins" => view.show_margins,
         "view-halo" => view.show_spacing_halo,
         "view-color" => view.color_by,
+        "view-quality" => view.render_quality,
+        "view-gpu" => view.gpu,
         "feat-mirror" => features.mirror,
         "feat-grain" => features.grain,
         "feat-marking" => features.marking,
@@ -183,6 +188,8 @@ impl App {
             Change::Decimals(d) => self.settings.general.decimals = d,
             Change::Autosave(n) => self.settings.general.autosave_interval_s = n,
             Change::RestoreWork(m) => self.settings.general.restore_work = m,
+            Change::Quality(q) => self.settings.view.render_quality = q,
+            Change::Gpu(g) => self.settings.view.gpu = g,
             Change::DefaultUnits(u) => self.settings.import.default_units = u,
             Change::Overwrite(o) => self.settings.export.overwrite = o,
             Change::StartCorner(v) => self.run_setting(|s, j| {

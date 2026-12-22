@@ -986,7 +986,15 @@ impl App {
                 show_margins: self.settings.view.show_margins,
                 show_halo: self.settings.view.show_spacing_halo,
                 mono: self.settings.view.color_by == ColorBy::Mono,
+                status: self.settings.view.color_by == ColorBy::Status,
+                quality: self.settings.view.render_quality,
             },
+            cut: self
+                .lib
+                .sheet_status
+                .iter()
+                .map(|s| *s == nest_core::model::SheetStatus::Cut)
+                .collect(),
             selected: self.canvas_selected(),
             labels,
             edit: self.edit_view(),

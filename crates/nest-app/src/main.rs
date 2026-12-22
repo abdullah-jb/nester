@@ -30,9 +30,44 @@ mod widgets;
 mod wizard;
 
 use app::App;
+use nest_core::settings::{AppSettings, GpuChoice, RenderQuality};
 
-fn main() -> iced::Result {
-    let (w, h) = persist::load().0.layout.window;
+/// `view.gpu = off`: the renderer is chosen from the environment when the program starts, and safe
+/// code cannot change its own environment, so run once more with the variable set. `None`: nothing
+/// to do (or it could not start), carry on in this process.
+fn restart_on_processor(gpu: GpuChoice) -> Option<std::process::ExitCode> {
+    const BACKEND: &str = "ICED_BACKEND";
+    if gpu != GpuChoice::Off || std::env::var_os(BACKEND).is_some() {
+        return None;
+    }
+    let status = std::process::Command::new(std::env::current_exe().ok()?)
+        .args(std::env::args_os().skip(1))
+        .env(BACKEND, "tiny-skia")
+        .status()
+        .ok()?;
+    Some(if status.success() {
+        std::process::ExitCode::SUCCESS
+    } else {
+        std::process::ExitCode::FAILURE
+    })
+}
+
+fn main() -> std::process::ExitCode {
+    let settings = persist::load().0;
+    if let Some(code) = restart_on_processor(settings.view.gpu) {
+        return code;
+    }
+    match run(&settings) {
+        Ok(()) => std::process::ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("{e}"); // i18n-ok: startup failure, no window to show it in
+            std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(settings: &AppSettings) -> iced::Result {
+    let (w, h) = settings.layout.window;
     iced::application(App::new, App::update, App::view)
         .title(App::title)
         .theme(App::theme)
@@ -48,7 +83,7 @@ fn main() -> iced::Result {
             icon: icon::window_icon(),
             ..iced::window::Settings::default()
         })
-        .antialiasing(true)
+        .antialiasing(settings.view.render_quality != RenderQuality::Low)
         .exit_on_close_request(false)
         .run()
 }
