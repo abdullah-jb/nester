@@ -55,10 +55,11 @@ pub fn styled_pick<'a, T: Clone + PartialEq + std::fmt::Display + 'a>(
     selected: Option<T>,
     on: impl Fn(T) -> Message + 'a,
 ) -> pick_list::PickList<'a, T, Vec<T>, T, Message> {
+    let style = theme::pick(c.t, selected.as_ref());
     pick_list(options, selected, on)
         .text_size(theme::FONT_M)
         .padding([5, 10])
-        .style(theme::pick(c.t))
+        .style(style)
         .menu_style(theme::menu(c.t))
 }
 
@@ -837,24 +838,24 @@ impl App {
                 field(
                     c,
                     c.tr("item-rotation"),
-                    pick_list(rots, cur_rot, move |r: Choice<Option<Rotation>>| {
+                    pick_list(rots, cur_rot.clone(), move |r: Choice<Option<Rotation>>| {
                         Message::ItemRotation(uid, r.0)
                     })
                     .text_size(theme::FONT_S)
                     .padding([4, 8])
-                    .style(theme::pick(t))
+                    .style(theme::pick(t, cur_rot.as_ref()))
                     .menu_style(theme::menu(t))
                     .width(Length::Fill)
                 ),
                 field(
                     c,
                     c.tr("item-material"),
-                    pick_list(mats, cur_mat, move |m: Choice<Option<String>>| {
+                    pick_list(mats, cur_mat.clone(), move |m: Choice<Option<String>>| {
                         Message::ItemMaterial(uid, m.0)
                     })
                     .text_size(theme::FONT_S)
                     .padding([4, 8])
-                    .style(theme::pick(t))
+                    .style(theme::pick(t, cur_mat.as_ref()))
                     .menu_style(theme::menu(t))
                     .width(Length::Fill)
                 ),
@@ -893,12 +894,12 @@ impl App {
             second = second.push(field(
                 c,
                 c.tr("item-grain"),
-                pick_list(gs, cur, move |g: Choice<GrainChoice>| {
+                pick_list(gs, cur.clone(), move |g: Choice<GrainChoice>| {
                     Message::ItemGrain(uid, g.0)
                 })
                 .text_size(theme::FONT_S)
                 .padding([4, 8])
-                .style(theme::pick(t))
+                .style(theme::pick(t, cur.as_ref()))
                 .menu_style(theme::menu(t)),
             ));
         }

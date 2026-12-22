@@ -228,7 +228,7 @@ impl App {
                 .placeholder("…") // i18n-ok: symbol
                 .text_size(theme::FONT_S)
                 .padding([4, 8])
-                .style(theme::pick(t))
+                .style(theme::pick(t, None::<&String>))
                 .menu_style(theme::menu(t))
                 .width(Length::Fill)
             ),
@@ -241,7 +241,7 @@ impl App {
                 .placeholder("…") // i18n-ok: symbol
                 .text_size(theme::FONT_S)
                 .padding([4, 8])
-                .style(theme::pick(t))
+                .style(theme::pick(t, None::<&String>))
                 .menu_style(theme::menu(t))
                 .width(Length::Fill)
             ),
@@ -268,7 +268,7 @@ impl App {
                 .placeholder("…") // i18n-ok: symbol
                 .text_size(theme::FONT_S)
                 .padding([4, 8])
-                .style(theme::pick(t))
+                .style(theme::pick(t, None::<&String>))
                 .menu_style(theme::menu(t)),
             ));
         }
