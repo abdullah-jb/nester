@@ -404,6 +404,43 @@ impl Default for ExportSettings {
     }
 }
 
+/// `edit.*` (manual editing on the sheets).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct EditSettings {
+    /// `edit.auto_compact`.
+    pub auto_compact: AutoMode,
+    /// `edit.live_collision`.
+    pub live_collision: bool,
+    /// `edit.snap`.
+    pub snap: bool,
+    /// `edit.snap_distance_px`.
+    pub snap_distance_px: u32,
+    /// `edit.magnetic_drop`.
+    pub magnetic_drop: bool,
+    /// `edit.nudge_mm`.
+    pub nudge_mm: f64,
+    /// `edit.rotate_step_deg`.
+    pub rotate_step_deg: f64,
+    /// `edit.respect_rotation_rules`.
+    pub respect_rotation_rules: bool,
+}
+
+impl Default for EditSettings {
+    fn default() -> Self {
+        EditSettings {
+            auto_compact: AutoMode::Off,
+            live_collision: true,
+            snap: true,
+            snap_distance_px: 8,
+            magnetic_drop: true,
+            nudge_mm: 1.0,
+            rotate_step_deg: 90.0,
+            respect_rotation_rules: true,
+        }
+    }
+}
+
 /// `view.*`.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -448,6 +485,8 @@ pub struct AppSettings {
     pub export: ExportSettings,
     /// `view.*`.
     pub view: ViewSettings,
+    /// `edit.*`.
+    pub edit: EditSettings,
     /// Materials (editable list).
     pub materials: Vec<Material>,
     /// Label of the default material.
@@ -460,6 +499,8 @@ pub struct AppSettings {
     pub quick_bar: Vec<String>,
     /// Recent files and folders (newest first).
     pub recent: Vec<String>,
+    /// Column mapping to reuse when pasting from a spreadsheet ("don't ask again", R4).
+    pub paste_mapping: Option<crate::paste::Mapping>,
     /// Remembered window and panel layout.
     pub layout: Layout,
     /// Keys this version does not know (kept, R2 / §4.2).
@@ -519,6 +560,7 @@ impl Default for AppSettings {
             nest: NestSettings::default(),
             export: ExportSettings::default(),
             view: ViewSettings::default(),
+            edit: EditSettings::default(),
             materials,
             default_material,
             sheet_sizes,
@@ -531,6 +573,7 @@ impl Default for AppSettings {
                 .map(String::from)
                 .collect(),
             recent: Vec::new(),
+            paste_mapping: None,
             layout: Layout::default(),
             unknown: serde_json::Map::new(),
         }
@@ -559,6 +602,14 @@ impl AppSettings {
         }
         g.ui_scale = g.ui_scale.clamp(0.8, 2.0);
         g.decimals = g.decimals.min(4);
+        let e = &mut self.edit;
+        if !(0.001..=1000.0).contains(&e.nudge_mm) {
+            e.nudge_mm = 1.0;
+        }
+        if !(0.001..=360.0).contains(&e.rotate_step_deg) {
+            e.rotate_step_deg = 90.0;
+        }
+        e.snap_distance_px = e.snap_distance_px.min(100);
         if self.materials.is_empty() {
             self.materials = default_materials();
         }

@@ -189,20 +189,18 @@ toast-no-dxf = ما لقيت ملفات DXF هناك.
 toast-nothing-to-nest = ما في إشي للتعشيق. استورد قطع أول.
 toast-nest-done = خلص: { $sheets } صفائح، استغلال { $util } %.
 toast-paste-none = ولا سطر من اللي لصقته طابق اسم قطعة. انسخ عمودين من Excel: اسم القطعة والكمية.
-toast-paste-qty =
-    تم تعديل { $n } { $n ->
-        [one] كمية
-       *[other] كميات
-    }{ $missed ->
-        [0] .
-       *[other] ، و{ $missed } سطر ما طابق.
-    }
+toast-paste-qty = القطع المعدّلة: { $n }{ $missed ->
+    [0] .
+   *[other] ؛ أسطر غير مطابقة: { $missed }.
+}
 toast-improve-none = ما لقيت نتيجة أحسن. النتيجة الحالية باقية.
 toast-nest-failed = التعشيق ما قدر يبلش: { $e }
 toast-invalid = الفحص الدقيق لقى { $n } مشاكل. التصدير ممنوع لحد ما تنحل.
 toast-exported = انصدّر { $n } ملف صفائح على { $folder }.
 toast-export-failed = التصدير فشل: { $e }
 toast-settings-broken = ملف الإعدادات ما انقرأ ({ $e }). استعملت الافتراضي، والملف القديم محفوظ باسم settings.broken.json.
+toast-library = ما قدرنا نفتح المكتبة: { $e }
+toast-task-failed = فشلت مهمة بالخلفية: { $e }
 toast-settings-save = ما قدرت أحفظ الإعدادات: { $e }
 
 ## نافذة الاستيراد
@@ -394,4 +392,75 @@ item-name = الاسم
 sc-mode = تبديل بين البسيط والمتقدم
 sc-help = هاي القائمة
 sc-mouse-keys = الماوس
-sc-mouse = اسحب للتحريك، العجلة للتكبير عند المؤشر، واضغط على قطعة لتحديدها.
+sc-mouse = العجلة تكبّر عند المؤشر، السحب بالزر الأوسط (أو Space مع السحب) يحرك العرض، الضغط يحدد، والسحب يحرك قطعة أو يرسم مربع تحديد.
+
+## Manual editing
+edit-no-selection = اختر قطعة أولاً
+edit-locked = القطعة مقفلة
+edit-not-allowed = هذا الدوران غير مسموح لهذه القطعة (اضغط Alt لتجاوز القاعدة)
+edit-no-room = لا يوجد مكان فارغ لها
+edit-other-material = لا يمكن نقل القطعة إلى صفيحة من مادة أخرى
+edit-swap-two = اختر قطعتين بالضبط للتبديل
+edit-failed = فشل التعديل
+ed-title = تعديل الصفائح
+ed-hint = اضغط على قطعة، أو ارسم مربعاً حول عدة قطع. اسحب للتحريك.
+ed-pose = x {$x}  ·  y {$y}  ·  {$a}°
+ed-gap = المسافة بينهما: {$d} مم
+ed-rotate-ccw = تدوير (R)
+ed-rotate-cw = تدوير عكسي
+ed-rotate-by = تدوير بزاوية °
+ed-lock = قفل (L)
+ed-remove = إزالة (Del)
+ed-mirror = عكس (M)
+ed-swap = تبديل (S)
+ed-renest-selection = إعادة ترتيب المحدد
+ed-sheet = الصفيحة {$n}
+ed-compact = ضغط (C)
+ed-renest-sheet = إعادة ترتيب الصفيحة
+ed-lock-sheet = قفل الصفيحة
+ed-unlock-sheet = فك قفل الصفيحة
+ed-add-sheet = إضافة صفيحة
+ed-renest = إعادة ترتيب غير المقفل
+ed-measure = قياس (D)
+ed-move-to = نقل إلى صفيحة
+ed-place = ضعها
+ed-options = خيارات التعديل
+ed-history = السجل
+ed-compact-ask = ضغط الصفيحة؟
+ed-yes = نعم
+ed-no = لا
+ed-never = لا تسأل مرة أخرى
+ed-auto-off = متوقف
+ed-auto-ask = اسأل
+ed-auto-auto = تلقائي
+sc-nudge = تحريك القطع المحددة (Shift ×10، Ctrl ÷10)
+sc-push = دفع حتى التلامس
+sc-rotate = تدوير
+sc-mirror-lock-swap = عكس، قفل، تبديل
+sc-compact = ضغط الصفيحة
+sc-renest = إعادة ترتيب غير المقفل
+sc-select-all = تحديد كل قطع الصفيحة
+sc-measure = قياس
+sc-zoom-selection = تكبير على المحدد
+sc-alt = مع السحب: بدون التقاط ولا فحص تصادم
+
+
+## Paste from a spreadsheet
+paste-title = لصق من جدول
+paste-help = حدّد شو في بكل عمود. الأسطر بتنربط بالقطع حسب الاسم.
+paste-header = السطر الأول عناوين
+paste-remember = لا تسألني مرة تانية للصق بنفس الأعمدة
+paste-matches = أسطر مطابقة: { $n }. غير مطابقة: { $missed }.
+paste-apply = تطبيق
+col-ignore = غير مستخدم
+col-name = اسم القطعة
+col-qty = الكمية
+col-priority = الأولوية
+col-material = المادة
+
+## Batch edit
+batch-selected = القطع المحددة: { $n }
+batch-apply = طبّق على القطع المحددة
+batch-all = الكل
+batch-clear = إلغاء التحديد
+batch-help = ‏Ctrl+نقرة بتضيف قطعة، وShift+نقرة بتحدد مجموعة متتالية.

@@ -6,11 +6,13 @@
 
 pub mod commands;
 pub mod crash;
+pub mod edit;
 pub mod i18n;
 pub mod job;
 pub mod layers;
 pub mod library;
 pub mod model;
+pub mod paste;
 pub mod project;
 pub mod recovery;
 pub mod settings;

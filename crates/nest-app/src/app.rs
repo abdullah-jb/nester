@@ -1,27 +1,32 @@
 //! Application state, messages and update logic.
 
+use crate::batch::BatchMsg;
 use crate::i18n::I18n;
 use crate::importer::{ImportFile, ImportMsg, ImportSession};
+use crate::paste_dialog::{PasteMsg, PasteState};
 use crate::persist;
 use crate::scene::{Camera, ItemGeo, Scene};
 use crate::sheet_canvas::{CanvasCache, CanvasMsg};
 use crate::theme::{self, Tokens};
 use iced::keyboard::{self, Key, key::Named};
 use iced::{Size, Subscription, Task};
+use nest_core::commands::{Command, Doc, History, ItemEdit, align_solution};
 use nest_core::library::{Material, Quality, SheetSize};
 use nest_core::project::{ExportOptions, GrainChoice, Job, JobItem, NestPlan, placed_counts};
+use nest_core::recovery::AppPaths;
 use nest_core::settings::{
     AppSettings, AutoMode, Language, ObjectiveChoice, Rotation, ThemeChoice, UiMode,
 };
+use nest_core::tasks::{TaskCtx, TaskId, TaskManager, TaskResult};
 use nest_engine::engine::{EngineEvent, Summary};
 use nest_engine::optimize::CancelToken;
 use nest_engine::problem::UnplacedReason;
 use nest_engine::solution::Solution;
 use nest_engine::validate::ValidationReport;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, TryRecvError};
 use std::time::{Duration, Instant};
 
 /// Numeric and text fields that keep what the user typed until it parses.
@@ -43,6 +48,8 @@ pub enum Field {
     JobName,
     Customer,
     Filter,
+    BatchQty,
+    BatchPriority,
     MatName(usize),
     MatThk(usize),
     MatDensity(usize),
@@ -105,6 +112,7 @@ pub enum Modal {
     Settings(Tab),
     Export,
     Shortcuts,
+    Paste,
 }
 
 /// What the canvas shows.
@@ -148,8 +156,9 @@ pub enum Message {
     ItemMaterial(u64, Option<String>),
     ItemGrain(u64, GrainChoice),
     ClearJob,
-    PasteQty,
-    PastedQty(Option<String>),
+    Paste(PasteMsg),
+    Batch(BatchMsg),
+    Modifiers(keyboard::Modifiers),
     // fields
     Edit(Field, String),
     // quick bar / job settings
@@ -169,6 +178,7 @@ pub enum Message {
     ApplyFix(Fix),
     // canvas
     Canvas(CanvasMsg),
+    Editing(crate::editing_ui::EditMsg),
     CanvasMode(CanvasMode),
     FitAll,
     ShowSheet(usize),
@@ -223,9 +233,23 @@ pub enum Bg {
     Exported(Result<Vec<PathBuf>, String>, PathBuf),
 }
 
+/// What a background task is doing (to clean up if it fails).
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum BgKind {
+    Import(usize),
+    Validate,
+    Export,
+}
+
+struct BgTask {
+    id: TaskId,
+    kind: BgKind,
+    rx: crossbeam_channel::Receiver<TaskResult<Bg>>,
+}
+
 /// The nesting run in progress.
 pub struct Running {
-    rx: Receiver<EngineEvent>,
+    pub rx: Receiver<EngineEvent>,
     pub cancel: CancelToken,
     pub started: Instant,
     pub limit: Option<Duration>,
@@ -234,9 +258,11 @@ pub struct Running {
     /// Improve: the result to beat.
     pub base: Option<Arc<Solution>>,
     pub improve: bool,
-    last_scene: Instant,
-    pending: Option<Arc<Solution>>,
-    ctx: Arc<RunCtx>,
+    pub last_scene: Instant,
+    pub pending: Option<Arc<Solution>>,
+    pub ctx: Arc<RunCtx>,
+    /// Partial re-nest: the layout whose kept and locked parts must survive.
+    pub keep: Option<(Arc<nest_core::edit::Editor>, Arc<Solution>)>,
 }
 
 /// Frozen inputs of a run (R8): plan, item ids, names and outlines at the time Nest was pressed.
@@ -246,6 +272,57 @@ pub struct RunCtx {
     pub names: Vec<String>,
     pub geo: Vec<Arc<ItemGeo>>,
     pub job: Job,
+}
+
+impl RunCtx {
+    /// The inputs of a run of today's job (for a partial re-nest).
+    pub fn current(&self, job: &Job, settings: &AppSettings, geo: &[Arc<ItemGeo>]) -> RunCtx {
+        RunCtx {
+            plan: job.plan(settings),
+            uids: job.items.iter().map(|i| i.uid).collect(),
+            names: job.items.iter().map(|i| i.name.clone()).collect(),
+            geo: geo.to_vec(),
+            job: job.clone(),
+        }
+    }
+
+    /// The same frozen inputs, re-indexed to the rows the job has now (the layout's item numbers
+    /// are row numbers, and rows can be added, removed or moved after the run).
+    fn aligned(&self, job: &Job, settings: &AppSettings, geo: &[Arc<ItemGeo>]) -> RunCtx {
+        let old_row: Vec<Option<usize>> = job
+            .items
+            .iter()
+            .map(|it| self.uids.iter().position(|u| *u == it.uid))
+            .collect();
+        let mut plan = self.plan.clone();
+        // parts the run did not know get today's inputs; they have no placements
+        let now = old_row
+            .iter()
+            .any(Option::is_none)
+            .then(|| job.plan(settings));
+        plan.parts = old_row
+            .iter()
+            .enumerate()
+            .filter_map(|(i, k)| match k {
+                Some(k) => self.plan.parts.get(*k).cloned(),
+                None => now.as_ref().and_then(|p| p.parts.get(i).cloned()),
+            })
+            .collect();
+        for g in &mut plan.groups {
+            g.members = g
+                .members
+                .iter()
+                .filter_map(|m| old_row.iter().position(|k| *k == Some(*m)))
+                .collect();
+        }
+        RunCtx {
+            plan,
+            uids: job.items.iter().map(|i| i.uid).collect(),
+            names: job.items.iter().map(|i| i.name.clone()).collect(),
+            geo: geo.to_vec(),
+            job: self.job.clone(),
+        }
+    }
 }
 
 /// A nesting result.
@@ -259,6 +336,8 @@ pub struct NestResult {
     pub finished: bool,
     pub weight: f64,
     pub generation: u64,
+    /// [`Doc::run`] of this layout.
+    pub run: u64,
 }
 
 impl NestResult {
@@ -294,14 +373,28 @@ pub struct App {
     pub settings: AppSettings,
     pub i18n: I18n,
     pub tokens: Tokens,
-    pub job: Job,
+    /// The open job and its layout. Change it through [`App::exec`], so that undo sees the change.
+    pub doc: Doc,
+    pub history: History,
+    /// Frozen inputs and run figures (seconds, iterations) of every run, by [`Doc::run`].
+    runs: HashMap<u64, (Arc<RunCtx>, f64, u64)>,
+    next_run: u64,
+    /// The library database (`None` if it could not be opened; the app works without it).
+    #[allow(dead_code)] // read by the library screens
+    pub store: Option<nest_store::actor::StoreHandle>,
+    _store_actor: Option<nest_store::actor::StoreActor>,
+    pub tasks: TaskManager,
+    bg: Vec<BgTask>,
     pub job_dir: Option<PathBuf>,
-    undo: Vec<Job>,
-    redo: Vec<Job>,
     last_edit: Option<(Field, Instant)>,
     pub geo: Vec<Arc<ItemGeo>>,
     pub bufs: HashMap<Field, String>,
     pub selected: Option<u64>,
+    /// Parts selected together for batch edit (Ctrl/Shift click).
+    pub multi: BTreeSet<u64>,
+    /// Keyboard modifiers held right now.
+    pub mods: keyboard::Modifiers,
+    pub paste: Option<PasteState>,
     pub result: Option<NestResult>,
     pub stale: bool,
     pub run: Option<Running>,
@@ -319,33 +412,44 @@ pub struct App {
     pub toasts: Vec<Toast>,
     toast_id: u64,
     pub drop_hover: bool,
-    bg_tx: Sender<Bg>,
-    bg_rx: Receiver<Bg>,
-    pub pending: usize,
     pub validating: bool,
     pub window: Size,
     pub fit_pending: bool,
+    /// Manual editing of the sheets.
+    pub edit: crate::editing_ui::EditUi,
 }
 
-const SCENE_INTERVAL: Duration = Duration::from_millis(250);
+pub const SCENE_INTERVAL: Duration = Duration::from_millis(250);
 
 impl App {
     pub fn new() -> (App, Task<Message>) {
         let (settings, problem) = persist::load();
         let tokens = tokens_for(&settings);
-        let (bg_tx, bg_rx) = channel();
         let job = Job::new(&settings);
+        let (store_actor, store_problem) = open_library();
         let mut app = App {
             i18n: I18n::new(settings.general.language),
             tokens,
-            job,
+            doc: Doc {
+                job,
+                solution: None,
+                run: 0,
+            },
+            history: History::default(),
+            runs: HashMap::new(),
+            next_run: 0,
+            store: store_actor.as_ref().map(|a| a.handle()),
+            _store_actor: store_actor,
+            tasks: TaskManager::new(),
+            bg: Vec::new(),
             job_dir: None,
-            undo: Vec::new(),
-            redo: Vec::new(),
             last_edit: None,
             geo: Vec::new(),
             bufs: HashMap::new(),
             selected: None,
+            multi: BTreeSet::new(),
+            mods: keyboard::Modifiers::default(),
+            paste: None,
             result: None,
             stale: false,
             run: None,
@@ -363,17 +467,19 @@ impl App {
             toasts: Vec::new(),
             toast_id: 0,
             drop_hover: false,
-            bg_tx,
-            bg_rx,
-            pending: 0,
             validating: false,
             window: Size::new(settings.layout.window.0, settings.layout.window.1),
             fit_pending: true,
+            edit: crate::editing_ui::EditUi::default(),
             settings,
         };
         if let Some(p) = problem {
             let msg = app.i18n.ta("toast-settings-broken", &[("e", p.into())]);
             app.toast(ToastKind::Warning, msg, None);
+        }
+        if let Some(e) = store_problem {
+            let msg = app.i18n.ta("toast-library", &[("e", e.into())]);
+            app.toast(ToastKind::Error, msg, None);
         }
         // files given on the command line (PLAN §11.8)
         let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
@@ -385,8 +491,8 @@ impl App {
 
     pub fn title(&self) -> String {
         let mut t = String::from("Nest"); // i18n-ok: product name
-        if !self.job.items.is_empty() {
-            t.push_str(&format!(" — {}", self.job.name));
+        if !self.doc.job.items.is_empty() {
+            t.push_str(&format!(" — {}", self.doc.job.name));
         }
         t
     }
@@ -399,59 +505,11 @@ impl App {
         self.i18n.t(k)
     }
 
-    fn save_settings(&mut self) {
+    pub(crate) fn save_settings(&mut self) {
         if let Err(e) = persist::save(&self.settings) {
             let m = self.i18n.ta("toast-settings-save", &[("e", e.into())]);
             self.toast(ToastKind::Error, m, None);
         }
-    }
-
-    /// Applies quantities pasted from a spreadsheet (see `tsv`).
-    fn apply_qty_paste(&mut self, text: &str) {
-        let parsed = crate::tsv::parse(text);
-        let mut updates: Vec<(u64, u32)> = Vec::new();
-        let mut unmatched = 0usize;
-        for row in &parsed.rows {
-            let hits: Vec<u64> = self
-                .job
-                .items
-                .iter()
-                .filter(|i| crate::tsv::key(&i.name) == row.key)
-                .map(|i| i.uid)
-                .collect();
-            if hits.is_empty() {
-                unmatched += 1;
-            }
-            updates.extend(hits.into_iter().map(|u| (u, row.qty)));
-        }
-        let missed = unmatched + parsed.skipped;
-        if updates.is_empty() {
-            let text = self
-                .i18n
-                .ta("toast-paste-none", &[("missed", missed.into())]);
-            self.toast(ToastKind::Warning, text, None);
-            return;
-        }
-        self.checkpoint(None);
-        let mut changed = 0usize;
-        for (uid, qty) in updates {
-            if let Some(it) = self.item_mut(uid).filter(|it| it.qty != qty) {
-                it.qty = qty;
-                changed += 1;
-            }
-            self.bufs.remove(&Field::ItemQty(uid));
-        }
-        self.job_changed();
-        let text = self.i18n.ta(
-            "toast-paste-qty",
-            &[("n", changed.into()), ("missed", missed.into())],
-        );
-        let kind = if missed > 0 {
-            ToastKind::Warning
-        } else {
-            ToastKind::Success
-        };
-        self.toast(kind, text, None);
     }
 
     pub fn toast(&mut self, kind: ToastKind, text: String, folder: Option<PathBuf>) {
@@ -475,37 +533,124 @@ impl App {
 
     // ---------- job editing with undo ----------
 
-    /// Snapshot before a change; edits of the same field within a second merge into one step.
-    fn checkpoint(&mut self, field: Option<Field>) {
-        let now = Instant::now();
-        if let (Some(f), Some((lf, at))) = (&field, &self.last_edit)
-            && f == lf
-            && now.duration_since(*at) < Duration::from_secs(1)
-        {
-            self.last_edit = Some((f.clone(), now));
-            return;
+    /// Applies a command to the job and its layout and records it for undo.
+    pub fn exec(&mut self, cmd: Command) -> bool {
+        self.last_edit = None;
+        let ok = self.history.execute(&mut self.doc, cmd).is_ok();
+        if ok {
+            self.after_change();
         }
-        self.undo.push(self.job.clone());
-        if self.undo.len() > 200 {
-            self.undo.remove(0);
-        }
-        self.redo.clear();
-        self.last_edit = field.map(|f| (f, now));
+        ok
     }
 
-    fn job_changed(&mut self) {
-        if self.result.is_some() {
-            self.stale = true;
+    /// Like [`App::exec`] for typed values: keystrokes in one field within a second are one step.
+    fn exec_typed(&mut self, field: &Field, cmd: Command) {
+        let now = Instant::now();
+        if let Some((f, at)) = &self.last_edit
+            && f == field
+            && now.duration_since(*at) < Duration::from_secs(1)
+        {
+            // the step being typed is replaced, not stacked
+            let _ = self.history.undo(&mut self.doc);
         }
+        if self.exec(cmd) {
+            self.last_edit = Some((field.clone(), now));
+        }
+    }
+
+    /// The command that changes one field of an item, if it changes anything.
+    fn item_cmd(&self, uid: u64, edit: ItemEdit) -> Option<Command> {
+        let it = self.doc.job.items.iter().find(|i| i.uid == uid)?;
+        edit.changes(it).then_some(Command::SetItem {
+            uid,
+            edit,
+            old: None,
+        })
+    }
+
+    fn edit_item(&mut self, uid: u64, edit: ItemEdit) {
+        if let Some(c) = self.item_cmd(uid, edit) {
+            self.exec(c);
+        }
+    }
+
+    /// The command that changes job-level settings, if `f` changes anything.
+    fn job_cmd(&self, f: impl FnOnce(&mut Job)) -> Option<Command> {
+        let mut job = self.doc.job.clone();
+        f(&mut job);
+        (job != self.doc.job).then(|| Command::SetJob {
+            job: Box::new(job),
+            old: None,
+        })
+    }
+
+    fn edit_job(&mut self, f: impl FnOnce(&mut Job)) {
+        if let Some(c) = self.job_cmd(f) {
+            self.exec(c);
+        }
+    }
+
+    /// Brings the views up to date after `doc` changed (command, undo or redo).
+    pub fn after_change(&mut self) {
+        let items = &self.doc.job.items;
+        self.multi.retain(|u| items.iter().any(|i| i.uid == *u));
         self.sync_geo();
-        if self.canvas_mode == CanvasMode::Parts {
+        self.sync_result();
+        if self.canvas_mode == CanvasMode::Parts || self.result.is_none() {
             self.rebuild_scene();
         }
     }
 
+    /// Makes the shown result follow `doc.solution`. While a run is going the canvas shows the run.
+    fn sync_result(&mut self) {
+        if self.run.is_some() {
+            self.stale = false;
+            return;
+        }
+        let Some(solution) = &self.doc.solution else {
+            self.result = None;
+            self.stale = false;
+            self.canvas_mode = CanvasMode::Parts;
+            return;
+        };
+        let Some((ctx, seconds, iterations)) = self.runs.get(&self.doc.run).cloned() else {
+            return;
+        };
+        self.stale = !self.doc.job.same_layout_inputs(&ctx.job);
+        let same = self.result.as_ref().is_some_and(|r| {
+            r.finished
+                && r.run == self.doc.run
+                && *r.solution == *solution
+                && r.ctx.uids.len() == self.doc.job.items.len()
+                && r.ctx
+                    .uids
+                    .iter()
+                    .zip(&self.doc.job.items)
+                    .all(|(u, i)| *u == i.uid)
+                && r.ctx
+                    .names
+                    .iter()
+                    .zip(&self.doc.job.items)
+                    .all(|(n, i)| *n == i.name)
+        });
+        if same {
+            return;
+        }
+        let solution = Arc::new(solution.clone());
+        let ctx = Arc::new(ctx.aligned(&self.doc.job, &self.settings, &self.geo));
+        self.set_solution(ctx, solution, true, iterations, seconds);
+        if let Some(r) = &mut self.result {
+            r.run = self.doc.run;
+        }
+        if self.canvas_mode == CanvasMode::Sheets {
+            self.rebuild_scene();
+        }
+        self.start_validation();
+    }
+
     fn sync_geo(&mut self) {
-        let mut v = Vec::with_capacity(self.job.items.len());
-        for it in &self.job.items {
+        let mut v = Vec::with_capacity(self.doc.job.items.len());
+        for it in &self.doc.job.items {
             let g = self
                 .thumbs
                 .entry(it.uid)
@@ -513,7 +658,8 @@ impl App {
                 .clone();
             v.push(g);
         }
-        let live: std::collections::HashSet<u64> = self.job.items.iter().map(|i| i.uid).collect();
+        let live: std::collections::HashSet<u64> =
+            self.doc.job.items.iter().map(|i| i.uid).collect();
         self.thumbs.retain(|k, _| live.contains(k));
         self.geo = v;
     }
@@ -523,7 +669,7 @@ impl App {
             (CanvasMode::Sheets, Some(r)) => {
                 Scene::from_solution(&r.solution, &r.ctx.plan, &r.ctx.geo)
             }
-            _ => Scene::preview(&self.job, &self.geo),
+            _ => Scene::preview(&self.doc.job, &self.geo),
         };
         self.scene = Arc::new(scene);
         self.scene_gen += 1;
@@ -541,15 +687,11 @@ impl App {
         self.fit_pending = false;
     }
 
-    fn item_mut(&mut self, uid: u64) -> Option<&mut JobItem> {
-        self.job.items.iter_mut().find(|i| i.uid == uid)
-    }
-
     /// Item names / outlines / selection as the canvas sees them.
     pub fn canvas_names(&self) -> Vec<String> {
         match (self.canvas_mode, &self.result) {
             (CanvasMode::Sheets, Some(r)) => r.ctx.names.clone(),
-            _ => self.job.items.iter().map(|i| i.name.clone()).collect(),
+            _ => self.doc.job.items.iter().map(|i| i.name.clone()).collect(),
         }
     }
 
@@ -564,14 +706,14 @@ impl App {
         let uid = self.selected?;
         match (self.canvas_mode, &self.result) {
             (CanvasMode::Sheets, Some(r)) => r.ctx.uids.iter().position(|u| *u == uid),
-            _ => self.job.items.iter().position(|i| i.uid == uid),
+            _ => self.doc.job.items.iter().position(|i| i.uid == uid),
         }
     }
 
     fn canvas_uid(&self, item: usize) -> Option<u64> {
         match (self.canvas_mode, &self.result) {
             (CanvasMode::Sheets, Some(r)) => r.ctx.uids.get(item).copied(),
-            _ => self.job.items.get(item).map(|i| i.uid),
+            _ => self.doc.job.items.get(item).map(|i| i.uid),
         }
     }
 
@@ -600,15 +742,13 @@ impl App {
                     }
                 })
                 .map(|s| s.to_string_lossy().to_string());
-            if self.job.items.is_empty()
+            if self.doc.job.items.is_empty()
                 && let Some(n) = name
             {
-                self.job.name = n;
+                self.doc.job.name = n;
             }
         }
         let opts = self.settings.import_options();
-        let tx = self.bg_tx.clone();
-        self.pending += 1;
         let n = files.len();
         match &mut self.import {
             Some(s) => s.loading += n,
@@ -621,10 +761,45 @@ impl App {
                 })
             }
         }
-        std::thread::spawn(move || {
-            let out = crate::importer::load_all(&files, &opts);
-            let _ = tx.send(Bg::Imported(out));
+        self.spawn_bg("task-import", BgKind::Import(n), move |task| {
+            let mut out = Vec::with_capacity(files.len());
+            for chunk in files.chunks(8) {
+                if task.is_cancelled() {
+                    break;
+                }
+                out.extend(crate::importer::load_all(chunk, &opts));
+                task.set_progress(out.len() as f32 / files.len() as f32);
+            }
+            Ok(Bg::Imported(out))
         });
+    }
+
+    fn spawn_bg(
+        &mut self,
+        label: &str,
+        kind: BgKind,
+        body: impl FnOnce(&TaskCtx) -> Result<Bg, String> + Send + 'static,
+    ) {
+        let (id, rx) = self.tasks.spawn(label, body);
+        self.bg.push(BgTask { id, kind, rx });
+    }
+
+    /// Stops reading files (the import dialog was cancelled).
+    fn cancel_import(&mut self) {
+        self.import = None;
+        let tasks = &self.tasks;
+        self.bg.retain(|t| {
+            let import = matches!(t.kind, BgKind::Import(_));
+            if import {
+                tasks.cancel(t.id);
+            }
+            !import
+        });
+    }
+
+    /// Background tasks not finished yet.
+    pub fn busy(&self) -> bool {
+        !self.bg.is_empty()
     }
 
     fn confirm_import(&mut self) {
@@ -635,8 +810,8 @@ impl App {
             self.settings.import.dialog_only_when_needed = s.only_when_needed;
             self.save_settings();
         }
-        self.checkpoint(None);
         let mut added = 0usize;
+        let mut items = Vec::new();
         let mut pieces = 0u64;
         for f in &s.files {
             for (k, p) in f.fi.parts.iter().enumerate() {
@@ -644,7 +819,7 @@ impl App {
                     continue;
                 }
                 let qty = f.qty.get(k).copied().unwrap_or(1);
-                let uid = self.job.next_uid();
+                let uid = self.doc.job.next_uid();
                 if let Some(it) = JobItem::new(
                     uid,
                     &p.name,
@@ -656,7 +831,7 @@ impl App {
                 ) {
                     added += 1;
                     pieces += u64::from(qty);
-                    self.job.items.push(it);
+                    items.push(it);
                 }
             }
         }
@@ -666,7 +841,9 @@ impl App {
             CanvasMode::Parts
         };
         self.fit_pending = true;
-        self.job_changed();
+        if !items.is_empty() {
+            self.exec(Command::AddItems { items });
+        }
         self.rebuild_scene();
         let m = self.i18n.ta(
             "toast-imported",
@@ -681,7 +858,13 @@ impl App {
         if self.run.is_some() {
             return;
         }
-        if self.job.items.iter().all(|i| i.skip) {
+        self.edit.reset_gestures();
+        // Improve never moves a locked part
+        if improve && self.has_locked() {
+            self.start_renest(nest_core::edit::Renest::Unlocked, true);
+            return;
+        }
+        if self.doc.job.items.iter().all(|i| i.skip) {
             let m = self.tr("toast-nothing-to-nest");
             self.toast(ToastKind::Warning, m, None);
             return;
@@ -692,14 +875,14 @@ impl App {
                 None => return,
             }
         } else {
-            let plan = self.job.plan(&self.settings);
+            let plan = self.doc.job.plan(&self.settings);
             (
                 Arc::new(RunCtx {
                     plan,
-                    uids: self.job.items.iter().map(|i| i.uid).collect(),
-                    names: self.job.items.iter().map(|i| i.name.clone()).collect(),
+                    uids: self.doc.job.items.iter().map(|i| i.uid).collect(),
+                    names: self.doc.job.items.iter().map(|i| i.name.clone()).collect(),
                     geo: self.geo.clone(),
-                    job: self.job.clone(),
+                    job: self.doc.job.clone(),
                 }),
                 None,
             )
@@ -726,7 +909,9 @@ impl App {
             last_scene: Instant::now() - SCENE_INTERVAL,
             pending: None,
             ctx,
+            keep: None,
         });
+        self.last_edit = None;
         if !improve {
             self.stale = false;
             self.canvas_mode = CanvasMode::Sheets;
@@ -772,6 +957,7 @@ impl App {
             finished,
             weight,
             generation,
+            run: 0,
         });
         if self.canvas_mode == CanvasMode::Sheets {
             self.rebuild_scene();
@@ -831,6 +1017,8 @@ impl App {
         }
         if let Some(e) = failed {
             self.run = None;
+            self.result = None;
+            self.after_change();
             let m = self.i18n.ta("toast-nest-failed", &[("e", e.into())]);
             self.toast(ToastKind::Error, m, None);
             return;
@@ -838,53 +1026,111 @@ impl App {
         if let Some(fin) = finished {
             let run = self.run.take();
             let base = run.as_ref().and_then(|r| r.base.clone());
+            let keep = run.as_ref().and_then(|r| r.keep.clone());
+            // a partial re-nest gives back the user's own lock flags
+            let fin = match (&keep, fin) {
+                (Some((editor, before)), Some(s)) => {
+                    Some(Arc::new(editor.merge_renest(before, (*s).clone())))
+                }
+                (_, fin) => fin,
+            };
             let improve = run.as_ref().is_some_and(|r| r.improve);
             let best = match (fin, base) {
                 (Some(s), Some(b)) => Some(if Self::better(&s, &b) { s } else { b }),
                 (Some(s), None) => Some(s),
                 (None, b) => b,
             };
-            if let Some(s) = best {
-                let prev = self.result.as_ref().map(|r| r.solution.clone());
-                let unchanged = improve && prev.as_ref().is_some_and(|p| Arc::ptr_eq(p, &s));
-                self.set_solution(ctx.clone(), s.clone(), true, iterations, seconds);
-                self.start_validation();
-                let sum = Summary::of(&s);
-                let m = if unchanged {
-                    self.tr("toast-improve-none")
-                } else {
-                    self.i18n.ta(
-                        "toast-nest-done",
-                        &[
-                            ("sheets", sum.sheets.into()),
-                            ("util", format!("{:.1}", sum.utilization_net * 100.0).into()),
-                        ],
-                    )
-                };
-                self.toast(ToastKind::Success, m, None);
+            let Some(s) = best else {
+                self.result = None;
+                self.after_change();
+                return;
+            };
+            let unchanged = improve && self.doc.solution.as_ref() == Some(&*s);
+            let sum = Summary::of(&s);
+            if !unchanged {
+                // the job may have changed while the run was going
+                let mut solution = (*s).clone();
+                let rows: Vec<u64> = self.doc.job.items.iter().map(|i| i.uid).collect();
+                align_solution(&mut solution, &ctx.uids, &rows);
+                self.next_run += 1;
+                self.runs
+                    .insert(self.next_run, (ctx.clone(), seconds, iterations));
+                self.result = None;
+                self.exec(Command::ApplyResult {
+                    solution: Some(Box::new(solution)),
+                    run: self.next_run,
+                    old: None,
+                });
+            } else {
+                self.result = None;
+                self.after_change();
             }
+            let m = if unchanged {
+                self.tr("toast-improve-none")
+            } else {
+                self.i18n.ta(
+                    "toast-nest-done",
+                    &[
+                        ("sheets", sum.sheets.into()),
+                        ("util", format!("{:.1}", sum.utilization_net * 100.0).into()),
+                    ],
+                )
+            };
+            self.toast(ToastKind::Success, m, None);
         }
     }
 
     fn start_validation(&mut self) {
+        // one check at a time; a layout that changes meanwhile is checked when it ends
+        if self.validating {
+            return;
+        }
         let Some(r) = &self.result else {
             return;
         };
         let ctx = r.ctx.clone();
         let sol = r.solution.clone();
         let generation = r.generation;
-        let tx = self.bg_tx.clone();
-        self.pending += 1;
         self.validating = true;
-        std::thread::spawn(move || {
-            let reports = ctx.plan.validate(&sol);
-            let _ = tx.send(Bg::Validated(generation, reports));
+        self.spawn_bg("task-validate", BgKind::Validate, move |_| {
+            Ok(Bg::Validated(generation, ctx.plan.validate(&sol)))
         });
     }
 
     fn poll_bg(&mut self) {
-        while let Ok(ev) = self.bg_rx.try_recv() {
-            self.pending = self.pending.saturating_sub(1);
+        let mut done = Vec::new();
+        let mut failed = Vec::new();
+        self.bg.retain(|t| match t.rx.try_recv() {
+            Ok(TaskResult::Done(v) | TaskResult::Cancelled(Some(v))) => {
+                done.push(v);
+                false
+            }
+            Ok(TaskResult::Failed(e)) => {
+                failed.push((t.kind, e));
+                false
+            }
+            Ok(TaskResult::Cancelled(None))
+            | Err(crossbeam_channel::TryRecvError::Disconnected) => {
+                failed.push((t.kind, String::new()));
+                false
+            }
+            Err(crossbeam_channel::TryRecvError::Empty) => true,
+        });
+        self.tasks.clear_finished();
+        for (kind, e) in failed {
+            match kind {
+                BgKind::Import(n) => {
+                    if let Some(s) = &mut self.import {
+                        s.loading = s.loading.saturating_sub(n);
+                    }
+                }
+                BgKind::Validate => self.validating = false,
+                BgKind::Export => self.exporting = false,
+            }
+            let m = self.i18n.ta("toast-task-failed", &[("e", e.into())]);
+            self.toast(ToastKind::Error, m, None);
+        }
+        for ev in done {
             match ev {
                 Bg::Imported(files) => {
                     let n = files.len();
@@ -912,6 +1158,10 @@ impl App {
                             let m = self.i18n.ta("toast-invalid", &[("n", errors.into())]);
                             self.toast(ToastKind::Error, m, None);
                         }
+                    } else if self.run.is_none()
+                        && self.result.as_ref().is_some_and(|r| r.reports.is_none())
+                    {
+                        self.start_validation();
                     }
                 }
                 Bg::Exported(res, folder) => {
@@ -973,18 +1223,16 @@ impl App {
         let block = self.settings.export.block_on_error && !self.export_override;
         let ctx = r.ctx.clone();
         let sol = r.solution.clone();
-        let tx = self.bg_tx.clone();
         let mut job = ctx.job.clone();
-        job.name = self.job.name.clone();
-        job.customer = self.job.customer.clone();
+        job.name = self.doc.job.name.clone();
+        job.customer = self.doc.job.customer.clone();
         self.exporting = true;
-        self.pending += 1;
         self.settings.export.folder = folder.display().to_string();
         self.save_settings();
-        std::thread::spawn(move || {
+        self.spawn_bg("task-export", BgKind::Export, move |_| {
             let res = nest_core::project::export(&job, &ctx.plan, &sol, &reports, block, &o)
                 .map_err(|e| e.to_string());
-            let _ = tx.send(Bg::Exported(res, folder));
+            Ok(Bg::Exported(res, folder))
         });
     }
 
@@ -1025,126 +1273,102 @@ impl App {
             Message::OpenRecent(p) => self.start_import(vec![PathBuf::from(p)]),
             Message::Import(im) => match im {
                 ImportMsg::Confirm => self.confirm_import(),
-                ImportMsg::Cancel => self.import = None,
+                ImportMsg::Cancel => self.cancel_import(),
                 other => {
                     if let Some(s) = &mut self.import {
                         s.update(other);
                     }
                 }
             },
-            Message::SelectItem(u) => {
-                self.selected = if self.selected == u { None } else { u };
-            }
-            Message::QtyStep(uid, d) => {
-                self.checkpoint(Some(Field::ItemQty(uid)));
-                if let Some(it) = self.item_mut(uid) {
-                    it.qty = (i64::from(it.qty) + d).clamp(1, 1_000_000) as u32;
+            Message::SelectItem(u) => match u {
+                Some(u) => self.click_item(u),
+                None => {
+                    self.selected = None;
+                    self.clear_multi();
                 }
-                self.bufs.remove(&Field::ItemQty(uid));
-                self.job_changed();
+            },
+            Message::Batch(m) => self.update_batch(m),
+            Message::Paste(m) => return self.update_paste(m),
+            Message::Modifiers(m) => self.mods = m,
+            Message::QtyStep(uid, d) => {
+                let field = Field::ItemQty(uid);
+                if let Some(it) = self.doc.job.items.iter().find(|i| i.uid == uid) {
+                    let q = (i64::from(it.qty) + d).clamp(1, 1_000_000) as u32;
+                    if let Some(c) = self.item_cmd(uid, ItemEdit::Qty(q)) {
+                        self.exec_typed(&field, c);
+                    }
+                }
+                self.bufs.remove(&field);
             }
             Message::RemoveItem(uid) => {
-                self.checkpoint(None);
-                self.job.items.retain(|i| i.uid != uid);
                 if self.selected == Some(uid) {
                     self.selected = None;
                 }
-                self.job_changed();
+                self.exec(Command::RemoveItems {
+                    uids: vec![uid],
+                    old_items: Vec::new(),
+                    old_solution: None,
+                });
             }
             Message::DuplicateItem(uid) => {
-                self.checkpoint(None);
-                if let Some(pos) = self.job.items.iter().position(|i| i.uid == uid) {
-                    let mut c = self.job.items[pos].clone();
-                    c.uid = self.job.next_uid();
+                if let Some(pos) = self.doc.job.items.iter().position(|i| i.uid == uid) {
+                    let mut c = self.doc.job.items[pos].clone();
+                    c.uid = self.doc.job.next_uid();
                     c.name = format!("{} (2)", c.name);
-                    self.job.items.insert(pos + 1, c);
+                    self.exec(Command::Batch {
+                        commands: vec![
+                            Command::AddItems {
+                                items: vec![c.clone()],
+                            },
+                            Command::MoveItem {
+                                uid: c.uid,
+                                to: pos + 1,
+                                old: None,
+                            },
+                        ],
+                    });
                 }
-                self.job_changed();
             }
-            Message::SkipItem(uid, skip) => {
-                self.checkpoint(None);
-                if let Some(it) = self.item_mut(uid) {
-                    it.skip = skip;
-                }
-                self.job_changed();
-            }
-            Message::ItemRotation(uid, r) => {
-                self.checkpoint(None);
-                if let Some(it) = self.item_mut(uid) {
-                    it.rotation = r;
-                }
-                self.job_changed();
-            }
-            Message::ItemMaterial(uid, mat) => {
-                self.checkpoint(None);
-                if let Some(it) = self.item_mut(uid) {
-                    it.material = mat;
-                }
-                self.job_changed();
-            }
-            Message::ItemGrain(uid, g) => {
-                self.checkpoint(None);
-                if let Some(it) = self.item_mut(uid) {
-                    it.grain = g;
-                }
-                self.job_changed();
-            }
-            Message::PasteQty => {
-                return iced::clipboard::read().map(Message::PastedQty);
-            }
-            Message::PastedQty(text) => self.apply_qty_paste(text.as_deref().unwrap_or("")),
+            Message::SkipItem(uid, skip) => self.edit_item(uid, ItemEdit::Skip(skip)),
+            Message::ItemRotation(uid, r) => self.edit_item(uid, ItemEdit::Rotation(r)),
+            Message::ItemMaterial(uid, mat) => self.edit_item(uid, ItemEdit::Material(mat)),
+            Message::ItemGrain(uid, g) => self.edit_item(uid, ItemEdit::Grain(g)),
             Message::ClearJob => {
-                self.checkpoint(None);
-                self.job.items.clear();
-                self.result = None;
-                self.stale = false;
-                self.canvas_mode = CanvasMode::Parts;
                 self.job_dir = None;
-                self.job_changed();
+                let uids: Vec<u64> = self.doc.job.items.iter().map(|i| i.uid).collect();
+                self.exec(Command::Batch {
+                    commands: vec![
+                        Command::RemoveItems {
+                            uids,
+                            old_items: Vec::new(),
+                            old_solution: None,
+                        },
+                        Command::ApplyResult {
+                            solution: None,
+                            run: 0,
+                            old: None,
+                        },
+                    ],
+                });
             }
             Message::Edit(field, s) => self.edit(field, s),
-            Message::Material(label) => {
-                self.checkpoint(None);
-                self.job.material = label;
-                self.job_changed();
-            }
+            Message::Material(label) => self.edit_job(|j| j.material = label),
             Message::Sheet(sz) => {
-                self.checkpoint(None);
-                self.job.sheet = sz;
                 self.bufs.remove(&Field::SheetLen);
                 self.bufs.remove(&Field::SheetWid);
-                self.job_changed();
+                self.edit_job(|j| j.sheet = sz);
             }
-            Message::Rotation(r) => {
-                self.checkpoint(None);
-                self.job.rotation = r;
-                self.job_changed();
-            }
-            Message::Quality(q) => {
-                self.checkpoint(None);
-                self.job.quality = q;
-            }
-            Message::Objective(o) => {
-                self.checkpoint(None);
-                self.job.objective = o;
-                self.job_changed();
-            }
-            Message::JobBool(f, v) => {
-                self.checkpoint(None);
-                *f(&mut self.job) = v;
-                self.job_changed();
-            }
+            Message::Rotation(r) => self.edit_job(|j| j.rotation = r),
+            Message::Quality(q) => self.edit_job(|j| j.quality = q),
+            Message::Objective(o) => self.edit_job(|j| j.objective = o),
+            Message::JobBool(f, v) => self.edit_job(|j| *f(j) = v),
             Message::ResetSpacing => {
-                self.checkpoint(None);
-                self.job.spacing = None;
                 self.bufs.remove(&Field::Spacing);
-                self.job_changed();
+                self.edit_job(|j| j.spacing = None);
             }
             Message::ResetEdge => {
-                self.checkpoint(None);
-                self.job.edge = None;
                 self.bufs.remove(&Field::Edge);
-                self.job_changed();
+                self.edit_job(|j| j.edge = None);
             }
             Message::Nest => self.start_nest(false),
             Message::Improve => self.start_nest(true),
@@ -1179,7 +1403,14 @@ impl App {
                         .and_then(|item| self.canvas_uid(item));
                     self.selected = uid;
                 }
+                m @ (CanvasMsg::Press { .. }
+                | CanvasMsg::DragTo { .. }
+                | CanvasMsg::DragEnd { .. }
+                | CanvasMsg::BoxSelect { .. }
+                | CanvasMsg::Rotated { .. }
+                | CanvasMsg::Measure { .. }) => self.on_edit_canvas(m),
             },
+            Message::Editing(m) => self.on_edit(m),
             Message::CanvasMode(mode) => {
                 self.canvas_mode = mode;
                 self.fit_pending = true;
@@ -1243,6 +1474,7 @@ impl App {
             }
             Message::CloseModal => {
                 self.modal = None;
+                self.paste = None;
             }
             Message::BrowseExportFolder => {
                 return Task::perform(rfd::AsyncFileDialog::new().pick_folder(), |r| {
@@ -1443,19 +1675,19 @@ impl App {
                 self.save_settings();
             }
             Message::Undo => {
-                if let Some(prev) = self.undo.pop() {
-                    self.redo.push(std::mem::replace(&mut self.job, prev));
+                if self.history.undo(&mut self.doc).is_ok() {
+                    self.edit.state.clear();
                     self.bufs.clear();
                     self.last_edit = None;
-                    self.job_changed();
+                    self.after_change();
                 }
             }
             Message::Redo => {
-                if let Some(next) = self.redo.pop() {
-                    self.undo.push(std::mem::replace(&mut self.job, next));
+                if self.history.redo(&mut self.doc).is_ok() {
+                    self.edit.state.clear();
                     self.bufs.clear();
                     self.last_edit = None;
-                    self.job_changed();
+                    self.after_change();
                 }
             }
             Message::Key(key, mods) => return self.on_key(key, mods),
@@ -1476,18 +1708,17 @@ impl App {
     }
 
     pub fn can_undo(&self) -> bool {
-        !self.undo.is_empty()
+        self.history.can_undo()
     }
 
     pub fn can_redo(&self) -> bool {
-        !self.redo.is_empty()
+        self.history.can_redo()
     }
 
     fn apply_fix(&mut self, fix: Fix) {
-        self.checkpoint(None);
         match fix {
             Fix::LargerSheet => {
-                let cur = self.job.sheet.length_mm * self.job.sheet.width_mm;
+                let cur = self.doc.job.sheet.length_mm * self.doc.job.sheet.width_mm;
                 if let Some(s) = self
                     .settings
                     .sheet_sizes
@@ -1496,19 +1727,17 @@ impl App {
                     .min_by(|a, b| {
                         (a.length_mm * a.width_mm).total_cmp(&(b.length_mm * b.width_mm))
                     })
+                    .copied()
                 {
-                    self.job.sheet = *s;
+                    self.edit_job(|j| j.sheet = s);
                 }
             }
             Fix::AllowRotation(uid) => {
-                if let Some(it) = self.item_mut(uid) {
-                    it.rotation = Some(Rotation::Step1);
-                }
+                self.edit_item(uid, ItemEdit::Rotation(Some(Rotation::Step1)));
             }
-            Fix::RemoveSheetLimit => self.job.sheet_qty = None,
-            Fix::Deeper => self.job.quality = Quality::Deep,
+            Fix::RemoveSheetLimit => self.edit_job(|j| j.sheet_qty = None),
+            Fix::Deeper => self.edit_job(|j| j.quality = Quality::Deep),
         }
-        self.job_changed();
         self.start_nest(false);
     }
 
@@ -1522,89 +1751,69 @@ impl App {
         };
         let v = num(&s);
         self.bufs.insert(field.clone(), s.clone());
-        let mut job_change = false;
         let mut settings_change = false;
+        let mut cmd: Option<Command> = None;
         match &field {
             Field::ItemQty(uid) => {
                 if let Some(q) = v.filter(|q| *q >= 1.0 && *q <= 1e6) {
-                    self.checkpoint(Some(field.clone()));
-                    if let Some(it) = self.item_mut(*uid) {
-                        it.qty = q as u32;
-                    }
-                    job_change = true;
+                    cmd = self.item_cmd(*uid, ItemEdit::Qty(q as u32));
                 }
             }
             Field::ItemPriority(uid) => {
                 if let Some(p) = v.filter(|p| p.abs() <= 1000.0) {
-                    self.checkpoint(Some(field.clone()));
-                    if let Some(it) = self.item_mut(*uid) {
-                        it.priority = p as i32;
-                    }
-                    job_change = true;
+                    cmd = self.item_cmd(*uid, ItemEdit::Priority(p as i32));
                 }
             }
             Field::ItemName(uid) => {
                 let name = s.trim();
                 if !name.is_empty() {
-                    self.checkpoint(Some(field.clone()));
-                    if let Some(it) = self.item_mut(*uid) {
-                        it.name = name.to_string();
-                    }
-                    job_change = true;
+                    cmd = self.item_cmd(*uid, ItemEdit::Name(name.to_string()));
                 }
             }
             Field::SheetLen | Field::SheetWid => {
                 if let Some(x) = v.filter(|x| *x >= 10.0 && *x <= 100_000.0) {
-                    self.checkpoint(Some(field.clone()));
-                    if field == Field::SheetLen {
-                        self.job.sheet.length_mm = x;
-                    } else {
-                        self.job.sheet.width_mm = x;
-                    }
-                    job_change = true;
+                    let length = field == Field::SheetLen;
+                    cmd = self.job_cmd(|j| {
+                        if length {
+                            j.sheet.length_mm = x;
+                        } else {
+                            j.sheet.width_mm = x;
+                        }
+                    });
                 }
             }
             Field::SheetQty => {
-                self.checkpoint(Some(field.clone()));
-                self.job.sheet_qty = v.filter(|q| *q >= 1.0).map(|q| q.min(1e6) as u32);
-                job_change = true;
+                let q = v.filter(|q| *q >= 1.0).map(|q| q.min(1e6) as u32);
+                cmd = self.job_cmd(|j| j.sheet_qty = q);
             }
             Field::CustomDeg => {
                 if let Some(d) = v.filter(|d| *d >= 0.001 && *d <= 360.0) {
-                    self.checkpoint(Some(field.clone()));
-                    self.job.rotation_custom_deg = d;
-                    job_change = true;
+                    cmd = self.job_cmd(|j| j.rotation_custom_deg = d);
                 }
             }
             Field::Spacing => {
                 if let Some(d) = v.filter(|d| *d >= 0.0 && *d <= 1000.0) {
-                    self.checkpoint(Some(field.clone()));
-                    self.job.spacing = Some(d);
-                    job_change = true;
+                    cmd = self.job_cmd(|j| j.spacing = Some(d));
                 }
             }
             Field::Edge => {
                 if let Some(d) = v.filter(|d| *d >= 0.0 && *d <= 1000.0) {
-                    self.checkpoint(Some(field.clone()));
-                    self.job.edge = Some(d);
-                    job_change = true;
+                    cmd = self.job_cmd(|j| j.edge = Some(d));
                 }
             }
             Field::TimeLimit => {
-                self.checkpoint(Some(field.clone()));
-                self.job.time_limit_s = v
+                let t = v
                     .filter(|t| *t >= 0.0)
                     .map_or(0, |t| t.min(86_400.0) as u32);
+                cmd = self.job_cmd(|j| j.time_limit_s = t);
             }
             Field::Seed => {
-                self.checkpoint(Some(field.clone()));
-                self.job.seed = s.trim().parse::<u64>().ok();
+                let seed = s.trim().parse::<u64>().ok();
+                cmd = self.job_cmd(|j| j.seed = seed);
             }
             Field::PairMin => {
                 if let Some(q) = v.filter(|q| *q >= 2.0 && *q <= 1e6) {
-                    self.checkpoint(Some(field.clone()));
-                    self.job.pair_min_qty = q as u32;
-                    job_change = true;
+                    cmd = self.job_cmd(|j| j.pair_min_qty = q as u32);
                 }
             }
             Field::Threads => {
@@ -1613,9 +1822,9 @@ impl App {
                     settings_change = true;
                 }
             }
-            Field::JobName => self.job.name = s.clone(),
-            Field::Customer => self.job.customer = s.clone(),
-            Field::Filter => {}
+            Field::JobName => cmd = self.job_cmd(|j| j.name = s.clone()),
+            Field::Customer => cmd = self.job_cmd(|j| j.customer = s.clone()),
+            Field::Filter | Field::BatchQty | Field::BatchPriority => {}
             Field::MatName(i) => {
                 if !s.trim().is_empty()
                     && let Some(m) = self.settings.materials.get_mut(*i)
@@ -1694,8 +1903,8 @@ impl App {
                 }
             }
         }
-        if job_change {
-            self.job_changed();
+        if let Some(c) = cmd {
+            self.exec_typed(&field, c);
         }
         if settings_change {
             self.save_settings();
@@ -1704,6 +1913,9 @@ impl App {
 
     fn on_key(&mut self, key: Key, mods: keyboard::Modifiers) -> Task<Message> {
         let ctrl = mods.command();
+        if let Some(m) = self.edit_key(&key, mods) {
+            return self.update(m);
+        }
         let msg = match key.as_ref() {
             Key::Named(Named::Escape) => {
                 if self.import.is_some() {
@@ -1713,7 +1925,8 @@ impl App {
                 } else if self.run.is_some() {
                     Some(Message::Stop)
                 } else {
-                    self.selected.take();
+                    self.selected = None;
+                    self.clear_multi();
                     None
                 }
             }
@@ -1731,8 +1944,8 @@ impl App {
                 "z" if mods.shift() => Some(Message::Redo),
                 "z" => Some(Message::Undo),
                 "y" => Some(Message::Redo),
-                "v" if mods.shift() && self.modal.is_none() && !self.job.items.is_empty() => {
-                    Some(Message::PasteQty)
+                "v" if mods.shift() && self.modal.is_none() && !self.doc.job.items.is_empty() => {
+                    Some(Message::Paste(PasteMsg::Start))
                 }
                 "," => Some(Message::Open(Modal::Settings(Tab::General))),
                 "m" => Some(Message::ToggleMode),
@@ -1767,6 +1980,9 @@ impl App {
             iced::Event::Window(iced::window::Event::Resized(sz)) => {
                 Some(Message::WindowResized(sz))
             }
+            iced::Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => {
+                Some(Message::Modifiers(m))
+            }
             iced::Event::Keyboard(keyboard::Event::KeyPressed { key, modifiers, .. }) => {
                 // keys typed into a text field stay there, except the global shortcuts
                 let global = modifiers.command()
@@ -1779,7 +1995,7 @@ impl App {
             }
             _ => None,
         })];
-        if self.run.is_some() || self.pending > 0 || !self.toasts.is_empty() {
+        if self.run.is_some() || self.busy() || !self.toasts.is_empty() {
             subs.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick));
         }
         Subscription::batch(subs)
@@ -1836,6 +2052,25 @@ fn dark_light_guess() -> bool {
     true
 }
 
+/// Opens the library database. The app also runs without it.
+fn open_library() -> (Option<nest_store::actor::StoreActor>, Option<String>) {
+    // tests never touch the user's library
+    let Some(paths) = AppPaths::standard().filter(|_| !cfg!(test)) else {
+        return (None, None);
+    };
+    if let Err(e) = paths.create() {
+        return (None, Some(e.to_string()));
+    }
+    match nest_store::actor::StoreActor::start(Some(paths.library())) {
+        Ok((actor, _)) => {
+            // the daily backup and weekly check run on the store thread; nothing waits for them
+            let _ = actor.handle().call(|s| nest_store::backup::on_start(s));
+            (Some(actor), None)
+        }
+        Err(e) => (None, Some(e.to_string())),
+    }
+}
+
 /// Shows a folder in the file manager.
 pub fn open_folder(dir: &std::path::Path) {
     let cmd = if cfg!(windows) {
@@ -1847,4 +2082,191 @@ pub fn open_folder(dir: &std::path::Path) {
     };
     // the file manager's exit code is not meaningful; a failure only means no window
     let _ = std::process::Command::new(cmd).arg(dir).spawn();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn square(mm: f64) -> nest_geom::PartGeometry {
+        use nest_geom::{Contour, Edge, Island, P2};
+        let pts = [(0.0, 0.0), (mm, 0.0), (mm, mm), (0.0, mm)].map(|(x, y)| P2 { x, y });
+        nest_geom::PartGeometry {
+            islands: vec![Island {
+                outer: Contour::new(
+                    (0..4)
+                        .map(|i| Edge::Line {
+                            a: pts[i],
+                            b: pts[(i + 1) % 4],
+                        })
+                        .collect(),
+                ),
+                holes: vec![],
+            }],
+            ..nest_geom::PartGeometry::default()
+        }
+    }
+
+    fn wait(app: &mut App) {
+        let start = Instant::now();
+        while app.run.is_some() || app.busy() {
+            assert!(start.elapsed() < Duration::from_secs(120), "stuck");
+            std::thread::sleep(Duration::from_millis(5));
+            let _ = app.update(Message::Tick);
+        }
+    }
+
+    fn placed(app: &App) -> Vec<u64> {
+        app.result.as_ref().map_or_else(Vec::new, |r| {
+            placed_counts(&r.solution, app.doc.job.items.len())
+        })
+    }
+
+    fn valid(app: &App) -> bool {
+        app.result.as_ref().and_then(NestResult::valid) == Some(true)
+    }
+
+    /// Nest, remove a part, undo, redo, clear: the layout and its check follow every step.
+    #[test]
+    fn the_result_follows_undo_and_redo() {
+        let (mut app, _) = App::new();
+        app.settings = AppSettings::default();
+        app.doc.job = Job::new(&app.settings);
+        app.doc.job.quality = Quality::Fast;
+        app.doc.job.time_limit_s = 1;
+        let items: Vec<JobItem> = [(100.0, 3), (150.0, 2), (200.0, 1)]
+            .iter()
+            .map(|(mm, qty)| {
+                let uid = app.doc.job.next_uid();
+                JobItem::new(uid, "sq", "sq.dxf", &square(*mm), *qty, 4, true).unwrap()
+            })
+            .collect();
+        let uids: Vec<u64> = items.iter().map(|i| i.uid).collect();
+        assert!(app.exec(Command::AddItems { items }));
+        let _ = app.update(Message::Nest);
+        wait(&mut app);
+        assert_eq!(placed(&app), [3, 2, 1]);
+        assert!(valid(&app) && !app.stale);
+
+        // quantity changes mark the result as old, and undoing them clears the mark
+        let _ = app.update(Message::QtyStep(uids[1], 1));
+        assert!(app.stale);
+        let _ = app.update(Message::Undo);
+        wait(&mut app);
+        assert!(!app.stale);
+
+        // removing the first row renumbers the layout and keeps it valid
+        let _ = app.update(Message::RemoveItem(uids[0]));
+        wait(&mut app);
+        assert_eq!(placed(&app), [2, 1]);
+        assert!(valid(&app) && app.stale);
+
+        let _ = app.update(Message::Undo);
+        wait(&mut app);
+        assert_eq!(placed(&app), [3, 2, 1]);
+        assert!(valid(&app) && !app.stale, "back to what was nested");
+
+        let _ = app.update(Message::Redo);
+        wait(&mut app);
+        assert_eq!(placed(&app), [2, 1]);
+
+        let _ = app.update(Message::ClearJob);
+        assert!(app.result.is_none() && app.doc.job.items.is_empty());
+        let _ = app.update(Message::Undo);
+        wait(&mut app);
+        assert_eq!(placed(&app), [2, 1]);
+
+        // undoing the nest itself removes the layout
+        let _ = app.update(Message::Undo); // the removal
+        let _ = app.update(Message::Undo); // the nest
+        wait(&mut app);
+        assert!(app.result.is_none());
+        let _ = app.update(Message::Redo);
+        wait(&mut app);
+        assert_eq!(placed(&app), [3, 2, 1]);
+        assert!(valid(&app));
+    }
+
+    /// Parts added or removed while a run is going do not shift its placements onto other rows.
+    #[test]
+    fn editing_the_table_during_a_run_keeps_rows_matched() {
+        let (mut app, _) = App::new();
+        app.settings = AppSettings::default();
+        app.doc.job = Job::new(&app.settings);
+        app.doc.job.time_limit_s = 1;
+        let items: Vec<JobItem> = [(100.0, 3), (150.0, 2)]
+            .iter()
+            .map(|(mm, qty)| {
+                let uid = app.doc.job.next_uid();
+                JobItem::new(uid, "sq", "sq.dxf", &square(*mm), *qty, 4, true).unwrap()
+            })
+            .collect();
+        let first = items[0].uid;
+        app.exec(Command::AddItems { items });
+        let _ = app.update(Message::Nest);
+        let _ = app.update(Message::RemoveItem(first));
+        wait(&mut app);
+        assert_eq!(placed(&app), [2]);
+        assert!(valid(&app) && app.stale);
+    }
+
+    /// A whole paste from the spreadsheet is one undo step.
+    #[test]
+    fn pasted_quantities_undo_at_once() {
+        let (mut app, _) = App::new();
+        app.settings = AppSettings::default();
+        app.doc.job = Job::new(&app.settings);
+        let items: Vec<JobItem> = ["a", "b"]
+            .iter()
+            .map(|name| {
+                let uid = app.doc.job.next_uid();
+                JobItem::new(uid, name, "f.dxf", &square(100.0), 1, 4, true).unwrap()
+            })
+            .collect();
+        app.exec(Command::AddItems { items });
+        let _ = app.update(Message::Paste(PasteMsg::Text(Some("a\t5\nb\t7".into()))));
+        let qty = |app: &App| app.doc.job.items.iter().map(|i| i.qty).collect::<Vec<_>>();
+        // the columns are confirmed first
+        assert_eq!(qty(&app), [1, 1]);
+        let _ = app.update(Message::Paste(PasteMsg::Apply));
+        assert_eq!(qty(&app), [5, 7]);
+        let _ = app.update(Message::Undo);
+        assert_eq!(qty(&app), [1, 1]);
+    }
+
+    /// Ctrl/Shift clicks select several parts; one batch edit is one undo step.
+    #[test]
+    fn batch_edit_changes_every_selected_part_at_once() {
+        let (mut app, _) = App::new();
+        app.settings = AppSettings::default();
+        app.doc.job = Job::new(&app.settings);
+        let items: Vec<JobItem> = ["a", "b", "c"]
+            .iter()
+            .map(|name| {
+                let uid = app.doc.job.next_uid();
+                JobItem::new(uid, name, "f.dxf", &square(100.0), 1, 4, true).unwrap()
+            })
+            .collect();
+        let uids: Vec<u64> = items.iter().map(|i| i.uid).collect();
+        app.exec(Command::AddItems { items });
+        let qty = |app: &App| app.doc.job.items.iter().map(|i| i.qty).collect::<Vec<_>>();
+
+        let _ = app.update(Message::SelectItem(Some(uids[0])));
+        let _ = app.update(Message::Modifiers(keyboard::Modifiers::SHIFT));
+        let _ = app.update(Message::SelectItem(Some(uids[2])));
+        assert_eq!(app.multi.len(), 3);
+        let _ = app.update(Message::Modifiers(keyboard::Modifiers::COMMAND));
+        let _ = app.update(Message::SelectItem(Some(uids[1])));
+        assert_eq!(app.multi.len(), 2);
+
+        let _ = app.update(Message::Edit(Field::BatchQty, "8".into()));
+        let _ = app.update(Message::Batch(BatchMsg::ApplyQty));
+        assert_eq!(qty(&app), [8, 1, 8]);
+        let _ = app.update(Message::Undo);
+        assert_eq!(qty(&app), [1, 1, 1]);
+
+        let _ = app.update(Message::Batch(BatchMsg::Remove));
+        assert_eq!(app.doc.job.items.len(), 1);
+        assert!(app.multi.is_empty());
+    }
 }

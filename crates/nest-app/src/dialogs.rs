@@ -256,7 +256,7 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                         c.tr("set-time-limit-help"),
                         num_input(
                             c,
-                            &buf(app, Field::TimeLimit, app.job.time_limit_s.to_string()),
+                            &buf(app, Field::TimeLimit, app.doc.job.time_limit_s.to_string()),
                             70.0,
                             |v| Message::Edit(Field::TimeLimit, v),
                         ),
@@ -270,7 +270,7 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                             &buf(
                                 app,
                                 Field::Seed,
-                                app.job.seed.map(|s| s.to_string()).unwrap_or_default(),
+                                app.doc.job.seed.map(|s| s.to_string()).unwrap_or_default(),
                             ),
                         )
                         .on_input(|v| Message::Edit(Field::Seed, v))
@@ -285,7 +285,7 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                         c.tr("set-pair-min-help"),
                         num_input(
                             c,
-                            &buf(app, Field::PairMin, app.job.pair_min_qty.to_string()),
+                            &buf(app, Field::PairMin, app.doc.job.pair_min_qty.to_string()),
                             70.0,
                             |v| Message::Edit(Field::PairMin, v),
                         ),
@@ -759,8 +759,8 @@ pub fn export<'a>(app: &'a App, c: Ctx<'a>) -> Element<'a, Message> {
         nest_dxf::write::expand_pattern(
             &pattern,
             &[
-                ("job", app.job.name.clone()),
-                ("customer", app.job.customer.clone()),
+                ("job", app.doc.job.name.clone()),
+                ("customer", app.doc.job.customer.clone()),
                 (
                     "material",
                     g.map(|g| g.material.name.clone()).unwrap_or_default(),
@@ -940,7 +940,7 @@ pub fn export<'a>(app: &'a App, c: Ctx<'a>) -> Element<'a, Message> {
 /// The keyboard shortcut sheet.
 pub fn shortcuts<'a>(c: Ctx<'a>) -> Element<'a, Message> {
     let t = c.t;
-    let keys: [(&str, &str); 16] = [
+    let keys: [(&str, &str); 26] = [
         ("Ctrl+O", "sc-import"),
         ("Ctrl+Shift+O", "sc-import-folder"),
         ("F5", "sc-nest"),
@@ -957,6 +957,16 @@ pub fn shortcuts<'a>(c: Ctx<'a>) -> Element<'a, Message> {
         ("Ctrl+M", "sc-mode"),
         ("?", "sc-help"),
         ("sc-mouse-keys", "sc-mouse"),
+        ("← ↑ → ↓", "sc-nudge"),
+        ("Alt+← ↑ → ↓", "sc-push"),
+        ("R / Shift+R", "sc-rotate"),
+        ("M  ·  L  ·  S", "sc-mirror-lock-swap"),
+        ("C", "sc-compact"),
+        ("Ctrl+Shift+N", "sc-renest"),
+        ("Ctrl+A", "sc-select-all"),
+        ("D", "sc-measure"),
+        ("Z", "sc-zoom-selection"),
+        ("Alt", "sc-alt"),
     ];
     let mut col = column![
         row![
