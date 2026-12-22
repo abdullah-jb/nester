@@ -1485,6 +1485,7 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-22 · Plan edit (owner request, no code) · Detailed the parts library (§11.10, new T6.6, S18) and the gap filler (§9.1, F1.1–F1.4, S19), with their settings, planned schema additions, and edge cases. Phase order unchanged.
 
 - 2026-12-22 · Autosave and reopen (PLAN §12) · Recovery file of unsaved work (timer, after a run, on close), Restore / Discard question with "don't ask again", reopen last job, new `general.restore_work`. ADR-102. Not tried on Windows.
+- 2026-12-22 · Spacing halo and combined export · `view.show_spacing_halo` draws half the spacing around each part (follows a drag); `export.layout = combined` writes one DXF with each layout once (the manifest gives the repeat counts). Not done: `export.splines` (the importer already turns splines into arcs), `view.color_by` order/status, `view.render_quality`, `view.gpu`, dead zones (with the filler screens).
 - 2026-12-21 · T5.1–T5.8 · Manual editing (ADR-070): `nest-core/src/edit.rs` + canvas gestures, edit panel, keys, history list, edit.* settings. T5.5 places from the Unplaced list; dragging from the parts library waits for T6.1. Shortcuts are not remappable yet.
 ---
 

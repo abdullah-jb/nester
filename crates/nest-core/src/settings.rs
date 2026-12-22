@@ -594,6 +594,8 @@ pub struct ExportSettings {
     pub layer_mark: String,
     /// `export.layer_sheet`.
     pub layer_sheet: String,
+    /// `export.layout = combined`: all layouts side by side in one DXF.
+    pub combined: bool,
     /// `export.overwrite`.
     pub overwrite: OverwriteChoice,
 }
@@ -617,6 +619,7 @@ impl Default for ExportSettings {
             layer_cut: "CUT".into(),
             layer_mark: "MARK".into(),
             layer_sheet: "SHEET".into(),
+            combined: false,
             overwrite: OverwriteChoice::Ask,
         }
     }

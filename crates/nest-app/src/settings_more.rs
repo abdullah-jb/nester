@@ -54,6 +54,7 @@ pub fn reset_row(label: &str, s: &mut AppSettings, d: &AppSettings) -> bool {
         "set-tooltips" => general.tooltips,
         "set-units" => general.units,
         "set-decimals" => general.decimals,
+        "set-layout" => export.combined,
         "set-reopen-last" => general.reopen_last,
         "set-autosave" => general.autosave_interval_s,
         "set-restore-work" => general.restore_work,
@@ -433,6 +434,12 @@ impl App {
                 }
             }
             Tab::Export => {
+                col = col.push(self.row(
+                    c,
+                    "set-layout",
+                    c.tr("set-layout-help"),
+                    toggle(s.export.combined, |a| &mut a.export.combined),
+                ));
                 col = col.push(self.row(
                     c,
                     "exp-overwrite",

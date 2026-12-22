@@ -11,7 +11,8 @@ use crate::settings::{
 };
 use nest_dxf::write::{
     ContourMode, Corner, DxfVersion, ManifestRow, Overwrite, PartOut, Placement, SheetOut, Target,
-    WriteOptions, expand_pattern, manifest_csv, manifest_rows, target_path, write_sheet,
+    WriteOptions, expand_pattern, manifest_csv, manifest_rows, target_path, write_combined,
+    write_sheet,
 };
 use nest_engine::angles::Grain;
 use nest_engine::engine::RunOptions;
@@ -496,6 +497,8 @@ pub struct ExportOptions {
     pub pattern: String,
     /// Writer options.
     pub write: WriteOptions,
+    /// `export.layout = combined`.
+    pub combined: bool,
     /// PNG width (0 = none).
     pub png_width: u32,
     /// Write the manifest.
@@ -510,6 +513,7 @@ impl ExportOptions {
         let e = &s.export;
         ExportOptions {
             folder,
+            combined: e.combined,
             pattern: e.file_pattern.clone(),
             write: WriteOptions {
                 version: match e.dxf_version {
@@ -614,6 +618,10 @@ fn sheet_file_name(
     format!("{stem}.dxf")
 }
 
+fn combined_name(job: &Job) -> String {
+    format!("{}_combined.dxf", expand_pattern(&job.name, &[]))
+}
+
 /// The DXF files of this export that already exist (to ask before replacing them).
 pub fn existing_targets(
     job: &Job,
@@ -621,6 +629,10 @@ pub fn existing_targets(
     sol: &Solution,
     o: &ExportOptions,
 ) -> Vec<PathBuf> {
+    if o.combined {
+        let p = o.folder.join(combined_name(job));
+        return if p.exists() { vec![p] } else { Vec::new() };
+    }
     let date = today();
     let count: usize = sol.groups.iter().map(|g| g.sheets.len()).sum();
     let mut n = 0;
@@ -642,7 +654,8 @@ pub fn existing_targets(
     found
 }
 
-/// Writes one DXF (and PNG) per sheet layout of every group, plus the manifest. `reports` are the
+/// Writes one DXF (and PNG) per sheet layout of every group, plus the manifest. With
+/// `export.layout = combined` the DXF is one file with every layout once, side by side. `reports` are the
 /// validation reports of [`NestPlan::validate`]; with `block_on_error` nothing is written when one has
 /// errors. Returns the files written.
 pub fn export(
@@ -674,6 +687,16 @@ pub fn export(
     let mut rows: Vec<ManifestRow> = Vec::new();
     let mut n_global = 0usize;
     let count: usize = sol.groups.iter().map(|g| g.sheets.len()).sum();
+    // an unanswered "ask" never destroys a file
+    let policy = match o.overwrite {
+        Overwrite::Ask => Overwrite::Rename,
+        p => p,
+    };
+    let target = |file: &str| match target_path(&o.folder, file, policy, Path::exists) {
+        Target::Write(p) | Target::Ask(p) => p,
+    };
+    let combined_path = o.combined.then(|| target(&combined_name(job)));
+    let mut combined = Vec::new();
     for gs in &sol.groups {
         let Some(g) = plan.group(gs.group) else {
             continue;
@@ -695,17 +718,19 @@ pub fn export(
                     .collect(),
             };
             let file = sheet_file_name(job, g, sh.repeat, n_global, count, &date, &o.pattern);
-            // an unanswered "ask" never destroys a file
-            let policy = match o.overwrite {
-                Overwrite::Ask => Overwrite::Rename,
-                p => p,
+            // the sheet's own name: of its DXF, and of its picture
+            let path = match &combined_path {
+                Some(_) => o.folder.join(&file),
+                None => target(&file),
             };
-            let path = match target_path(&o.folder, &file, policy, Path::exists) {
-                Target::Write(p) | Target::Ask(p) => p,
-            };
-            let out = write_sheet(&parts_out, &sheet, &o.write);
-            std::fs::write(&path, &out.bytes).map_err(|e| io_err(&path, e))?;
-            let fname = path
+            if combined_path.is_none() {
+                let out = write_sheet(&parts_out, &sheet, &o.write);
+                std::fs::write(&path, &out.bytes).map_err(|e| io_err(&path, e))?;
+                written.push(path.clone());
+            }
+            let fname = combined_path
+                .as_ref()
+                .unwrap_or(&path)
                 .file_name()
                 .map(|f| f.to_string_lossy().to_string())
                 .unwrap_or(file);
@@ -717,7 +742,6 @@ pub fn export(
                 &g.material.name,
                 g.material.thickness_mm,
             ));
-            written.push(path.clone());
             if o.png_width > 0 {
                 let labels: Vec<PlacedPart> = placed
                     .iter()
@@ -740,7 +764,15 @@ pub fn export(
                 std::fs::write(&pp, bytes).map_err(|e| io_err(&pp, e))?;
                 written.push(pp);
             }
+            if combined_path.is_some() {
+                combined.push(sheet);
+            }
         }
+    }
+    if let Some(path) = &combined_path {
+        let out = write_combined(&parts_out, &combined, &o.write);
+        std::fs::write(path, &out.bytes).map_err(|e| io_err(path, e))?;
+        written.insert(0, path.clone());
     }
     if o.manifest {
         let mp = o
@@ -879,6 +911,22 @@ mod tests {
                 .any(|f| f.extension().is_some_and(|e| e == "png"))
         );
         assert!(dir.join("job_manifest.csv").exists());
+        // one file with every layout
+        let one = ExportOptions {
+            combined: true,
+            png_width: 0,
+            ..o.clone()
+        };
+        let files_one = export(&j, &plan, &sol, &reports, true, &one).unwrap();
+        let dxf: Vec<_> = files_one
+            .iter()
+            .filter(|f| f.extension().is_some_and(|e| e == "dxf"))
+            .collect();
+        assert_eq!(dxf, [&dir.join("job_combined.dxf")]);
+        assert_eq!(
+            existing_targets(&j, &plan, &sol, &one),
+            [dir.join("job_combined.dxf")]
+        );
         // a second export never overwrites
         let again = export(&j, &plan, &sol, &reports, true, &o).unwrap();
         assert!(again.iter().all(|f| !files.contains(f)

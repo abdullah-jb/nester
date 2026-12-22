@@ -106,6 +106,7 @@ pub const ENTRIES: &[Entry] = &[
     e(Tab::General, "set-reopen-last", ""),
     e(Tab::General, "set-autosave", "set-autosave-help"),
     e(Tab::General, "set-restore-work", "set-restore-work-help"),
+    e(Tab::Export, "set-layout", "set-layout-help"),
     adv(Tab::Nesting, "set-start-corner", "set-start-corner-help"),
     adv(Tab::Nesting, "set-fill-direction", "set-fill-direction-help"),
     adv(Tab::Nesting, "set-priority-first", "set-priority-first-help"),

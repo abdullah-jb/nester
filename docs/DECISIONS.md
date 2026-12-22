@@ -757,3 +757,9 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 - "Discard" renames the recovery file to `.old` instead of deleting it.
 - A layout that is out of date or still running is not stored; the job is.
 - Only the first window reads or writes recovery files (`InstanceLock`).
+
+## ADR-103: Combined export writes each layout once
+
+With `export.layout = combined` the DXF holds every sheet layout once, side by side, named `{job}_combined.dxf`. Repeated sheets are not drawn again (a job can repeat a layout hundreds of times); the manifest's `repeat` column says how many times to cut each. PNG pictures stay one per sheet.
+
+`export.splines` has no effect to implement: the importer converts splines to arcs within `import.curve_tolerance_mm`, so there is no spline left at export.

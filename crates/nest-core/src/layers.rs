@@ -1611,6 +1611,10 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
         "export.sheet_border",
         if e.sheet_border { "layer" } else { "off" }.into(),
     );
+    put(
+        "export.layout",
+        if e.combined { "combined" } else { "per_sheet" }.into(),
+    );
     put("export.open_folder_after", e.open_folder_after.into());
     put("validate.block_export_on_error", e.block_on_error.into());
     put("export.origin", json_str(&e.origin));
