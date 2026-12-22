@@ -13,6 +13,8 @@ mod i18n;
 mod icon;
 mod icons;
 mod importer;
+mod library_ui;
+mod library_view;
 mod machine;
 mod paste_dialog;
 mod persist;

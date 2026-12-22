@@ -329,3 +329,21 @@ fn search_in_ten_thousand_parts_is_quick() {
     let ms = t.elapsed().as_millis();
     assert!(ms < 500, "search took {ms} ms"); // target 100 ms in release
 }
+
+#[test]
+fn filler_fields_are_stored() {
+    let mut s = Store::open_in_memory().unwrap();
+    let mut p = nest_core::model::LibraryPart::new("washer");
+    p.filler_active = false;
+    p.filler_max_per_sheet = Some(40);
+    p.filler_needed = Some(500);
+    p.filler_materials = vec!["Steel 3 mm".into()];
+    let r = PartRevision::new(&p.id, 1, rect(12.0, 12.0), 2, true);
+    s.insert_part(&p, &r).unwrap();
+    assert_eq!(s.part(&p.id).unwrap(), p);
+    p.filler_needed = None;
+    p.filler_materials.clear();
+    s.update_part(&p).unwrap();
+    let got = s.part(&p.id).unwrap();
+    assert_eq!((got.filler_needed, got.filler_materials.len()), (None, 0));
+}

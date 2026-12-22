@@ -802,3 +802,20 @@ Arcs are judged by points on the arc, not by their centre, so nearly straight bu
 
 **Consequence.** Drawings placed more than 10 km from the origin lose those entities. That is far beyond any
 sheet, so no setting is offered.
+
+---
+
+## ADR-050 — Parts and nests library (2026-12-21)
+
+**Status:** Accepted · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Schema | Migration `0002_library`: category order, the filler columns of `parts`, `job_fillers`, two indexes. Later features add new migrations, never edit this one | Old libraries upgrade in place; F1 builds on the same tables |
+| Job ↔ library link | `JobItem.part` holds part id and revision. Adding a part already in the job (same revision, no overrides) raises its quantity | R8 (old nests keep their revision); one row per part |
+| Importing | Imported files are saved to the library and, unless the library screen started the import, also added to the job. A shape already in the library is linked per `import.dedupe_library` (Auto, Ask, Off) | S1, S18; no silent duplicates |
+| Saved nest | A version stores the job snapshot (without geometry), materials, mirror, grain and the layout; opening it rebuilds the run from the stored part revisions and validates again | A saved nest reopens exactly, and export stays gated by validation |
+| Deleting | Archive first; permanent delete only for archived parts no job or nest uses. Deleting a category moves its parts up | Nothing gets lost (PLAN §2) |
+| Packages | `.nestpkg` is a zip with one `manifest.json` | One readable format for nests and parts |
+| Thumbnails | Only the PNG decoder of `image` is enabled | The full codec set brings a licence `cargo deny` rejects |
+| Not yet done | Item-level overrides, revision history and "Update and re-validate" (T6.2), `features.revisions`; version list and "sent" status (T6.3); drag to the canvas, hover preview, slow-click rename, grouping nests; the filler mark (F1) | Follow-up work |
