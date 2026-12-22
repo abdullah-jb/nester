@@ -1,6 +1,7 @@
 //! Application state, messages and update logic.
 
 use crate::batch::BatchMsg;
+use crate::filler_ui::{FillerMsg, FillerState, Preview};
 use crate::i18n::I18n;
 use crate::importer::{ImportFile, ImportMsg, ImportSession};
 use crate::library_ui::{LibMsg, LibraryState};
@@ -164,6 +165,7 @@ pub enum Message {
     ClearJob,
     Paste(PasteMsg),
     Batch(BatchMsg),
+    Filler(FillerMsg),
     // fields
     Edit(Field, String),
     // quick bar / job settings
@@ -232,6 +234,7 @@ pub enum Message {
 
 /// Background results.
 pub enum Bg {
+    Filled(Box<Preview>),
     Imported(Vec<ImportFile>, Vec<(String, String)>),
     Validated(u64, Vec<ValidationReport>),
     Exported(Result<Vec<PathBuf>, String>, PathBuf),
@@ -239,10 +242,11 @@ pub enum Bg {
 
 /// What a background task is doing (to clean up if it fails).
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum BgKind {
+pub(crate) enum BgKind {
     Import(usize),
     Validate,
     Export,
+    Fill,
 }
 
 struct BgTask {
@@ -277,6 +281,23 @@ pub struct RunCtx {
 }
 
 impl RunCtx {
+    /// Frozen inputs: the job rows, then the plan's filler parts.
+    pub(crate) fn of(plan: NestPlan, job: &Job, geo: &[Arc<ItemGeo>]) -> RunCtx {
+        let rows = job.items.len();
+        let extra: Vec<_> = plan.parts.iter().skip(rows).collect();
+        let mut names: Vec<String> = job.items.iter().map(|i| i.name.clone()).collect();
+        names.extend(extra.iter().map(|p| p.name.clone()));
+        let mut geo = geo.to_vec();
+        geo.extend(extra.iter().map(|p| Arc::new(ItemGeo::new(&p.geometry))));
+        RunCtx {
+            uids: job.items.iter().map(|i| i.uid).collect(),
+            names,
+            geo,
+            job: job.clone(),
+            plan,
+        }
+    }
+
     /// The same frozen inputs, re-indexed to the rows the job has now (the layout's item numbers
     /// are row numbers, and rows can be added, removed or moved after the run).
     fn aligned(&self, job: &Job, settings: &AppSettings, geo: &[Arc<ItemGeo>]) -> RunCtx {
@@ -299,6 +320,13 @@ impl RunCtx {
                 None => now.as_ref().and_then(|p| p.parts.get(i).cloned()),
             })
             .collect();
+        // the filler parts stay after the rows
+        let fillers = self.plan.job_part_count();
+        if let Some(f) = &mut plan.filler {
+            f.first = plan.parts.len();
+            plan.parts
+                .extend(self.plan.parts.iter().skip(fillers).cloned());
+        }
         for g in &mut plan.groups {
             g.members = g
                 .members
@@ -307,11 +335,8 @@ impl RunCtx {
                 .collect();
         }
         RunCtx {
-            plan,
-            uids: job.items.iter().map(|i| i.uid).collect(),
-            names: job.items.iter().map(|i| i.name.clone()).collect(),
-            geo: geo.to_vec(),
             job: self.job.clone(),
+            ..RunCtx::of(plan, job, geo)
         }
     }
 }
@@ -386,6 +411,7 @@ pub struct App {
     /// Keyboard modifiers held right now.
     pub mods: keyboard::Modifiers,
     pub paste: Option<PasteState>,
+    pub filler: FillerState,
     pub result: Option<NestResult>,
     pub stale: bool,
     pub run: Option<Running>,
@@ -440,6 +466,7 @@ impl App {
             multi: BTreeSet::new(),
             mods: keyboard::Modifiers::default(),
             paste: None,
+            filler: FillerState::default(),
             result: None,
             stale: false,
             run: None,
@@ -581,6 +608,15 @@ impl App {
 
     /// Brings the views up to date after `doc` changed (command, undo or redo).
     pub(crate) fn after_change(&mut self) {
+        // a preview made from another layout is stale
+        if self
+            .filler
+            .preview
+            .as_ref()
+            .is_some_and(|p| self.doc.solution.as_ref() != Some(&p.base))
+        {
+            self.filler.preview = None;
+        }
         let items = &self.doc.job.items;
         self.multi.retain(|u| items.iter().any(|i| i.uid == *u));
         self.sync_geo();
@@ -655,9 +691,10 @@ impl App {
 
     pub fn rebuild_scene(&mut self) {
         let scene = match (self.canvas_mode, &self.result) {
-            (CanvasMode::Sheets, Some(r)) => {
-                Scene::from_solution(&r.solution, &r.ctx.plan, &r.ctx.geo)
-            }
+            (CanvasMode::Sheets, Some(r)) => match &self.filler.preview {
+                Some(p) => Scene::from_solution(&p.solution, &p.ctx.plan, &p.ctx.geo),
+                None => Scene::from_solution(&r.solution, &r.ctx.plan, &r.ctx.geo),
+            },
             _ => Scene::preview(&self.doc.job, &self.geo),
         };
         self.scene = Arc::new(scene);
@@ -676,17 +713,22 @@ impl App {
         self.fit_pending = false;
     }
 
+    /// The inputs of the layout on screen (a filler preview has more parts).
+    fn shown_ctx<'a>(&'a self, r: &'a NestResult) -> &'a RunCtx {
+        self.filler.preview.as_ref().map_or(&r.ctx, |p| &p.ctx)
+    }
+
     /// Item names / outlines / selection as the canvas sees them.
     pub fn canvas_names(&self) -> Vec<String> {
         match (self.canvas_mode, &self.result) {
-            (CanvasMode::Sheets, Some(r)) => r.ctx.names.clone(),
+            (CanvasMode::Sheets, Some(r)) => self.shown_ctx(r).names.clone(),
             _ => self.doc.job.items.iter().map(|i| i.name.clone()).collect(),
         }
     }
 
     pub fn canvas_geo(&self) -> &[Arc<ItemGeo>] {
         match (self.canvas_mode, &self.result) {
-            (CanvasMode::Sheets, Some(r)) => &r.ctx.geo,
+            (CanvasMode::Sheets, Some(r)) => &self.shown_ctx(r).geo,
             _ => &self.geo,
         }
     }
@@ -783,7 +825,7 @@ impl App {
         });
     }
 
-    fn spawn_bg(
+    pub(crate) fn spawn_bg(
         &mut self,
         label: &str,
         kind: BgKind,
@@ -808,7 +850,12 @@ impl App {
 
     /// Background tasks not finished yet.
     pub fn busy(&self) -> bool {
-        !self.bg.is_empty()
+        !self.bg.is_empty() || self.filler.waiting()
+    }
+
+    /// A filling run is in progress.
+    pub(crate) fn filling(&self) -> bool {
+        self.bg.iter().any(|t| t.kind == BgKind::Fill)
     }
 
     fn confirm_import(&mut self) {
@@ -839,17 +886,10 @@ impl App {
                 None => return,
             }
         } else {
-            let plan = self.doc.job.plan(&self.settings);
-            (
-                Arc::new(RunCtx {
-                    plan,
-                    uids: self.doc.job.items.iter().map(|i| i.uid).collect(),
-                    names: self.doc.job.items.iter().map(|i| i.name.clone()).collect(),
-                    geo: self.geo.clone(),
-                    job: self.doc.job.clone(),
-                }),
-                None,
-            )
+            let mut job = self.doc.job.clone();
+            job.filled.clear();
+            let plan = job.plan(&self.settings);
+            (Arc::new(RunCtx::of(plan, &job, &self.geo)), None)
         };
         let mut opts = ctx.plan.opts;
         if improve {
@@ -874,6 +914,7 @@ impl App {
             pending: None,
             ctx,
         });
+        self.filler.preview = None;
         self.last_edit = None;
         if !improve {
             self.stale = false;
@@ -1007,13 +1048,11 @@ impl App {
                 let mut solution = (*s).clone();
                 let rows: Vec<u64> = self.doc.job.items.iter().map(|i| i.uid).collect();
                 align_solution(&mut solution, &ctx.uids, &rows);
-                self.next_run += 1;
-                self.runs
-                    .insert(self.next_run, (ctx.clone(), seconds, iterations));
+                let new = self.new_run(ctx.clone(), seconds, iterations);
                 self.result = None;
                 self.exec(Command::ApplyResult {
                     solution: Some(Box::new(solution)),
-                    run: self.next_run,
+                    run: new,
                     old: None,
                 });
             } else {
@@ -1032,7 +1071,17 @@ impl App {
                 )
             };
             self.toast(ToastKind::Success, m, None);
+            if !unchanged {
+                self.fill_after_nest();
+            }
         }
+    }
+
+    /// Remembers the inputs and figures of a new layout; returns its run number.
+    pub(crate) fn new_run(&mut self, ctx: Arc<RunCtx>, seconds: f64, iterations: u64) -> u64 {
+        self.next_run += 1;
+        self.runs.insert(self.next_run, (ctx, seconds, iterations));
+        self.next_run
     }
 
     pub(crate) fn start_validation(&mut self) {
@@ -1081,12 +1130,14 @@ impl App {
                 }
                 BgKind::Validate => self.validating = false,
                 BgKind::Export => self.exporting = false,
+                BgKind::Fill => {}
             }
             let m = self.i18n.ta("toast-task-failed", &[("e", e.into())]);
             self.toast(ToastKind::Error, m, None);
         }
         for ev in done {
             match ev {
+                Bg::Filled(p) => self.filled(*p),
                 Bg::Imported(files, categories) => {
                     let n = files.len();
                     let ask = self.settings.import.dedupe_library == AutoMode::Ask;
@@ -1344,6 +1395,7 @@ impl App {
                 self.poll_run();
                 self.poll_bg();
                 self.poll_library();
+                self.poll_filler();
                 let now = Instant::now();
                 self.toasts.retain(|t| t.until > now);
             }
@@ -1652,6 +1704,7 @@ impl App {
                     self.after_change();
                 }
             }
+            Message::Filler(m) => self.filler_update(m),
             Message::Key(key, mods) => return self.on_key(key, mods),
             Message::WindowResized(sz) => {
                 self.window = sz;

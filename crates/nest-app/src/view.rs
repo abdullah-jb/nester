@@ -1325,6 +1325,7 @@ impl App {
                         ],
                     ),
                 ));
+                col = col.push(self.filler_panel(c));
                 // validation
                 col = col.push(section(c, c.tr("rp-validation")));
                 let v: Element<'_, Message> = match (r.finished, r.valid()) {

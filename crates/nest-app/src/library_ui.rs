@@ -585,8 +585,9 @@ impl App {
         };
         let size = ctx.plan.groups.first().map(|g| g.settings.sheet);
         let parts: Vec<PartGeometry> = ctx.plan.parts.iter().map(|p| p.geometry.clone()).collect();
+        let shown = ctx.plan.resolve(&sol);
         self.request(move |s| {
-            let thumbnail = size.and_then(|sz| thumbnail(sz, &parts, &sol));
+            let thumbnail = size.and_then(|sz| thumbnail(sz, &parts, &shown));
             let saved = s.save_nest(&SaveNest {
                 target: open.map(|o| (o.job_id, o.nest_id)),
                 name: name.clone(),
@@ -631,13 +632,7 @@ impl App {
         }
         let plan = job.plan(&settings);
         self.load_job(job);
-        let ctx = Arc::new(RunCtx {
-            plan,
-            uids: self.doc.job.items.iter().map(|i| i.uid).collect(),
-            names: self.doc.job.items.iter().map(|i| i.name.clone()).collect(),
-            geo: self.geo.clone(),
-            job: self.doc.job.clone(),
-        });
+        let ctx = Arc::new(RunCtx::of(plan, &self.doc.job, &self.geo));
         self.show_layout(ctx, solution);
         // a repeated order is a new nest; the original stays as it was
         self.lib.open_nest = (repeat <= 1).then_some(OpenNest {

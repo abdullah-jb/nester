@@ -222,7 +222,9 @@ impl App {
             (PartView::Archived, "lib-view-archived"),
         ];
         // the filler mark belongs to the gap filler (features.filler)
-        if l.view == PartView::Filler || l.page.rows.iter().any(|r| r.part.is_filler) {
+        if self.settings.features.filler
+            && (l.view == PartView::Filler || l.page.rows.iter().any(|r| r.part.is_filler))
+        {
             views.push((PartView::Filler, "lib-view-filler"));
         }
         for (v, key) in views {
@@ -557,6 +559,7 @@ impl App {
         ]
         .spacing(theme::S2)
         .align_y(Alignment::Center);
+        r = r.push(self.filler_mark(c));
         if archived {
             r = r
                 .push(small(
@@ -654,6 +657,8 @@ impl App {
                 }
             }
         }
+
+        col = col.push(self.filler_details(c));
 
         // the open job: a place to drop parts
         let mut items = column![].spacing(2);

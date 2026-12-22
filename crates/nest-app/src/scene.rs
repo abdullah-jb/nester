@@ -168,6 +168,7 @@ impl Scene {
     pub fn from_solution(sol: &Solution, plan: &NestPlan, geo: &[Arc<ItemGeo>]) -> Scene {
         let mut s = Scene::default();
         let mut y = 0.0f64;
+        let sol = plan.resolve(sol);
         for g in &sol.groups {
             let Some(gp) = plan.group(g.group) else {
                 continue;

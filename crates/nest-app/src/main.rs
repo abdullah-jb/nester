@@ -6,6 +6,7 @@
 mod app;
 mod batch;
 mod dialogs;
+mod filler_ui;
 mod i18n;
 mod icons;
 mod importer;
