@@ -222,6 +222,8 @@ impl App {
             }
         };
         self.lib.open_nest = self.recover.session.nest.as_ref().map(|n| OpenNest {
+            old: false,
+            newer: false,
             job_id: n.job_id.clone(),
             nest_id: n.nest_id.clone(),
             name: n.name.clone(),

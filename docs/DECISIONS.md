@@ -718,7 +718,10 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Deleting | Archive first; permanent delete only for archived parts no job or nest uses. Deleting a category moves its parts up | Nothing gets lost (PLAN §2) |
 | Packages | `.nestpkg` is a zip with one `manifest.json` | One readable format for nests and parts |
 | Thumbnails | Only the PNG decoder of `image` is enabled | The full codec set brings a licence `cargo deny` rejects |
-| Not yet done | Item-level overrides, revision history and "Update and re-validate" (T6.2), `features.revisions`; version list and "sent" status (T6.3); drag to the canvas, hover preview, slow-click rename, grouping nests; the filler mark (F1) | Follow-up work |
+| Part defaults | Rotation, grain, mirroring and priority of a part are stored in the overrides of its current revision and copied into a job line when the part is added. A new drawing keeps them | Editing them never changes a job or a saved nest |
+| History | "Use this one" copies an old drawing into a new revision. "Use the newest drawings" shows the saved layout with the new drawings and validates it again (S6); the saved version is untouched until saved | Revisions never change (R8). All behind `features.revisions` |
+| Older versions | An older nest version can be opened and saved as the newest; its cut marks are read-only | Cut counts belong to the current version |
+| Not yet done | Drag to the canvas (after the manual editing work), hover preview, slow-click rename, grouping nests; the filler mark (F1) | Follow-up work |
 
 ---
 

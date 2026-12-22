@@ -496,6 +496,9 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                 row_f("live-stats", s.features.live_stats, |a| &mut a
                     .features
                     .live_stats),
+                row_f("revisions", s.features.revisions, |a| &mut a
+                    .features
+                    .revisions),
             ]
             .spacing(2)
             .into()

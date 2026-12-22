@@ -580,6 +580,15 @@ impl Store {
         let mut r = rev.clone();
         r.part_id = part_id.into();
         r.rev = n;
+        // the part's own settings follow it to the new drawing
+        if r.overrides == Overrides::new() {
+            let old: String = tx.query_row(
+                "SELECT overrides FROM part_revisions WHERE part_id = ?1 AND rev = ?2",
+                params![part_id, cur],
+                |r| r.get(0),
+            )?;
+            r.overrides = overrides(&old)?;
+        }
         insert_revision(&tx, &r)?;
         tx.execute(
             "UPDATE parts SET current_rev = ?2, updated_at = ?3 WHERE id = ?1",

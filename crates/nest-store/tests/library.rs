@@ -5,7 +5,7 @@
 use nest_core::library_ops::{JobAdd, add_to_job};
 use nest_core::model::{ItemRef, LibraryPart, NestStatus, PartRevision, SheetStatus};
 use nest_core::project::Job;
-use nest_core::settings::AppSettings;
+use nest_core::settings::{AppSettings, Rotation};
 use nest_engine::engine::{EngineEvent, run};
 use nest_engine::optimize::{CancelToken, Limits};
 use nest_engine::solution::Solution;
@@ -179,6 +179,7 @@ fn nests_save_open_cut_package_and_restore() {
         qty: 3,
         symmetry: 2,
         mirror_symmetric: true,
+        defaults: Default::default(),
     };
     let uid = add_to_job(&mut job, &a).unwrap();
     assert_eq!(add_to_job(&mut job, &a), Some(uid), "adding again merges");
@@ -346,4 +347,27 @@ fn filler_fields_are_stored() {
     s.update_part(&p).unwrap();
     let got = s.part(&p.id).unwrap();
     assert_eq!((got.filler_needed, got.filler_materials.len()), (None, 0));
+}
+
+#[test]
+fn revisions_defaults_and_versions() {
+    let mut s = Store::open_in_memory().unwrap();
+    let id = add(&mut s, "bracket", 100.0, 40.0);
+    s.edit_part_defaults(std::slice::from_ref(&id), |d| {
+        d.rotation = Some(Rotation::None);
+        d.priority = 2;
+    })
+    .unwrap();
+    // a new drawing keeps the part's settings; going back is a new revision
+    let r = PartRevision::new(&id, 2, rect(120.0, 40.0), 2, true);
+    s.add_revision(&id, &r).unwrap();
+    assert_eq!(s.part_defaults(&id).unwrap().priority, 2);
+    assert_eq!(s.restore_revision(&id, 1).unwrap(), 3);
+    let list = s.revision_list(&id).unwrap();
+    assert_eq!(list.iter().map(|r| r.rev).collect::<Vec<_>>(), [3, 2, 1]);
+    assert_eq!(list[0].width, 100.0);
+    s.edit_part_defaults(std::slice::from_ref(&id), |d| d.rotation = None)
+        .unwrap();
+    assert_eq!(s.part_defaults(&id).unwrap().rotation, None);
+    assert_eq!(s.part_defaults(&id).unwrap().priority, 2);
 }

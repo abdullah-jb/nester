@@ -227,7 +227,10 @@ pub fn page<'a>(
             .text_size(theme::FONT_M)
             .padding([5, 10])
             .width(180)
-            .style(theme::pick(t))
+            .style(theme::pick(
+                t,
+                Some(&Choice(e.origin, c.tr(origin_key(e.origin))))
+            ))
             .menu_style(theme::menu(t))
         ),
         mrow(
