@@ -664,7 +664,7 @@ impl ImportSession {
                 };
                 let mut r = row![
                     icon(ic, 13.0, colr),
-                    text(is.code).size(theme::FONT_S).color(t.faint).width(56),
+                    text(is.code).size(theme::FONT_S).color(t.muted).width(56),
                     text(is.message.clone())
                         .size(theme::FONT_S)
                         .width(Length::Fill),

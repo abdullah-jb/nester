@@ -102,7 +102,7 @@ pub fn section<'a, M: 'a>(c: Ctx, title: String) -> Element<'a, M> {
         text(title.to_uppercase())
             .size(theme::FONT_XS)
             .font(theme::INTER_SEMIBOLD)
-            .color(c.t.faint),
+            .color(c.t.muted),
     )
     .padding(Padding {
         top: theme::S3,

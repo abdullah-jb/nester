@@ -82,6 +82,30 @@ fn violation_key(k: ViolationKind) -> &'static str {
 
 /// Window width (px) from which the less used toolbar buttons show their names.
 const TOOLBAR_LABELS_FROM: f32 = 1320.0;
+/// Width of the draggable strip beside a side panel.
+const HANDLE_WIDTH: f32 = 7.0;
+
+/// The strip between a side panel and the canvas; dragging it sets the panel's width.
+fn resize_handle<'a>(c: Ctx<'a>, left: bool) -> Element<'a, Message> {
+    let t = c.t;
+    mouse_area(
+        container(
+            container(Space::new())
+                .width(1)
+                .height(Length::Fill)
+                .style(move |_| container::Style {
+                    background: Some(iced::Background::Color(t.border)),
+                    ..container::Style::default()
+                }),
+        )
+        .center_x(HANDLE_WIDTH)
+        .height(Length::Fill)
+        .style(theme::app_bg(t)),
+    )
+    .on_press(Message::ResizeStart(left))
+    .interaction(iced::mouse::Interaction::ResizingHorizontally)
+    .into()
+}
 
 impl App {
     pub fn ctx(&self) -> Ctx<'_> {
@@ -111,9 +135,11 @@ impl App {
                     .height(Length::Fill)
                     .style(theme::panel(t)),
             );
+            middle = middle.push(resize_handle(c, true));
         }
         middle = middle.push(self.center(c));
         if self.settings.layout.properties_panel {
+            middle = middle.push(resize_handle(c, false));
             middle = middle.push(
                 container(self.result_panel(c))
                     .width(self.settings.layout.properties_width)
@@ -815,14 +841,14 @@ impl App {
         ]
         .spacing(2)
         .align_y(Alignment::Center);
-        let name_color = if it.skip { t.faint } else { t.text };
+        let name_color = if it.skip { t.muted } else { t.text };
         let top = row![
             thumb,
             column![
                 row![
                     text(format!("{}.", idx + 1))
                         .size(theme::FONT_S)
-                        .color(t.faint),
+                        .color(t.muted),
                     text(&it.name)
                         .size(theme::FONT_M)
                         .font(theme::INTER_SEMIBOLD)
@@ -1275,7 +1301,7 @@ impl App {
                 content = content.push(
                     text(sh.material.clone())
                         .size(theme::FONT_XS)
-                        .color(t.faint),
+                        .color(t.muted),
                 );
             }
             r = r.push(
@@ -1319,6 +1345,29 @@ impl App {
                     Some(Message::PickFolder),
                     Btn::Secondary,
                     c.hint("tip-import-folder", Action::ImportFolder)
+                ),
+            ]
+            .spacing(theme::S2),
+            row![
+                tool_button(
+                    c,
+                    icons::PACKAGE,
+                    c.tr("empty-library"),
+                    Some(Message::Library(crate::library_ui::LibMsg::Open(
+                        crate::library_ui::LibTab::Parts
+                    ))),
+                    Btn::Ghost,
+                    c.hint("lib-tip-open", Action::QuickAdd)
+                ),
+                tool_button(
+                    c,
+                    icons::LAYERS,
+                    c.tr("empty-nests"),
+                    Some(Message::Library(crate::library_ui::LibMsg::Open(
+                        crate::library_ui::LibTab::Nests
+                    ))),
+                    Btn::Ghost,
+                    String::new()
                 ),
             ]
             .spacing(theme::S2),
@@ -1754,7 +1803,7 @@ impl App {
             let (ic, col, label) = match r.valid() {
                 Some(true) => (icons::SHIELD_CHECK, t.success, c.tr("status-valid")),
                 Some(false) => (icons::CIRCLE_X, t.danger, c.tr("status-invalid")),
-                None => (icons::CLOCK, t.faint, c.tr("status-unchecked")),
+                None => (icons::CLOCK, t.muted, c.tr("status-unchecked")),
             };
             right = right.push(
                 row![
@@ -1780,7 +1829,7 @@ impl App {
         right = right.push(
             text(format!("v{}", nest_core::VERSION))
                 .size(theme::FONT_XS)
-                .color(t.faint),
+                .color(t.muted),
         );
         container(row![left, Space::new().width(Length::Fill), right].align_y(Alignment::Center))
             .padding([2, 12])
@@ -1829,12 +1878,12 @@ impl App {
             );
         }
         container(col)
-            .width(Length::Fill)
             .align_right(Length::Fill)
+            .align_bottom(Length::Fill)
             .padding(Padding {
-                top: 110.0,
+                top: 0.0,
                 right: 16.0,
-                bottom: 0.0,
+                bottom: 44.0,
                 left: 0.0,
             })
             .into()

@@ -277,6 +277,11 @@ pub enum Message {
     ToggleLang,
     ToggleTheme,
     TogglePanel(bool),
+    /// A side panel's edge was grabbed (`true`: the parts panel).
+    ResizeStart(bool),
+    /// The pointer moved to this x while a panel is being resized.
+    ResizeMove(f32),
+    ResizeEnd,
     Undo,
     Redo,
     Key(KeyPress),
@@ -494,6 +499,8 @@ pub struct App {
     pub comfort: crate::comfort_ui::State,
     /// Autosave and crash recovery.
     pub recover: crate::autosave::State,
+    /// The side panel being resized (`true`: parts).
+    pub resizing: Option<bool>,
     /// The right panel's tab.
     pub side_tab: SideTab,
     /// The canvas part under the pointer (scene index).
@@ -565,6 +572,7 @@ impl App {
             fit_pending: true,
             comfort: crate::comfort_ui::State::new(&settings, first_run),
             recover: crate::autosave::State::new(&settings),
+            resizing: None,
             side_tab: SideTab::Result,
             hover_part: None,
             shortcut_capture: None,
@@ -1817,6 +1825,21 @@ impl App {
                 };
                 return self.update(Message::SetTheme(th));
             }
+            Message::ResizeStart(left) => self.resizing = Some(left),
+            Message::ResizeMove(x) => {
+                let window = self.settings.layout.window.0;
+                let l = &mut self.settings.layout;
+                match self.resizing {
+                    Some(true) => l.parts_width = panel_width(x, window),
+                    Some(false) => l.properties_width = panel_width(window - x, window),
+                    None => {}
+                }
+            }
+            Message::ResizeEnd => {
+                if self.resizing.take().is_some() {
+                    self.save_settings();
+                }
+            }
             Message::TogglePanel(left) => {
                 let l = &mut self.settings.layout;
                 if left {
@@ -2365,6 +2388,17 @@ impl App {
             }
             _ => None,
         }));
+        if self.resizing.is_some() {
+            subs.push(iced::event::listen_with(|ev, _, _| match ev {
+                iced::Event::Mouse(iced::mouse::Event::CursorMoved { position }) => {
+                    Some(Message::ResizeMove(position.x))
+                }
+                iced::Event::Mouse(iced::mouse::Event::ButtonReleased(
+                    iced::mouse::Button::Left,
+                )) => Some(Message::ResizeEnd),
+                _ => None,
+            }));
+        }
         let timed_toast = self.toasts.iter().any(|t| t.until.is_some());
         if self.run.is_some() || self.busy() || self.lib.waiting > 0 || timed_toast {
             subs.push(iced::time::every(Duration::from_millis(50)).map(|_| Message::Tick));
@@ -2405,6 +2439,11 @@ impl App {
             ),
         }
     }
+}
+
+/// A side panel's width after a drag: wide enough to use, narrow enough to leave the canvas room.
+fn panel_width(wanted: f32, window: f32) -> f32 {
+    wanted.clamp(260.0, (window * 0.4).max(260.0))
 }
 
 pub(crate) fn tokens_for(s: &AppSettings) -> Tokens {

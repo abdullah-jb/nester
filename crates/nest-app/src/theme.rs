@@ -13,7 +13,7 @@ pub const S6: f32 = 24.0;
 pub const RADIUS: f32 = 6.0;
 
 // ---- typography ----
-pub const FONT_XS: f32 = 11.0;
+pub const FONT_XS: f32 = 12.0;
 pub const FONT_S: f32 = 12.0;
 pub const FONT_M: f32 = 13.0;
 pub const FONT_L: f32 = 14.0;
