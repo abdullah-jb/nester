@@ -665,3 +665,17 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Settings | `AppSettings` (typed, serde, unknown keys kept) in `%APPDATA%\Nest\settings.json`, written atomically; a broken file is renamed `settings.broken.json` and defaults are used | Never lose or crash on a settings file; moves to the layered settings (T3.1) in the next pass |
 | Run | Nest freezes a plan (items, names, geometry) so edits during a run do not change it; edits after a result mark it stale (banner); Improve runs again with a new seed and keeps the better result; exact validation runs after every run and gates export | R8, R9, PLAN §11.6 |
 | Not yet done | TSV paste and batch edit (T4.4), settings search/export/import, presets UI and first-run wizard (T4.5), lock/move editing on the canvas, editors for machine profile (T4.8) | Next pass, after the owner's first check |
+
+## ADR-032 — Coordinate limit in the DXF reader
+
+**Date:** 2026-12-21
+
+**Context.** A damaged file with an ellipse axis of 1e21 mm made the import run practically forever in curve
+fitting, because f64 rounding noise at that size is far above the fitting tolerance.
+
+**Decision.** The reader drops any path entity whose geometry, after all transforms, leaves ±10,000,000 mm
+(or is not finite), and reports it under IMP008 as "coordinates out of range". The rest of the file is read.
+Arcs are judged by points on the arc, not by their centre, so nearly straight bulges stay valid.
+
+**Consequence.** Drawings placed more than 10 km from the origin lose those entities. That is far beyond any
+sheet, so no setting is offered.

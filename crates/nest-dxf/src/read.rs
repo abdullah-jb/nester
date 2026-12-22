@@ -222,6 +222,28 @@ struct Ctx<'a, 'o> {
     too_big: bool,
 }
 
+/// Largest coordinate or axis length accepted, in mm (10 km, far beyond any sheet). Larger values only come
+/// from damaged files and make curve fitting run practically forever (ADR-032).
+const MAX_ABS_MM: f64 = 1e7;
+
+/// True when the primitive, mapped by `t`, stays within [`MAX_ABS_MM`] (NaN and infinity do not).
+fn in_range(p: &Prim, t: &Affine2) -> bool {
+    let ok = |q: P2| q.x.abs() <= MAX_ABS_MM && q.y.abs() <= MAX_ABS_MM;
+    let at = |q: P2| ok(t.apply(q));
+    let vec = |v: P2| ok(t.apply_vec(v));
+    match p {
+        Prim::Seg(a, b) => at(*a) && at(*b),
+        // Points on the arc, not its centre: a nearly straight bulge has a legitimately huge radius.
+        &Prim::Arc { c, r, start, sweep } => [0.0, 0.5, 1.0].iter().all(|k| {
+            let (sn, cs) = (start + sweep * k).sin_cos();
+            at(c + P2::new(cs, sn).scale(r))
+        }),
+        Prim::Ell(e) => at(e.c) && vec(e.u) && vec(e.v),
+        Prim::Spline(s) => s.ctrl.iter().all(|&q| at(q)),
+        Prim::FitPts(pts, ..) => pts.iter().all(|&q| at(q)),
+    }
+}
+
 /// Arbitrary-axis algorithm restricted to ±Z: OCS → WCS map, `None` when the extrusion is not ±Z.
 fn ocs(ext: (f64, f64, f64)) -> Option<Affine2> {
     let l = (ext.0 * ext.0 + ext.1 * ext.1 + ext.2 * ext.2).sqrt();
@@ -471,6 +493,10 @@ impl Ctx<'_, '_> {
                     }
                     if let Some((prims, closed, frame)) = self.entity_prims(e, m) {
                         let t = m.then_after(&frame);
+                        if !prims.iter().all(|p| in_range(p, &t)) {
+                            self.unsupported(&format!("{} (coordinates out of range)", e.kind));
+                            continue;
+                        }
                         let edges = self.emit(prims, &t);
                         if !edges.is_empty() {
                             self.push_path(&layer, role, edges, closed, &src);
