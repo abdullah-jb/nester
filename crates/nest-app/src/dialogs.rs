@@ -522,6 +522,7 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
                 row_f("manifest", s.features.manifest, |a| &mut a
                     .features
                     .manifest),
+                row_f("filler", s.features.filler, |a| &mut a.features.filler),
                 row_f("live-stats", s.features.live_stats, |a| &mut a
                     .features
                     .live_stats),

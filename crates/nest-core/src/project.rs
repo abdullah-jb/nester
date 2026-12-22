@@ -215,6 +215,9 @@ pub struct Job {
     /// Gap filler choices (used only with `features.filler`).
     #[serde(default)]
     pub fill: crate::filler::JobFill,
+    /// The filler parts the current layout uses (limits applied), in filler-id order.
+    #[serde(default)]
+    pub filled: Vec<crate::filler::FillerPart>,
     #[serde(default)]
     next_uid: u64,
 }
@@ -247,6 +250,7 @@ impl Job {
             priority_first: n.priority_first,
             seed: None,
             fill: crate::filler::JobFill::default(),
+            filled: Vec::new(),
             next_uid: 1,
         }
     }
@@ -412,7 +416,7 @@ impl Job {
                 .max(1),
             n => n as usize,
         };
-        NestPlan {
+        let mut plan = NestPlan {
             parts,
             filler: None,
             groups,
@@ -426,7 +430,11 @@ impl Job {
                 cache_bytes: s.perf.shape_cache_mb as usize * 1024 * 1024,
                 ..RunOptions::default()
             },
+        };
+        if !self.filled.is_empty() {
+            plan.attach_fillers(self, s, self.filled.clone());
         }
+        plan
     }
 }
 
@@ -474,6 +482,7 @@ impl NestPlan {
 
     /// Exact validation of every group (same order as `sol.groups`).
     pub fn validate(&self, sol: &Solution) -> Vec<ValidationReport> {
+        let sol = self.resolve(sol);
         sol.groups
             .iter()
             .map(|gs| match self.group(gs.group) {
@@ -706,6 +715,15 @@ pub fn export(
     };
     let combined_path = o.combined.then(|| target(&combined_name(job)));
     let mut combined = Vec::new();
+    let sol = plan.resolve(sol);
+    // fillers no sheet uses are left out of the parts list
+    let used_parts: std::collections::HashSet<usize> = sol
+        .groups
+        .iter()
+        .flat_map(|g| &g.sheets)
+        .flat_map(sheet_parts)
+        .map(|p| p.0)
+        .collect();
     for gs in &sol.groups {
         let Some(g) = plan.group(gs.group) else {
             continue;
@@ -810,6 +828,7 @@ pub fn export(
             .parts
             .iter()
             .enumerate()
+            .filter(|(i, _)| *i < job_parts || used_parts.contains(i))
             .map(|(i, p)| {
                 let qty = if i < job_parts {
                     p.qty.to_string()

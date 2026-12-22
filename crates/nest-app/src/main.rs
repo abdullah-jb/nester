@@ -10,6 +10,7 @@ mod comfort_ui;
 mod dialogs;
 mod editing;
 mod editing_ui;
+mod filler_ui;
 mod i18n;
 mod icon;
 mod icons;

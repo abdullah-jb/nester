@@ -466,6 +466,9 @@ pub fn align_solution(sol: &mut Solution, from: &[u64], to: &[u64]) {
         .collect();
     let map = |id: u64| new_index.get(id as usize).copied().flatten();
     fn fix(p: &mut Placement, map: &dyn Fn(u64) -> Option<u64>) -> bool {
+        if p.filler {
+            return true;
+        }
         if p.children.is_empty() {
             match map(p.item) {
                 Some(n) => {
@@ -486,7 +489,8 @@ pub fn align_solution(sol: &mut Solution, from: &[u64], to: &[u64]) {
         for s in &mut g.sheets {
             s.placements.retain_mut(|p| fix(p, &map));
         }
-        g.sheets.retain(|s| !s.placements.is_empty());
+        // filler alone does not keep a sheet
+        g.sheets.retain(|s| s.placements.iter().any(|p| !p.filler));
         g.unplaced.retain_mut(|u| match map(u.item) {
             Some(n) => {
                 u.item = n;
@@ -543,6 +547,9 @@ fn remove_placements(sol: &mut Solution, at: &[PlacementRef]) {
         if a.index < s.placements.len() {
             let p = s.placements.remove(a.index);
             let repeat = s.repeat;
+            if p.filler {
+                continue;
+            }
             for item in leaves(&p) {
                 match g.unplaced.iter_mut().find(|u| {
                     u.item == item && u.reason == nest_engine::problem::UnplacedReason::SearchEnded

@@ -140,6 +140,7 @@ impl App {
                 Modal::Shortcuts => (dialogs::shortcuts(c), 560.0, 560.0),
                 Modal::Paste => (crate::paste_dialog::view(self, c), 660.0, 520.0),
                 Modal::About => (dialogs::about(c), 520.0, 460.0),
+                Modal::FillerJob => (self.filler_dialog(c), 640.0, 560.0),
             };
             layers.push(modal(c, content, w, h, Some(Message::CloseModal)));
         }
@@ -1334,6 +1335,7 @@ impl App {
             None => {
                 col = col.push(section(c, c.tr("rp-result")));
                 col = col.push(muted(c, c.tr("rp-no-result")));
+                col = col.push(self.filler_panel(c));
             }
             Some(r) => {
                 let sum = nest_engine::engine::Summary::of(&r.solution);
@@ -1408,6 +1410,7 @@ impl App {
                         ],
                     ),
                 ));
+                col = col.push(self.filler_panel(c));
                 // validation
                 col = col.push(section(c, c.tr("rp-validation")));
                 let v: Element<'_, Message> = match (r.finished, r.valid()) {
@@ -1530,6 +1533,7 @@ impl App {
                                 .style(theme::row_button(t, false))
                                 .on_press(Message::ShowSheet(i)),
                         );
+                        col = col.push(self.filler_sheet_actions(c, i));
                     }
                 }
             }
