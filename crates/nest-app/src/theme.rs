@@ -3,6 +3,7 @@
 use iced::border::Radius;
 use iced::widget::{button as btn, container, pick_list, text_input};
 use iced::{Background, Border, Color, Font, Shadow, Theme, Vector, font};
+use std::sync::LazyLock;
 
 // ---- spacing (4 px grid) and sizes ----
 pub const S1: f32 = 4.0;
@@ -206,6 +207,33 @@ pub fn bar(t: Tokens) -> impl Fn(&Theme) -> container::Style {
             width: 1.0,
             radius: Radius::from(0.0),
         },
+        ..container::Style::default()
+    }
+}
+
+/// The shadow under menus. None on the processor renderer (`view.gpu = off`), which paints a
+/// blurred shadow over the menu's own items.
+fn float_shadow() -> Shadow {
+    static SOFTWARE: LazyLock<bool> =
+        LazyLock::new(|| std::env::var_os("ICED_BACKEND").is_some_and(|b| b == "tiny-skia"));
+    if *SOFTWARE {
+        Shadow::default()
+    } else {
+        Shadow {
+            color: Color::from_rgba(0.0, 0.0, 0.0, 0.3),
+            offset: Vector::new(0.0, 6.0),
+            blur_radius: 16.0,
+        }
+    }
+}
+
+/// A menu or a small list floating over the window.
+pub fn popup(t: Tokens) -> impl Fn(&Theme) -> container::Style {
+    move |_| container::Style {
+        background: Some(Background::Color(t.surface2)),
+        text_color: Some(t.text),
+        border: border(t.border, 1.0, RADIUS),
+        shadow: float_shadow(),
         ..container::Style::default()
     }
 }
@@ -430,11 +458,7 @@ pub fn menu(t: Tokens) -> impl Fn(&Theme) -> iced::overlay::menu::Style {
         text_color: t.text,
         selected_text_color: t.accent_text,
         selected_background: Background::Color(t.accent),
-        shadow: Shadow {
-            color: Color::from_rgba(0.0, 0.0, 0.0, 0.3),
-            offset: Vector::new(0.0, 6.0),
-            blur_radius: 16.0,
-        },
+        shadow: float_shadow(),
     }
 }
 

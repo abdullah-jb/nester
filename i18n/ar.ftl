@@ -814,3 +814,41 @@ issue-at-line = (سطر { $line })
 issue-at-byte = (بايت { $byte })
 issue-at-point = عند { $point }
 issue-at-box = بالمنطقة { $box }
+
+## Menu bar
+menu-file = ملف
+menu-edit = تعديل
+menu-view = عرض
+menu-nest = تعشيق
+menu-library = المكتبة
+menu-help = مساعدة
+menu-export = تصدير…
+menu-settings = الإعدادات…
+menu-exit = خروج
+menu-parts-panel = قائمة القطع الجانبية
+menu-result-panel = لوحة النتيجة
+menu-parts-table = جدول القطع
+menu-advanced = الوضع المتقدم
+menu-dark = المظهر الغامق
+menu-nest-settings = إعدادات التعشيق…
+menu-machine = إعدادات الماكينة…
+
+## Parts table
+tip-table = اعرض القطع كجدول
+tip-panel-table = أظهر أو اخفي جدول القطع
+tip-table-side = رجّع القائمة الجانبية
+tip-columns = اختار الأعمدة
+table-columns = الأعمدة
+table-no-match = ما في إشي بيطابق البحث.
+table-open-part = افتح القطعة
+table-override = إعدادات خاصة للقطعة
+table-left-out = مستبعدة من التعشيق
+table-not-nested = لسا ما انعشّقت
+table-all-placed = كل الحبات انحطّت
+table-some-left = في حبات ما انحطّت
+tcol-status = الحالة
+tcol-picture = الصورة
+tcol-code = الرمز
+tcol-placed = انحطّ
+tcol-left = باقي
+tcol-notes = ملاحظات
