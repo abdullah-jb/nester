@@ -793,23 +793,24 @@ sheet, so no setting is offered.
 
 ## ADR-050 — Parts and nests library (2026-12-21)
 
-**Status:** Accepted · **Deciders:** Claude (owner may revise)
+## ADR-102: Autosave, restore and reopening the last job
 
-| Topic | Choice | Why |
-|---|---|---|
-| Schema | Migration `0002_library`: category order, the filler columns of `parts`, `job_fillers`, two indexes. Later features add new migrations, never edit this one | Old libraries upgrade in place; F1 builds on the same tables |
-| Job ↔ library link | `JobItem.part` holds part id and revision. Adding a part already in the job (same revision, no overrides) raises its quantity | R8 (old nests keep their revision); one row per part |
-| Importing | Imported files are saved to the library and, unless the library screen started the import, also added to the job. A shape already in the library is linked per `import.dedupe_library` (Auto, Ask, Off) | S1, S18; no silent duplicates |
-| Saved nest | A version stores the job snapshot (without geometry), materials, mirror, grain and the layout; opening it rebuilds the run from the stored part revisions and validates again | A saved nest reopens exactly, and export stays gated by validation |
-| Deleting | Archive first; permanent delete only for archived parts no job or nest uses. Deleting a category moves its parts up | Nothing gets lost (PLAN §2) |
-| Packages | `.nestpkg` is a zip with one `manifest.json` | One readable format for nests and parts |
-| Thumbnails | Only the PNG decoder of `image` is enabled | The full codec set brings a licence `cargo deny` rejects |
-| Part defaults | Rotation, grain, mirroring and priority of a part are stored in the overrides of its current revision and copied into a job line when the part is added. A new drawing keeps them | Editing them never changes a job or a saved nest |
-| History | "Use this one" copies an old drawing into a new revision. "Use the newest drawings" shows the saved layout with the new drawings and validates it again (S6); the saved version is untouched until saved | Revisions never change (R8). All behind `features.revisions` |
-| Older versions | An older nest version can be opened and saved as the newest; its cut marks are read-only | Cut counts belong to the current version |
-| Not yet done | Drag to the canvas (after the manual editing work), hover preview, slow-click rename, grouping nests; the filler mark (F1) | Follow-up work |
+- The open job is written to `recovery\<job_id>.json.zst` (`unsaved` for a job that was never saved) while it differs from the library; a normal save removes the file.
+- `recovery\session.json` records which saved nest was open and whether the window closed normally.
+- On start: after a normal close with `general.reopen_last` on, unsaved work comes back without a question. Otherwise `general.restore_work` decides (`ask` by default, `auto`, `off`). With nothing unsaved, `reopen_last` opens the last saved nest.
+- "Discard" renames the recovery file to `.old` instead of deleting it.
+- A layout that is out of date or still running is not stored; the job is.
+- Only the first window reads or writes recovery files (`InstanceLock`).
 
 ---
+
+---
+
+## ADR-103: Combined export writes each layout once
+
+With `export.layout = combined` the DXF holds every sheet layout once, side by side, named `{job}_combined.dxf`. Repeated sheets are not drawn again (a job can repeat a layout hundreds of times); the manifest's `repeat` column says how many times to cut each. PNG pictures stay one per sheet.
+
+`export.splines` has no effect to implement: the importer converts splines to arcs within `import.curve_tolerance_mm`, so there is no spline left at export.
 
 ## ADR-082: Drop-down outline carries a trace of its value (CPU renderer)
 **Status:** accepted (2026-12-22).

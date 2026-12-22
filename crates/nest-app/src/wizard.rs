@@ -115,7 +115,10 @@ pub fn view<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a,
             .text_size(theme::FONT_M)
             .padding([5, 10])
             .width(200)
-            .style(theme::pick(c.t))
+            .style(theme::pick(
+                c.t,
+                Some(&Choice(state.sheet, state.sheet.label()))
+            ))
             .menu_style(theme::menu(c.t))
         ),
         setting_row(
@@ -126,7 +129,7 @@ pub fn view<'a>(state: &'a State, c: Ctx<'a>, s: &'a AppSettings) -> Element<'a,
                 .text_size(theme::FONT_M)
                 .padding([5, 10])
                 .width(200)
-                .style(theme::pick(c.t))
+                .style(theme::pick(c.t, Some(&state.material)))
                 .menu_style(theme::menu(c.t))
         ),
         setting_row(

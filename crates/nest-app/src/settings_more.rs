@@ -15,7 +15,7 @@ use iced::{Alignment, Element, Length};
 use nest_core::commands::Command;
 use nest_core::project::Job;
 use nest_core::settings::{
-    AppSettings, FillChoice, LayerRuleSetting, OriginChoice, OverwriteChoice,
+    AppSettings, AutoMode, FillChoice, LayerRuleSetting, OriginChoice, OverwriteChoice,
 };
 use nest_core::units::Units;
 
@@ -24,6 +24,8 @@ use nest_core::units::Units;
 pub enum Change {
     Units(Units),
     Decimals(u8),
+    Autosave(u32),
+    RestoreWork(AutoMode),
     DefaultUnits(Units),
     Overwrite(OverwriteChoice),
     StartCorner(OriginChoice),
@@ -52,6 +54,10 @@ pub fn reset_row(label: &str, s: &mut AppSettings, d: &AppSettings) -> bool {
         "set-tooltips" => general.tooltips,
         "set-units" => general.units,
         "set-decimals" => general.decimals,
+        "set-layout" => export.combined,
+        "set-reopen-last" => general.reopen_last,
+        "set-autosave" => general.autosave_interval_s,
+        "set-restore-work" => general.restore_work,
         "qb-rotation" => nest.rotation,
         "qb-quality" => nest.quality,
         "qb-smart" => nest.smart_angles,
@@ -102,6 +108,7 @@ pub fn reset_row(label: &str, s: &mut AppSettings, d: &AppSettings) -> bool {
         "view-ids" => view.show_ids,
         "view-origin" => view.show_machine_origin,
         "view-margins" => view.show_margins,
+        "view-halo" => view.show_spacing_halo,
         "view-color" => view.color_by,
         "feat-mirror" => features.mirror,
         "feat-grain" => features.grain,
@@ -174,6 +181,8 @@ impl App {
         match m {
             Change::Units(u) => self.settings.general.units = u,
             Change::Decimals(d) => self.settings.general.decimals = d,
+            Change::Autosave(n) => self.settings.general.autosave_interval_s = n,
+            Change::RestoreWork(m) => self.settings.general.restore_work = m,
             Change::DefaultUnits(u) => self.settings.import.default_units = u,
             Change::Overwrite(o) => self.settings.export.overwrite = o,
             Change::StartCorner(v) => self.run_setting(|s, j| {
@@ -265,6 +274,40 @@ impl App {
                             &[0u8, 1, 2, 3, 4].map(|d| (d, d.to_string())),
                             s.general.decimals,
                             |d| change(Change::Decimals(d)),
+                        ),
+                    ))
+                    .push(self.row(
+                        c,
+                        "set-reopen-last",
+                        none(),
+                        toggle(s.general.reopen_last, |a| &mut a.general.reopen_last),
+                    ))
+                    .push(self.row(
+                        c,
+                        "set-autosave",
+                        c.tr("set-autosave-help"),
+                        segmented(
+                            c,
+                            &[0u32, 30, 60, 300].map(|n| {
+                                let label = match n {
+                                    0 => c.tr("auto-off"),
+                                    n => c.i.ta("set-autosave-every", &[("n", n.into())]),
+                                };
+                                (n, label)
+                            }),
+                            s.general.autosave_interval_s,
+                            |n| change(Change::Autosave(n)),
+                        ),
+                    ))
+                    .push(self.row(
+                        c,
+                        "set-restore-work",
+                        c.tr("set-restore-work-help"),
+                        segmented(
+                            c,
+                            &AutoMode::ALL.map(|m| (m, c.tr(&format!("auto-{}", m.key())))),
+                            s.general.restore_work,
+                            |m| change(Change::RestoreWork(m)),
                         ),
                     ))
                     .push(self.general_extras(c));
@@ -391,6 +434,12 @@ impl App {
                 }
             }
             Tab::Export => {
+                col = col.push(self.row(
+                    c,
+                    "set-layout",
+                    c.tr("set-layout-help"),
+                    toggle(s.export.combined, |a| &mut a.export.combined),
+                ));
                 col = col.push(self.row(
                     c,
                     "exp-overwrite",

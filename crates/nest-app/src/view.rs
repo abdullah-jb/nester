@@ -119,7 +119,9 @@ impl App {
         if let Some(q) = self.quick_box(c) {
             layers.push(q);
         }
-        if let Some(s) = &self.import {
+        if let Some(q) = self.restore_question(c) {
+            layers.push(modal(c, q, 520.0, 210.0, None));
+        } else if let Some(s) = &self.import {
             layers.push(modal(
                 c,
                 s.view(c).map(Message::Import),
@@ -989,6 +991,7 @@ impl App {
                 show_ids: self.settings.view.show_ids,
                 show_origin: self.settings.view.show_machine_origin,
                 show_margins: self.settings.view.show_margins,
+                show_halo: self.settings.view.show_spacing_halo,
                 mono: self.settings.view.color_by == ColorBy::Mono,
             },
             selected: self.canvas_selected(),

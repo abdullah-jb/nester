@@ -4,6 +4,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod app;
+mod autosave;
 mod batch;
 mod comfort_ui;
 mod dialogs;
@@ -48,5 +49,6 @@ fn main() -> iced::Result {
             ..iced::window::Settings::default()
         })
         .antialiasing(true)
+        .exit_on_close_request(false)
         .run()
 }

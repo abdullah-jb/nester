@@ -339,6 +339,8 @@ auto-off = إيقاف
 view-ids = أرقام القطع
 view-origin = علامة نقطة الأصل
 view-margins = خط هامش الحافة
+view-halo = هالة المسافة
+view-halo-help = شريط بعرض نص المسافة حوالين كل قطعة. لما شريطين يتلامسوا، القطعتين على أقل مسافة.
 view-color = الألوان
 view-color-item = لون لكل قطعة
 view-color-mono = لون واحد
@@ -589,3 +591,20 @@ set-tolerance = سماحية الفحص (µm)
 set-tolerance-help = قديش بيقبل الفحص النهائي نقص عن المسافة. المنصوح 1.
 set-thumbnails = صور القطع بالقائمة
 mat-duplicate = في مادتين بنفس الاسم والسماكة؛ بس الأولى بتنستعمل.
+
+## الحفظ التلقائي والاسترجاع
+
+set-reopen-last = فتح آخر شغلة عند التشغيل
+set-autosave = حفظ تلقائي
+set-autosave-help = بيحتفظ بنسخة استرجاع للشغل اللي لسا ما انحفظ بالمكتبة.
+set-autosave-every = { $n } ث
+set-restore-work = شغل مش محفوظ بعد إغلاق مفاجئ
+set-restore-work-help = رجّعه (تلقائي)، أو اسأل أول، أو ابدأ بدونه (إيقاف).
+set-layout = ملف واحد لكل الصفايح
+set-layout-help = بيكتب كل توزيعة صفيحة مرة وحدة، جنب بعض، بملف DXF واحد. ملف الجرد (manifest) بيحكي كم مرة تنقص كل وحدة.
+restore-title = في شغل مش محفوظ
+restore-question = "{ $name }" فيها تعديلات ما انحفظت. بدك ترجعها؟
+restore-yes = رجّع
+restore-no = تجاهل
+toast-autosave-failed = فشل الحفظ التلقائي: { $e }
+toast-recovery-damaged = ما قدرنا نقرا ملف الاسترجاع: { $e }

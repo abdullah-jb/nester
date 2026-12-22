@@ -33,12 +33,14 @@ the clean remnant, and parts that were **not placed** with the reason and a one-
 
 **Exact check:** after every nest, each sheet is checked on the original geometry for overlaps, spacing and margins.
 Export is blocked if it finds a problem (you can turn this off in Settings; a permanent warning is then shown).
+- **Spacing halo** (Settings → View) shows half the spacing around each part; two halos that touch mean the minimum distance.
 
 ## 5. Export
 - Folder and file-name pattern (variables `{job}` `{customer}` `{material}` `{thk}` `{n}` `{count}` `{repeat}` `{date}`).
 - DXF version: R2000 suits most laser software; R12 for very old programs.
 - Contours: closed polylines (each contour in one piece) or separate lines and arcs.
 - A file name ending in `_x2` means: cut this sheet twice.
+- **One file for all sheets** (Settings → Export) writes every layout once, side by side; the manifest says how many times to cut each.
 
 ## 6. Settings and features
 - **Simple** mode shows the essentials; **Advanced** shows every option (Ctrl+, opens Settings).

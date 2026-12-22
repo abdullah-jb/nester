@@ -220,6 +220,7 @@ Shown on **Settings → Features**. Each row: name, one-line description, switch
 | `general.ui_mode` | `simple` | A | S | `simple` / `advanced` |
 | `general.reopen_last` | true | A | Adv | Reopen the last job on start |
 | `general.autosave_interval_s` | 60 | A | Adv | 0 = off |
+| `general.restore_work` | Ask | A | Adv | `Auto` restore / `Ask` / `Off`: unsaved work after a crash |
 | `general.tooltips` | true | A | S | |
 | `general.ui_scale` | 1.0 | A | S | 0.8–2.0, for small or high-resolution monitors |
 
@@ -1480,6 +1481,8 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-21 · F1.1 · `nest_engine::filler` (dead zones / all free space, by priority / balanced, limits, repeated sheets, remove), `nest_core::filler` (materials, job ticks and limits, still needed, manifest section), `filler.*` settings, `nest-cli nest --filler`. Screens (F1.2–F1.3) follow the library branch. ADR-060.
 - 2026-12-22 · T4.5 (not ticked) · "changed" marker + reset on every settings row and "this job" on the quick bar, inch units (display and typing) and decimals, and the settings that had no effect: import tolerances, default units, layer rules, hidden layers, text, auto-orient, quantity pattern, start corner, fill direction, priority first, overwrite (ask/replace/keep both), check tolerance, shape cache, free core, thumbnails. Material renames now follow into the job. Open: reopen last + autosave (saving/opening jobs), spacing halo (canvas), combined export layout, splines as polylines, GPU/render quality. ADR-101.
 
+- 2026-12-22 · Autosave and reopen (PLAN §12) · Recovery file of unsaved work (timer, after a run, on close), Restore / Discard question with "don't ask again", reopen last job, new `general.restore_work`. ADR-102. Not tried on Windows.
+- 2026-12-22 · Spacing halo and combined export · `view.show_spacing_halo` draws half the spacing around each part (follows a drag); `export.layout = combined` writes one DXF with each layout once (the manifest gives the repeat counts). Not done: `export.splines` (the importer already turns splines into arcs), `view.color_by` order/status, `view.render_quality`, `view.gpu`, dead zones (with the filler screens).
 - 2026-12-21 · T5.1–T5.8 · Manual editing (ADR-070): `nest-core/src/edit.rs` + canvas gestures, edit panel, keys, history list, edit.* settings. T5.5 places from the Unplaced list; dragging from the parts library waits for T6.1. Shortcuts are not remappable yet.
 ---
 

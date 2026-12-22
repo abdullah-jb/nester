@@ -95,6 +95,8 @@ pub struct Display {
     pub show_ids: bool,
     pub show_origin: bool,
     pub show_margins: bool,
+    /// Half the spacing around every part, so touching halos mean minimum distance.
+    pub show_halo: bool,
     pub mono: bool,
 }
 
@@ -230,6 +232,32 @@ impl SheetCanvas<'_> {
         }))
     }
 
+    /// A band as wide as the spacing, centred on the outline: it reaches half the spacing out.
+    fn draw_halo(&self, frame: &mut Frame, idx: usize, path: &Path) {
+        let Some(sheet) = self
+            .scene
+            .parts
+            .get(idx)
+            .and_then(|p| p.sheet)
+            .and_then(|s| self.scene.sheets.get(s))
+        else {
+            return;
+        };
+        let width = (sheet.spacing * self.camera.zoom) as f32;
+        if width < 1.0 {
+            return;
+        }
+        frame.stroke(
+            path,
+            Stroke {
+                line_join: canvas::LineJoin::Round,
+                ..Stroke::default()
+                    .with_color(theme::with_alpha(self.tokens.accent, 0.28))
+                    .with_width(width)
+            },
+        );
+    }
+
     fn selection_box(&self) -> Option<BBox> {
         let e = self.edit.as_ref()?;
         let b = e
@@ -296,6 +324,9 @@ impl SheetCanvas<'_> {
             };
             let bad = e.colliding.contains(&i);
             if moving {
+                if self.display.show_halo {
+                    self.draw_halo(frame, i, &path);
+                }
                 let base = self
                     .scene
                     .parts
@@ -530,6 +561,16 @@ impl SheetCanvas<'_> {
                     &Path::line(o, Point::new(o.x, o.y - l)),
                     Stroke::default().with_color(t.success).with_width(2.0),
                 );
+            }
+        }
+        // halos go under every part, so a halo never tints a neighbour
+        if self.display.show_halo {
+            for (idx, sp) in self.scene.parts.iter().enumerate() {
+                if sp.bbox.intersects(&view)
+                    && let Some(path) = self.part_path(idx, size)
+                {
+                    self.draw_halo(frame, idx, &path);
+                }
             }
         }
         // parts

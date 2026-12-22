@@ -409,6 +409,8 @@ auto-off = Off
 view-ids = Part numbers
 view-origin = Machine origin marker
 view-margins = Edge margin line
+view-halo = Spacing halo
+view-halo-help = A band of half the spacing around each part. Where two bands touch, the parts are at the minimum distance.
 view-color = Colours
 view-color-item = One per part
 view-color-mono = Single colour
@@ -661,3 +663,20 @@ set-tolerance = Check tolerance (µm)
 set-tolerance-help = How much short of the spacing the final check accepts. 1 is recommended.
 set-thumbnails = Part pictures in the list
 mat-duplicate = Two materials have the same name and thickness; only the first is used.
+
+## Autosave and recovery
+
+set-reopen-last = Reopen last job on start
+set-autosave = Autosave
+set-autosave-help = Keeps a recovery copy of work that is not saved in the library yet.
+set-autosave-every = { $n } s
+set-restore-work = Unsaved work after a crash
+set-restore-work-help = Restore it (Auto), ask first, or start without it (Off).
+set-layout = One file for all sheets
+set-layout-help = Writes every sheet layout once, side by side, in one DXF. The manifest says how many times to cut each.
+restore-title = Unsaved work found
+restore-question = "{ $name }" has changes that were not saved. Restore them?
+restore-yes = Restore
+restore-no = Discard
+toast-autosave-failed = Autosave failed: { $e }
+toast-recovery-damaged = The recovery file could not be read: { $e }

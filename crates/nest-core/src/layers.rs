@@ -524,6 +524,7 @@ pub static REGISTRY: &[SettingDef] = &[
         L::A,
         ADV,
     ),
+    def("general.restore_work", K::Auto, D::Str("ask"), L::A, ADV),
     def("general.tooltips", K::Bool, D::Bool(true), L::A, S),
     def(
         "general.ui_scale",
@@ -1567,6 +1568,12 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
     put("general.tooltips", g.tooltips.into());
     put("general.decimals", i64::from(g.decimals).into());
     put("general.units", g.units.key().into());
+    put("general.reopen_last", g.reopen_last.into());
+    put(
+        "general.autosave_interval_s",
+        i64::from(g.autosave_interval_s).into(),
+    );
+    put("general.restore_work", g.restore_work.key().into());
     let i = &a.import;
     put("import.arranged_file", i.arranged_file.key().into());
     put("import.auto_fix", i.auto_fix.key().into());
@@ -1635,6 +1642,10 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
     put(
         "export.sheet_border",
         if e.sheet_border { "layer" } else { "off" }.into(),
+    );
+    put(
+        "export.layout",
+        if e.combined { "combined" } else { "per_sheet" }.into(),
     );
     put("export.open_folder_after", e.open_folder_after.into());
     put("validate.block_export_on_error", e.block_on_error.into());

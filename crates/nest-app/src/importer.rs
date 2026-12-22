@@ -462,12 +462,13 @@ impl ImportSession {
                 .map(|(id, path)| CategoryItem(Some(id.clone()), path.clone())),
         );
         let current = cats.iter().find(|x| x.0 == self.category).cloned();
+        let style = theme::pick(t, current.as_ref());
         let mut batch = row![
             muted(c, c.tr("lib-category")),
             pick_list(cats, current, |x: CategoryItem| ImportMsg::Category(x.0))
                 .text_size(theme::FONT_S)
                 .padding([4, 8])
-                .style(theme::pick(t))
+                .style(style)
                 .menu_style(theme::menu(t)),
             muted(c, c.tr("lib-tags")),
             iced::widget::text_input(&c.tr("lib-tags-hint"), &self.tags)
