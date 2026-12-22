@@ -161,3 +161,5 @@ lib-versions = النسخ المحفوظة
 lib-version-line = نسخة { $n } · { $date } · ألواح: { $sheets }
 lib-old-version = هاي نسخة قديمة. الحفظ بيخليها الأحدث.
 lib-update = استعمل أحدث الرسمات وافحص من جديد
+lib-place = حطها على اللوح
+lib-place-hint = اكبس على اللوح لتحط القطعة. Esc بيوقف.

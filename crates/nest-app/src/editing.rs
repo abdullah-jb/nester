@@ -133,11 +133,11 @@ pub fn scene_part(solution: &Solution, scene: &Scene, at: PlacementRef) -> Optio
         .map(|(i, _)| i)
 }
 
-fn um(mm: f64) -> Um {
+pub(crate) fn um(mm: f64) -> Um {
     (mm * 1000.0).round() as Um
 }
 
-fn refusal(e: &EditError) -> &'static str {
+pub(crate) fn refusal(e: &EditError) -> &'static str {
     match e {
         EditError::Missing => "edit-no-selection",
         EditError::Locked => "edit-locked",

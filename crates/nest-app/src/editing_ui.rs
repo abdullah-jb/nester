@@ -2,7 +2,9 @@
 //! re-nest and the history list. Every edit goes through [`App::exec`], so it can be undone.
 
 use crate::app::{App, CanvasMode, Message, RunCtx, Running, SCENE_INTERVAL, ToastKind};
-use crate::editing::{Ctx as EditCtx, EditCmd, EditState, Outcome, scene_part, sheet_refs};
+use crate::editing::{
+    Ctx as EditCtx, EditCmd, EditState, Outcome, refusal, scene_part, sheet_refs, um,
+};
 use crate::sheet_canvas::{CanvasMsg, EditView};
 use crate::theme::{self, Btn};
 use crate::widgets::{Ctx, muted, num_input, section, setting_row, text_button};
@@ -14,6 +16,9 @@ use nest_core::edit::{Editor, Renest};
 use nest_core::settings::AutoMode;
 use nest_engine::collide::Dir;
 use nest_engine::optimize::CancelToken;
+use nest_engine::problem::UnplacedReason;
+use nest_engine::solution::Unplaced;
+use nest_geom::{IP, P2};
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
@@ -186,7 +191,75 @@ impl App {
             })
     }
 
+    /// Puts one piece of job line `uid` at the nearest free spot to `at` (world mm) on the sheet
+    /// under it (PLAN T6.1: from the library onto the sheet). One undo step per piece.
+    pub(crate) fn place_from_library(&mut self, uid: u64, at: P2) {
+        if !self.editable() {
+            return;
+        }
+        let (Some(shown), Some(mut solution)) = (self.result.as_ref(), self.doc.solution.clone())
+        else {
+            return;
+        };
+        let Some(row) = self.doc.job.items.iter().position(|i| i.uid == uid) else {
+            self.lib.place = None;
+            return;
+        };
+        let Some(i) = self.scene.sheet_at(at) else {
+            return;
+        };
+        let (Some(&(group, sheet)), Some(origin)) = (
+            sheet_refs(&solution).get(i),
+            self.scene.sheets.get(i).map(|s| s.origin),
+        ) else {
+            return;
+        };
+        // the run behind the layout may not know the part yet: take today's job
+        let ctx = Arc::new(shown.ctx.current(&self.doc.job, &self.settings, &self.geo));
+        let item = row as u64;
+        let placed: u64 = solution
+            .groups
+            .iter()
+            .flat_map(|g| &g.sheets)
+            .map(|s| {
+                let n = s.placements.iter().filter(|p| p.item == item).count();
+                n as u64 * u64::from(s.repeat)
+            })
+            .sum();
+        let left = u64::from(self.doc.job.items[row].qty).saturating_sub(placed);
+        if left == 0 {
+            self.lib.place = None;
+            return;
+        }
+        let Some(g) = solution.groups.get_mut(group) else {
+            return;
+        };
+        g.unplaced.retain(|u| u.item != item);
+        g.unplaced.push(Unplaced {
+            item,
+            count: u32::try_from(left).unwrap_or(u32::MAX),
+            reason: UnplacedReason::NoSheetsLeft,
+        });
+        let near = IP::new(um(at.x - origin.x), um(at.y - origin.y));
+        match Editor::new(&ctx.plan).add(&solution, group, sheet, item, near) {
+            Ok(next) => {
+                self.show_layout(ctx, next);
+                if left == 1 {
+                    self.lib.place = None;
+                }
+            }
+            Err(e) => {
+                let m = self.tr(refusal(&e));
+                self.toast(ToastKind::Warning, m, None);
+            }
+        }
+    }
+
     pub fn on_edit_canvas(&mut self, m: CanvasMsg) {
+        if let (Some(uid), CanvasMsg::Press { at, .. }) = (self.lib.place, &m) {
+            self.place_from_library(uid, *at);
+            return;
+        }
         let out = self.with_edit(|state, ctx| match m {
             CanvasMsg::Press { at, hit, extend } => {
                 let hit = hit.and_then(|i| crate::editing::part_ref(ctx.solution, ctx.scene, i));
@@ -272,6 +345,7 @@ impl App {
                 self.start_renest(what, false);
             }
             EditMsg::Measure => self.edit.state.toggle_measure(),
+            EditMsg::Deselect if self.lib.place.is_some() => self.lib.place = None,
             EditMsg::Deselect => {
                 if !self.edit.state.cancel_drag() {
                     if self.edit.state.measure.is_some() {
@@ -487,7 +561,9 @@ impl App {
             Key::Named(Named::ArrowUp) => EditMsg::Cmd(arrow(Dir::Up)?),
             Key::Named(Named::ArrowDown) => EditMsg::Cmd(arrow(Dir::Down)?),
             Key::Named(Named::Delete) if selected => EditMsg::Cmd(EditCmd::Remove),
-            Key::Named(Named::Escape) if selected || self.edit.state.measure.is_some() => {
+            Key::Named(Named::Escape)
+                if selected || self.edit.state.measure.is_some() || self.lib.place.is_some() =>
+            {
                 EditMsg::Deselect
             }
             Key::Character(c) => match c.to_lowercase().as_str() {

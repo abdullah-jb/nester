@@ -161,3 +161,5 @@ lib-versions = Saved versions
 lib-version-line = Version { $n } · { $date } · sheets: { $sheets }
 lib-old-version = This is an older version. Saving makes it the newest one.
 lib-update = Use the newest drawings and check again
+lib-place = Put on the sheet
+lib-place-hint = Click a sheet to place the part. Esc stops.

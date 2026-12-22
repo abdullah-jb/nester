@@ -559,6 +559,14 @@ impl App {
         ]
         .spacing(theme::S2)
         .align_y(Alignment::Center);
+        if !archived && l.selected.len() == 1 && self.doc.solution.is_some() {
+            r = r.push(small(
+                c,
+                c.tr("lib-place"),
+                LibMsg::PlaceOnSheet,
+                Btn::Secondary,
+            ));
+        }
         if archived {
             r = r
                 .push(small(

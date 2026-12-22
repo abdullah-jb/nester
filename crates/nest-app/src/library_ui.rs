@@ -182,6 +182,7 @@ pub enum LibMsg {
     DragCategory(Id),
     SelectAll,
     AddSelected,
+    PlaceOnSheet,
     AddToLibrary,
     AddFolderToLibrary,
     PickedForLibrary(Vec<PathBuf>),
@@ -295,6 +296,10 @@ pub struct LibraryState {
     pub open_nest: Option<OpenNest>,
     /// Saved versions of the selected nest.
     pub versions: Option<(Id, Vec<VersionInfo>)>,
+    /// The next add goes on to be placed by hand.
+    place_next: bool,
+    /// Job line whose pieces the next clicks on a sheet place.
+    pub place: Option<u64>,
     /// Cut state of the open nest's sheet layouts.
     pub sheet_status: Vec<SheetStatus>,
     generation: u64,
@@ -396,7 +401,9 @@ impl App {
         }
         if !commands.is_empty() {
             self.fit_pending = true;
-            self.canvas_mode = CanvasMode::Parts;
+            if self.doc.solution.is_none() {
+                self.canvas_mode = CanvasMode::Parts;
+            }
             self.exec(Command::Batch { commands });
             self.rebuild_scene();
         }
@@ -783,6 +790,7 @@ impl App {
             Reply::ForJob(parts) => {
                 let mut after = self.doc.job.clone();
                 let mut pieces = 0u64;
+                let mut placing = None;
                 for f in &parts {
                     let added = add_to_job(
                         &mut after,
@@ -799,11 +807,26 @@ impl App {
                             defaults: PartDefaults::read(&f.rev.overrides),
                         },
                     );
+                    placing = placing.or(added);
                     if added.is_some() {
                         pieces += u64::from(f.qty);
                     }
                 }
+                // new lines get fresh ids when they are added: find the line by its place
+                let row = placing.and_then(|u| after.items.iter().position(|i| i.uid == u));
                 self.apply_job_additions(&after);
+                if std::mem::take(&mut self.lib.place_next)
+                    && let Some(uid) = row.and_then(|r| self.doc.job.items.get(r)).map(|i| i.uid)
+                {
+                    self.lib.place = Some(uid);
+                    self.lib.open = false;
+                    self.canvas_mode = CanvasMode::Sheets;
+                    self.fit_pending = true;
+                    self.rebuild_scene();
+                    let m = self.tr("lib-place-hint");
+                    self.toast(ToastKind::Success, m, None);
+                    return;
+                }
                 if pieces > 0 {
                     let m = self.i18n.ta("lib-added-to-job", &[("n", pieces.into())]);
                     self.toast(ToastKind::Success, m, None);
@@ -997,6 +1020,13 @@ impl App {
                     .iter()
                     .map(|r| r.part.id.clone())
                     .collect();
+            }
+            L::PlaceOnSheet => {
+                if self.doc.solution.is_some() {
+                    self.lib.place_next = true;
+                    let p = self.selected_with_qty();
+                    self.add_parts(p);
+                }
             }
             L::AddSelected => {
                 let p = self.selected_with_qty();
@@ -2061,5 +2091,78 @@ mod tests {
         // mark the only sheet as cut: nothing is left
         lib(&mut app, LibMsg::MarkSheet(0, true));
         lib(&mut app, LibMsg::Remaining(saved.nest_id));
+    }
+
+    /// S4: lock what is good, add from the library, re-nest the rest; and put a part on a sheet by hand.
+    #[test]
+    fn library_parts_join_a_shown_layout() {
+        use crate::editing::EditCmd;
+        use crate::editing_ui::{EditMsg, RenestScope};
+        use crate::sheet_canvas::CanvasMsg;
+        use nest_geom::P2;
+
+        let dir = tempfile::tempdir().unwrap();
+        let corpus = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../testdata/dxf/synthetic/plate_with_holes.dxf");
+        let (mut app, _) = App::new();
+        let (actor, _) = StoreActor::start(Some(dir.path().join("library.sqlite"))).unwrap();
+        app.store = Some(actor.handle());
+        app.settings = AppSettings::default();
+        app.doc.job.quality = nest_core::library::Quality::Fast;
+        app.doc.job.time_limit_s = 1;
+        let done =
+            |a: &App| a.run.is_none() && a.result.as_ref().is_some_and(|r| r.reports.is_some());
+
+        import(&mut app, &corpus);
+        let _ = app.update(Message::Nest);
+        wait(&mut app, done);
+        let _ = app.update(Message::Editing(EditMsg::Cmd(EditCmd::LockSheet(0, true))));
+        let locked = app.doc.solution.as_ref().unwrap().groups[0].sheets[0].placements[0].pose;
+
+        lib(&mut app, LibMsg::Open(LibTab::Parts));
+        let id = app.lib.page.rows[0].part.id.clone();
+        lib(&mut app, LibMsg::Press(id.clone()));
+        lib(&mut app, LibMsg::Release);
+        lib(&mut app, LibMsg::AddSelected);
+        assert_eq!(app.doc.job.items[0].qty, 2);
+        // the layout stays on screen, ready to be completed
+        assert!(app.doc.solution.is_some() && app.canvas_mode == CanvasMode::Sheets);
+        lib(&mut app, LibMsg::Close);
+        let _ = app.update(Message::Editing(EditMsg::Renest(RenestScope::Unlocked)));
+        wait(&mut app, done);
+        let all: Vec<_> = app.doc.solution.as_ref().unwrap().groups[0]
+            .sheets
+            .iter()
+            .flat_map(|s| &s.placements)
+            .collect();
+        assert_eq!(all.len(), 2);
+        assert!(all.iter().any(|p| p.locked && p.pose == locked));
+        assert_eq!(app.result.as_ref().and_then(|r| r.valid()), Some(true));
+
+        // one more, placed where the user clicks
+        lib(&mut app, LibMsg::Open(LibTab::Parts));
+        lib(&mut app, LibMsg::Press(id));
+        lib(&mut app, LibMsg::Release);
+        lib(&mut app, LibMsg::PlaceOnSheet);
+        assert!(!app.lib.open && app.lib.place.is_some());
+        wait(&mut app, done);
+        let o = app.scene.sheets[0].origin;
+        let _ = app.update(Message::Canvas(CanvasMsg::Press {
+            at: P2::new(o.x + 1000.0, o.y + 700.0),
+            hit: None,
+            extend: false,
+        }));
+        wait(&mut app, done);
+        let sheet = &app.doc.solution.as_ref().unwrap().groups[0].sheets[0];
+        assert_eq!(sheet.placements.len(), 3);
+        assert!(app.lib.place.is_none());
+        assert_eq!(app.result.as_ref().and_then(|r| r.valid()), Some(true));
+        let _ = app.update(Message::Undo);
+        assert_eq!(
+            app.doc.solution.as_ref().unwrap().groups[0].sheets[0]
+                .placements
+                .len(),
+            2
+        );
     }
 }

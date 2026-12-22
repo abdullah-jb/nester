@@ -823,3 +823,12 @@ With `export.layout = combined` the DXF holds every sheet layout once, side by s
 - `view.color_by = status` colours parts by their sheet: cut or pending (the nest's cut marks). `order` belongs to order batching (v2) and is read as `item`.
 - `view.render_quality`: `low` draws parts under 12 px as boxes, leaves out marking and part outlines, and turns anti-aliasing off (from the next start); `high` keeps detail down to 1 px; `auto` coarsens only above 3000 placed parts. The thresholds are not measured on the owner's PC yet.
 - `view.gpu = off`: Iced picks its renderer from `ICED_BACKEND` at start-up and the workspace forbids `unsafe` (needed to set it in-process), so Nest starts itself once more with `ICED_BACKEND=tiny-skia` and waits for it.
+
+## ADR-051 — Library parts onto a shown layout (2026-12-22)
+
+**Status:** Accepted · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Adding while a layout is shown | The layout stays on screen; new pieces are unplaced until re-nested ("re-nest unlocked", S4) or placed | Locked and good parts are kept |
+| Putting a part on a sheet | "Put on the sheet" in the library, then a click per piece at the nearest free spot; Esc stops. Each piece is one undo step | The library covers the canvas, so a direct drag from it is not possible; it would need a docked library panel |
