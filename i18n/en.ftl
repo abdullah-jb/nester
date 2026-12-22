@@ -730,3 +730,50 @@ restore-yes = Restore
 restore-no = Discard
 toast-autosave-failed = Autosave failed: { $e }
 toast-recovery-damaged = The recovery file could not be read: { $e }
+
+## Import problems (IMP codes, PLAN §7.2)
+issue-IMP001 = No units in file; using { $units }
+issue-IMP002 = Suspicious part size ({ $size }); probably wrong units, suggested scale { $scale }
+issue-IMP003 = Open contour: gap of { $gap } mm
+issue-IMP004 = { $count ->
+        [one] 1 duplicate or overlapping entity removed
+       *[other] { $count } duplicate or overlapping entities removed
+    }
+issue-IMP005 = { $count ->
+        [one] 1 zero-length entity removed
+       *[other] { $count } zero-length entities removed
+    }
+issue-IMP006 = Self-intersecting contour
+issue-IMP007 = Parts touch through shared edges
+issue-IMP008 = Unsupported entities ignored: { $types }
+issue-IMP009 = Block recursion or nesting too deep: { $block }
+issue-IMP010 = Sheet border detected
+issue-IMP011 = { $count ->
+        [one] 1 marking item outside any part ignored
+       *[other] { $count } marking items outside any part ignored
+    }
+issue-IMP012 = Tiny part ({ $size }): probably drawing debris
+issue-IMP013 = { $count ->
+        [one] 1 non-planar entity skipped (extrusion not ±Z)
+       *[other] { $count } non-planar entities skipped (extrusion not ±Z)
+    }
+issue-IMP014 = { $count ->
+        [one] 1 arc under non-uniform scale converted to arcs within tolerance
+       *[other] { $count } arcs under non-uniform scale converted to arcs within tolerance
+    }
+issue-IMP015 = Text decoded with fallback code page { $codepage }
+issue-IMP016 = { $count ->
+        [one] 1 tiny closed contour inside a part: a hole or exploded text?
+       *[other] { $count } tiny closed contours inside a part: holes or exploded text?
+    }
+issue-IMP017 = No usable geometry in file
+issue-IMP018 = File cannot be parsed: { $reason }
+issue-IMP019 = Contour too small to cut ({ $size })
+issue-IMP020 = { $count ->
+        [one] 1 identical part at the same location
+       *[other] { $count } identical parts at the same location
+    }
+issue-at-line = (line { $line })
+issue-at-byte = (byte { $byte })
+issue-at-point = at { $point }
+issue-at-box = in { $box }

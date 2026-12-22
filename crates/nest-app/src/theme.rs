@@ -150,7 +150,8 @@ pub fn mix(a: Color, b: Color, t: f32) -> Color {
 
 /// The iced theme for the tokens.
 pub fn iced_theme(t: &Tokens) -> Theme {
-    Theme::custom(
+    let (bar, thumb) = (t.surface, t.surface3);
+    Theme::custom_with_fn(
         if t.dark { "Nest dark" } else { "Nest light" },
         iced::theme::Palette {
             background: t.bg,
@@ -159,6 +160,13 @@ pub fn iced_theme(t: &Tokens) -> Theme {
             success: t.success,
             warning: t.warning,
             danger: t.danger,
+        },
+        move |p| {
+            let mut x = iced::theme::palette::Extended::generate(p);
+            // scrollbars: Iced derives these from the background, which turns slate into blue
+            x.background.weak.color = bar;
+            x.background.strongest.color = thumb;
+            x
         },
     )
 }

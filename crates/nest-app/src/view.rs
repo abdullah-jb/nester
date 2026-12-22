@@ -852,7 +852,9 @@ impl App {
                     text(&it.name)
                         .size(theme::FONT_M)
                         .font(theme::INTER_SEMIBOLD)
-                        .color(name_color),
+                        .color(name_color)
+                        .width(Length::Fill)
+                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                 ]
                 .spacing(4),
                 row![muted(c, info).width(Length::Fill), placed_badge]
@@ -1030,18 +1032,22 @@ impl App {
             ));
         grid = grid.push(second);
         let m = &it.metrics;
-        grid = grid.push(muted(
-            c,
-            c.i.ta(
-                "item-facts",
-                &[
-                    ("area", c.len_area(m.net_area).into()),
-                    ("cut", c.len(m.cut_length).into()),
-                    ("pierces", m.pierces.into()),
-                    ("file", it.source.clone().into()),
-                ],
-            ),
-        ));
+        grid = grid.push(
+            muted(
+                c,
+                c.i.ta(
+                    "item-facts",
+                    &[
+                        ("area", c.len_area(m.net_area).into()),
+                        ("cut", c.len(m.cut_length).into()),
+                        ("pierces", m.pierces.into()),
+                        ("file", it.source.clone().into()),
+                    ],
+                ),
+            )
+            .width(Length::Fill)
+            .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+        );
         container(grid)
             .padding(Padding {
                 top: 4.0,

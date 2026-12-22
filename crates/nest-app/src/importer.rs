@@ -1,19 +1,22 @@
 //! Import (PLAN §7.5, S1, S2, S14): files are read in the background, the dialog shows parts, quantities,
 //! problems and the importer's questions; answering a question re-imports that file.
 
-use crate::i18n::Arg;
+use crate::i18n::{Arg, I18n};
 use crate::icons;
 use crate::scene::ItemGeo;
 use crate::sheet_canvas::Thumb;
 use crate::theme::{self, Btn};
 use crate::widgets::{
-    Ctx, body, field, icon, mini_button, muted, num_input, pill, section, strong, text_button, tip,
+    Ctx, body, field, icon, ltr, mini_button, muted, num_input, pill, section, strong, text_button,
+    tip,
 };
 use iced::widget::{
     Space, button, canvas, checkbox, column, container, pick_list, row, scrollable, text,
 };
 use iced::{Alignment, Element, Length};
-use nest_dxf::{FileImport, ImportOptions, LayerRule, Mode, Question, Role, Severity};
+use nest_dxf::{
+    FileImport, ImportOptions, Issue, LayerRule, Location, Mode, Question, Role, Severity,
+};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -655,17 +658,19 @@ impl ImportSession {
                 c,
                 c.i.ta("import-issues", &[("n", f.fi.issues.len().into())]),
             ));
-            let report = nest_dxf::ImportReport::new(&f.fi);
-            for is in report.issues.iter().take(200) {
+            for is in f.fi.issues.iter().take(200) {
                 let (ic, colr) = match is.severity {
-                    "error" => (icons::CIRCLE_X, t.danger),
-                    "warning" => (icons::TRIANGLE_ALERT, t.warning),
-                    _ => (icons::INFO, t.info),
+                    Severity::Error => (icons::CIRCLE_X, t.danger),
+                    Severity::Warning => (icons::TRIANGLE_ALERT, t.warning),
+                    Severity::Info => (icons::INFO, t.info),
                 };
                 let mut r = row![
                     icon(ic, 13.0, colr),
-                    text(is.code).size(theme::FONT_S).color(t.muted).width(56),
-                    text(is.message.clone())
+                    text(is.code.as_str())
+                        .size(theme::FONT_S)
+                        .color(t.muted)
+                        .width(56),
+                    text(issue_text(c.i, is))
                         .size(theme::FONT_S)
                         .width(Length::Fill),
                 ]
@@ -815,4 +820,75 @@ fn question_card<'a>(
         .style(theme::tinted(t, t.warning))
         .into(),
     )
+}
+
+/// The text of an import problem in the interface language (PLAN G12): the message of its code with
+/// the structured arguments, then where it is.
+fn issue_text(i: &I18n, is: &Issue) -> String {
+    let args: Vec<(&str, Arg)> = is
+        .args
+        .iter()
+        .map(|(name, v)| {
+            // counts pick the plural form; everything else is shown as it is, left to right
+            let arg = match v.parse::<u32>() {
+                Ok(n) if *name == "count" => Arg::from(n),
+                _ => Arg::from(ltr(v)),
+            };
+            (*name, arg)
+        })
+        .collect();
+    let message = i.ta(&format!("issue-{}", is.code.as_str()), &args);
+    let at = match is.location {
+        None => return message,
+        Some(Location::Point(p)) => i.ta(
+            "issue-at-point",
+            &[("point", ltr(&format!("({:.3}, {:.3})", p.x, p.y)).into())],
+        ),
+        Some(Location::Box(a, b)) => i.ta(
+            "issue-at-box",
+            &[(
+                "box",
+                ltr(&format!(
+                    "({:.3}, {:.3})–({:.3}, {:.3})",
+                    a.x, a.y, b.x, b.y
+                ))
+                .into(),
+            )],
+        ),
+        Some(Location::Source {
+            at,
+            byte_offset: false,
+        }) => i.ta("issue-at-line", &[("line", at.to_string().into())]),
+        Some(Location::Source {
+            at,
+            byte_offset: true,
+        }) => i.ta("issue-at-byte", &[("byte", at.to_string().into())]),
+    };
+    format!("{message} {at}")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use nest_core::settings::Language;
+    use nest_dxf::IssueCode;
+
+    #[test]
+    fn every_import_problem_reads_in_both_languages() {
+        for lang in [Language::En, Language::Ar] {
+            let i = I18n::new(lang);
+            for code in IssueCode::ALL {
+                let mut is = Issue::new(code).at(Location::Point(nest_geom::P2::new(1.0, 2.0)));
+                for name in [
+                    "block", "codepage", "gap", "reason", "scale", "size", "types", "units",
+                ] {
+                    is = is.arg(name, "x");
+                }
+                let s = issue_text(&i, &is.arg("count", 3));
+                assert!(!s.contains('{') && !s.contains("issue-"), "{code}: {s}");
+                let arabic = s.chars().any(|ch| ('\u{0600}'..='\u{06FF}').contains(&ch));
+                assert_eq!(arabic, lang == Language::Ar, "{code}: {s}");
+            }
+        }
+    }
 }

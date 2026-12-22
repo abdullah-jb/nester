@@ -1046,11 +1046,11 @@ impl App {
         }
         // cut state of the nest that is open on the canvas
         if let (Some(o), Some(r)) = (&l.open_nest, &self.result) {
+            let title = c.i.ta("lib-open-now", &[("name", o.name.clone().into())]);
             col = col
-                .push(section(
-                    c,
-                    c.i.ta("lib-open-now", &[("name", o.name.clone().into())]),
-                ))
+                .push(Space::new().height(theme::S3))
+                // not a section header: those are upper-cased, and this holds a name
+                .push(strong(title, theme::FONT_S))
                 .push(muted(
                     c,
                     c.tr(if o.old {
