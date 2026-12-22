@@ -43,6 +43,8 @@ pub struct Tokens {
     pub accent: Color,
     pub accent_text: Color,
     pub accent_soft: Color,
+    /// Brand teal: used material and the useful remnant.
+    pub secondary: Color,
     pub success: Color,
     pub warning: Color,
     pub danger: Color,
@@ -63,54 +65,58 @@ const fn rgb(hex: u32) -> Color {
     )
 }
 
+// Brand palette from the approved logo (PLAN §11.9, ADR-021): laser orange accent, teal secondary,
+// slate chrome.
 pub const DARK: Tokens = Tokens {
     dark: true,
-    bg: rgb(0x121419),
-    surface: rgb(0x1A1D23),
-    surface2: rgb(0x22262E),
-    surface3: rgb(0x2B303A),
-    border: rgb(0x2F3440),
-    text: rgb(0xE7E9EE),
-    muted: rgb(0x9AA3B2),
-    faint: rgb(0x6B7483),
-    accent: rgb(0x4C8DFF),
-    accent_text: rgb(0xFFFFFF),
-    accent_soft: Color::from_rgba(0.298, 0.553, 1.0, 0.16),
-    success: rgb(0x34C77B),
-    warning: rgb(0xF2B33D),
-    danger: rgb(0xF0605D),
-    info: rgb(0x4FC3F7),
-    canvas: rgb(0x0E1014),
-    grid: rgb(0x1A1E25),
-    sheet: rgb(0x262B34),
-    sheet_edge: rgb(0x6A7486),
-    margin: rgb(0x46505F),
+    bg: rgb(0x0F172A),
+    surface: rgb(0x172033),
+    surface2: rgb(0x1E293B),
+    surface3: rgb(0x2B384E),
+    border: rgb(0x334155),
+    text: rgb(0xE7ECF3),
+    muted: rgb(0x9FACBF),
+    faint: rgb(0x7F8CA3),
+    accent: rgb(0xF97316),
+    accent_text: rgb(0x0F172A),
+    accent_soft: Color::from_rgba(0.976, 0.451, 0.086, 0.16),
+    secondary: rgb(0x2DD4BF),
+    success: rgb(0x4ADE80),
+    warning: rgb(0xFACC15),
+    danger: rgb(0xF87171),
+    info: rgb(0x38BDF8),
+    canvas: rgb(0x0B1120),
+    grid: rgb(0x172033),
+    sheet: rgb(0x243044),
+    sheet_edge: rgb(0x6B7A90),
+    margin: rgb(0x475569),
     overlay: Color::from_rgba(0.0, 0.0, 0.0, 0.55),
 };
 
 pub const LIGHT: Tokens = Tokens {
     dark: false,
-    bg: rgb(0xEEF0F3),
+    bg: rgb(0xF1F5F9),
     surface: rgb(0xFFFFFF),
-    surface2: rgb(0xF5F6F8),
-    surface3: rgb(0xE8EBEF),
-    border: rgb(0xD9DDE3),
-    text: rgb(0x1A1E26),
-    muted: rgb(0x5B6574),
-    faint: rgb(0x8A93A1),
-    accent: rgb(0x2563EB),
+    surface2: rgb(0xF8FAFC),
+    surface3: rgb(0xE2E8F0),
+    border: rgb(0xCBD5E1),
+    text: rgb(0x0F172A),
+    muted: rgb(0x475569),
+    faint: rgb(0x64748B),
+    accent: rgb(0xC2410C),
     accent_text: rgb(0xFFFFFF),
-    accent_soft: Color::from_rgba(0.145, 0.388, 0.922, 0.12),
-    success: rgb(0x16A34A),
-    warning: rgb(0xD97706),
-    danger: rgb(0xDC2626),
-    info: rgb(0x0284C7),
-    canvas: rgb(0xDDE1E6),
-    grid: rgb(0xD3D8DE),
-    sheet: rgb(0xF7F8FA),
-    sheet_edge: rgb(0x8C96A5),
-    margin: rgb(0xB7BEC8),
-    overlay: Color::from_rgba(0.05, 0.07, 0.1, 0.35),
+    accent_soft: Color::from_rgba(0.976, 0.451, 0.086, 0.12),
+    secondary: rgb(0x0F766E),
+    success: rgb(0x15803D),
+    warning: rgb(0xA16207),
+    danger: rgb(0xB91C1C),
+    info: rgb(0x0369A1),
+    canvas: rgb(0xDBE2EA),
+    grid: rgb(0xCBD5E1),
+    sheet: rgb(0xF8FAFC),
+    sheet_edge: rgb(0x64748B),
+    margin: rgb(0x94A3B8),
+    overlay: Color::from_rgba(0.059, 0.09, 0.165, 0.35),
 };
 
 /// Part colours: Okabe–Ito based, colour-blind safe, 12 entries.
@@ -421,6 +427,48 @@ pub fn menu(t: Tokens) -> impl Fn(&Theme) -> iced::overlay::menu::Style {
             offset: Vector::new(0.0, 6.0),
             blur_radius: 16.0,
         },
+    }
+}
+
+#[cfg(test)]
+mod contrast_tests {
+    use super::*;
+
+    fn luminance(c: Color) -> f32 {
+        let lin = |v: f32| {
+            if v <= 0.04045 {
+                v / 12.92
+            } else {
+                ((v + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+
+    fn ratio(a: Color, b: Color) -> f32 {
+        let (x, y) = (luminance(a), luminance(b));
+        (x.max(y) + 0.05) / (x.min(y) + 0.05)
+    }
+
+    /// PLAN §11.9: text contrast is at least 4.5:1 (WCAG AA) in both themes.
+    #[test]
+    fn text_is_readable_in_both_themes() {
+        for t in [DARK, LIGHT] {
+            for bg in [t.bg, t.surface, t.surface2] {
+                for fg in [
+                    t.text,
+                    t.muted,
+                    t.accent,
+                    t.secondary,
+                    t.success,
+                    t.warning,
+                    t.danger,
+                ] {
+                    assert!(ratio(fg, bg) >= 4.5, "dark={} {fg:?} on {bg:?}", t.dark);
+                }
+            }
+            assert!(ratio(t.accent_text, t.accent) >= 4.5, "dark={}", t.dark);
+        }
     }
 }
 

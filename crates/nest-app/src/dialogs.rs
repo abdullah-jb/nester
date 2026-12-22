@@ -462,6 +462,12 @@ pub fn settings<'a>(app: &'a App, c: Ctx<'a>, tab: Tab) -> Element<'a, Message> 
             ),
             app.row(
                 c,
+                "view-dead-zones",
+                c.tr("view-dead-zones-help"),
+                switch(c, s.view.show_dead_zones, |a| &mut a.view.show_dead_zones)
+            ),
+            app.row(
+                c,
                 "view-color",
                 String::new(),
                 segmented(

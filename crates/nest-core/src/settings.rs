@@ -801,6 +801,8 @@ pub struct ViewSettings {
     pub show_margins: bool,
     /// `view.show_spacing_halo`.
     pub show_spacing_halo: bool,
+    /// `view.show_dead_zones`: colour the dead zones and the useful remnant of each sheet.
+    pub show_dead_zones: bool,
     /// `view.render_quality`.
     pub render_quality: RenderQuality,
     /// `view.gpu`.
@@ -815,6 +817,7 @@ impl Default for ViewSettings {
             show_machine_origin: true,
             show_margins: true,
             show_spacing_halo: false,
+            show_dead_zones: false,
             render_quality: RenderQuality::Auto,
             gpu: GpuChoice::Auto,
         }

@@ -3,6 +3,7 @@
 
 use nest_core::job::sheet_parts;
 use nest_core::project::{Job, NestPlan};
+use nest_engine::model::{Axis, Corner};
 use nest_engine::solution::Solution;
 use nest_geom::orig::BBox;
 use nest_geom::polygonize::flatten;
@@ -96,9 +97,46 @@ pub struct SceneSheet {
     pub material: String,
     /// Remnant (length, width), mm.
     pub remnant: Option<(f64, f64)>,
+    /// The sheet fills up along Y (`nest.fill_direction`), otherwise along X.
+    pub fill_y: bool,
+    /// Filling starts at the far end of that axis (right or top start corner).
+    pub from_max: bool,
 }
 
 impl SceneSheet {
+    /// The sheet cut at the used length: (used part, the rest beyond it), world mm. `None` when nothing is
+    /// left beyond the parts.
+    pub fn used_split(&self) -> Option<(BBox, BBox)> {
+        let full = self.rect();
+        let len = if self.fill_y {
+            self.size.1
+        } else {
+            self.size.0
+        };
+        if self.used_length <= 0.0 || self.used_length >= len - 1.0 {
+            return None;
+        }
+        let at = match (self.fill_y, self.from_max) {
+            (false, false) => full.min.x + self.used_length,
+            (false, true) => full.max.x - self.used_length,
+            (true, false) => full.min.y + self.used_length,
+            (true, true) => full.max.y - self.used_length,
+        };
+        let (mut low, mut high) = (full, full);
+        if self.fill_y {
+            low.max.y = at;
+            high.min.y = at;
+        } else {
+            low.max.x = at;
+            high.min.x = at;
+        }
+        Some(if self.from_max {
+            (high, low)
+        } else {
+            (low, high)
+        })
+    }
+
     /// World rectangle.
     pub fn rect(&self) -> BBox {
         BBox::EMPTY.include(self.origin).include(P2::new(
@@ -201,6 +239,16 @@ impl Scene {
                     parts: placed.iter().filter(|(i, _)| *i < job_parts).count(),
                     material: gp.material_label.clone(),
                     remnant: sh.remnant,
+                    fill_y: gp.settings.fill_dir == Axis::Y,
+                    from_max: match gp.settings.fill_dir {
+                        Axis::X => matches!(
+                            gp.settings.start_corner,
+                            Corner::BottomRight | Corner::TopRight
+                        ),
+                        Axis::Y => {
+                            matches!(gp.settings.start_corner, Corner::TopLeft | Corner::TopRight)
+                        }
+                    },
                 });
                 for (item, t) in placed {
                     let world = Affine2::translate(origin.x, origin.y).then_after(&t);

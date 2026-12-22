@@ -1,7 +1,9 @@
 //! Window icon (title bar, taskbar, Alt+Tab). The .exe icon itself is embedded by `build.rs`.
 //! Source and generator: `assets/icon/nester-logo.svg`, `tools/icons/build_icons.py`.
 
+use iced::widget::image::Handle;
 use iced::window::{Icon, icon};
+use std::sync::LazyLock;
 
 const PNG_64: &[u8] = include_bytes!("../assets/icon/png/nester-64.png");
 
@@ -19,6 +21,12 @@ pub fn window_icon() -> Option<Icon> {
         })
         .collect();
     icon::from_rgba(rgba, pixmap.width(), pixmap.height()).ok()
+}
+
+/// The logo for the toolbar. Made once, so the renderer uploads it once.
+pub fn logo() -> Handle {
+    static LOGO: LazyLock<Handle> = LazyLock::new(|| Handle::from_bytes(PNG_64));
+    LOGO.clone()
 }
 
 #[cfg(test)]

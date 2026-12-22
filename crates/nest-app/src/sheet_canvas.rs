@@ -98,6 +98,8 @@ pub struct Display {
     pub show_margins: bool,
     /// Half the spacing around every part, so touching halos mean minimum distance.
     pub show_halo: bool,
+    /// Colour the dead zones and the useful remnant.
+    pub show_dead_zones: bool,
     pub mono: bool,
     /// Colour by the cut state of the sheet.
     pub status: bool,
@@ -364,6 +366,7 @@ impl SheetCanvas<'_> {
                     },
                 );
             }
+            frame.stroke(&path, Stroke::default().with_color(t.text).with_width(4.5));
             frame.stroke(
                 &path,
                 Stroke::default()
@@ -482,19 +485,33 @@ impl SheetCanvas<'_> {
                     );
                 }
             }
+            let split = sh.used_split();
+            let to_screen = |r: &nest_geom::orig::BBox| {
+                let a = cam.to_screen(P2::new(r.min.x, r.max.y), w, h);
+                let b = cam.to_screen(P2::new(r.max.x, r.min.y), w, h);
+                (a, Size::new(b.x - a.x, b.y - a.y))
+            };
+            // free area inside the used part is a dead zone; parts are drawn on top of the tint
+            if self.display.show_dead_zones && sh.used_length > 0.0 {
+                let dead = match (&split, sh.remnant) {
+                    (Some((used, _)), Some(_)) => *used,
+                    _ => r,
+                };
+                let (p, s) = to_screen(&dead);
+                frame.fill_rectangle(p, s, theme::with_alpha(t.warning, 0.14));
+            }
             // used length marker
-            if sh.used_length > 0.0 && sh.used_length < sh.size.0 - 1.0 {
-                let x = cam
-                    .to_screen(P2::new(sh.origin.x + sh.used_length, 0.0), w, h)
-                    .x;
-                // clean remnant: tinted strip right of the used length
+            if let Some((used, rest)) = split {
+                let (rp, rsize) = to_screen(&rest);
+                // clean remnant: tinted strip beyond the used length
                 if let Some((rl, rw)) = sh.remnant {
-                    frame.fill_rectangle(
-                        Point::new(x, tl.y),
-                        Size::new(br.x - x, rs.height),
-                        theme::with_alpha(t.success, 0.06),
-                    );
-                    if br.x - x > 90.0 && rs.height > 40.0 {
+                    let alpha = if self.display.show_dead_zones {
+                        0.18
+                    } else {
+                        0.06
+                    };
+                    frame.fill_rectangle(rp, rsize, theme::with_alpha(t.secondary, alpha));
+                    if rsize.width > 90.0 && rsize.height > 40.0 {
                         frame.fill_text(Text {
                             content: ltr(format!(
                                 "{} {} × {}",
@@ -502,8 +519,11 @@ impl SheetCanvas<'_> {
                                 self.labels.len(rl),
                                 self.labels.len(rw)
                             )),
-                            position: Point::new((x + br.x) / 2.0, (tl.y + br.y) / 2.0),
-                            color: theme::with_alpha(t.success, 0.85),
+                            position: Point::new(
+                                rp.x + rsize.width / 2.0,
+                                rp.y + rsize.height / 2.0,
+                            ),
+                            color: t.secondary,
                             size: Pixels(theme::FONT_S),
                             font: theme::INTER,
                             align_x: TextAlign::Center,
@@ -514,15 +534,49 @@ impl SheetCanvas<'_> {
                         });
                     }
                 }
+                // the line between the used part and the rest, and its label beside it
+                let (up, usize_) = to_screen(&used);
+                let (from, to, label_at, align_x) = match (sh.fill_y, sh.from_max) {
+                    (false, false) => {
+                        let x = up.x + usize_.width;
+                        (
+                            Point::new(x, tl.y),
+                            Point::new(x, br.y),
+                            Point::new(x + 6.0, br.y - 8.0),
+                            TextAlign::Left,
+                        )
+                    }
+                    (false, true) => (
+                        Point::new(up.x, tl.y),
+                        Point::new(up.x, br.y),
+                        Point::new(up.x + 6.0, br.y - 8.0),
+                        TextAlign::Left,
+                    ),
+                    (true, false) => (
+                        Point::new(tl.x, up.y),
+                        Point::new(br.x, up.y),
+                        Point::new(br.x - 8.0, up.y - 6.0),
+                        TextAlign::Right,
+                    ),
+                    (true, true) => {
+                        let y = up.y + usize_.height;
+                        (
+                            Point::new(tl.x, y),
+                            Point::new(br.x, y),
+                            Point::new(br.x - 8.0, y + 18.0),
+                            TextAlign::Right,
+                        )
+                    }
+                };
                 frame.stroke(
-                    &Path::line(Point::new(x, tl.y), Point::new(x, br.y)),
+                    &Path::line(from, to),
                     Stroke {
                         line_dash: canvas::LineDash {
                             segments: &[6.0, 4.0],
                             offset: 0,
                         },
                         ..Stroke::default()
-                            .with_color(theme::with_alpha(t.success, 0.8))
+                            .with_color(theme::with_alpha(t.secondary, 0.9))
                             .with_width(1.5)
                     },
                 );
@@ -534,13 +588,13 @@ impl SheetCanvas<'_> {
                             self.labels.len(sh.used_length),
                             self.labels.unit
                         )),
-                        position: Point::new(x + 6.0, br.y - 8.0),
-                        color: t.success,
+                        position: label_at,
+                        color: t.secondary,
                         size: Pixels(theme::FONT_S),
                         font: theme::INTER,
                         align_y: Vertical::Bottom,
                         shaping: Shaping::Advanced,
-                        align_x: TextAlign::Left,
+                        align_x,
                         max_width: TEXT_MAX_W,
                         ..Text::default()
                     });

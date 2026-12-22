@@ -112,6 +112,7 @@ pub fn reset_row(label: &str, s: &mut AppSettings, d: &AppSettings) -> bool {
         "view-origin" => view.show_machine_origin,
         "view-margins" => view.show_margins,
         "view-halo" => view.show_spacing_halo,
+        "view-dead-zones" => view.show_dead_zones,
         "view-color" => view.color_by,
         "view-quality" => view.render_quality,
         "view-gpu" => view.gpu,

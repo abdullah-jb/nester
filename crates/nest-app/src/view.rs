@@ -155,10 +155,10 @@ impl App {
         let running = self.run.is_some();
         let has_items = !self.doc.job.items.is_empty();
         let logo = row![
-            container(icon(icons::LAYERS, 16.0, t.accent_text))
-                .padding(6)
-                .style(theme::badge(t.accent, t.accent_text)),
-            strong("Nest", theme::FONT_XL),
+            iced::widget::image(crate::icon::logo())
+                .width(28)
+                .height(28),
+            strong("Nester", theme::FONT_XL), // i18n-ok: product name
         ]
         .spacing(theme::S2)
         .align_y(Alignment::Center);
@@ -993,6 +993,7 @@ impl App {
                 show_origin: self.settings.view.show_machine_origin,
                 show_margins: self.settings.view.show_margins,
                 show_halo: self.settings.view.show_spacing_halo,
+                show_dead_zones: self.settings.view.show_dead_zones,
                 mono: self.settings.view.color_by == ColorBy::Mono,
                 status: self.settings.view.color_by == ColorBy::Status,
                 quality: self.settings.view.render_quality,
