@@ -524,6 +524,7 @@ pub static REGISTRY: &[SettingDef] = &[
         L::A,
         ADV,
     ),
+    def("general.restore_work", K::Auto, D::Str("ask"), L::A, ADV),
     def("general.tooltips", K::Bool, D::Bool(true), L::A, S),
     def(
         "general.ui_scale",
@@ -1534,6 +1535,13 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
     put("general.ui_scale", g.ui_scale.into());
     put("general.tooltips", g.tooltips.into());
     put("general.decimals", i64::from(g.decimals).into());
+    put("general.units", g.units.key().into());
+    put("general.reopen_last", g.reopen_last.into());
+    put(
+        "general.autosave_interval_s",
+        i64::from(g.autosave_interval_s).into(),
+    );
+    put("general.restore_work", g.restore_work.key().into());
     let i = &a.import;
     put("import.arranged_file", i.arranged_file.key().into());
     put("import.auto_fix", i.auto_fix.key().into());
@@ -1565,6 +1573,32 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
     );
     put("nest.pair_clustering", n.pair_clustering.into());
     put("nest.pair_min_qty", i64::from(n.pair_min_qty).into());
+    put("nest.start_corner", json_str(&n.start_corner));
+    put("nest.fill_direction", json_str(&n.fill_direction));
+    put("nest.priority_first", n.priority_first.into());
+    put("import.default_units", i.default_units.key().into());
+    put("import.curve_tolerance_mm", i.curve_tolerance_mm.into());
+    put("import.match_tolerance_mm", i.match_tolerance_mm.into());
+    put(
+        "import.hidden_layers",
+        if i.include_hidden_layers {
+            "include"
+        } else {
+            "ignore"
+        }
+        .into(),
+    );
+    put(
+        "import.text",
+        if i.text_as_mark { "mark" } else { "ignore" }.into(),
+    );
+    put("import.auto_orient_split", i.auto_orient_split.into());
+    put("import.qty_pattern", i.qty_pattern.clone().into());
+    let p = &a.perf;
+    put("perf.shape_cache_mb", i64::from(p.shape_cache_mb).into());
+    put("perf.thumbnails", p.thumbnails.into());
+    put("perf.keep_core_free", p.keep_core_free.into());
+    put("validate.tolerance_um", i64::from(p.tolerance_um).into());
     let e = &a.export;
     if !e.folder.is_empty() {
         put("export.folder", e.folder.clone().into());
@@ -1577,13 +1611,40 @@ pub fn app_layer(a: &crate::settings::AppSettings) -> Overrides {
         "export.sheet_border",
         if e.sheet_border { "layer" } else { "off" }.into(),
     );
+    put(
+        "export.layout",
+        if e.combined { "combined" } else { "per_sheet" }.into(),
+    );
     put("export.open_folder_after", e.open_folder_after.into());
     put("validate.block_export_on_error", e.block_on_error.into());
+    put("export.origin", json_str(&e.origin));
+    put("export.rotate_output", e.rotate_output.to_string().into());
+    put("export.parts_as_blocks", e.parts_as_blocks.into());
+    put("export.layer_cut", e.layer_cut.clone().into());
+    put("export.layer_mark", e.layer_mark.clone().into());
+    put("export.layer_sheet", e.layer_sheet.clone().into());
     let v = &a.view;
+    let ed = &a.edit;
+    put("edit.auto_compact", ed.auto_compact.key().into());
+    put("edit.live_collision", ed.live_collision.into());
+    put("edit.snap", ed.snap.into());
+    put(
+        "edit.snap_distance_px",
+        i64::from(ed.snap_distance_px).into(),
+    );
+    put("edit.magnetic_drop", ed.magnetic_drop.into());
+    put("edit.nudge_mm", ed.nudge_mm.into());
+    put("edit.rotate_step_deg", ed.rotate_step_deg.into());
+    put(
+        "edit.respect_rotation_rules",
+        ed.respect_rotation_rules.into(),
+    );
     put("view.color_by", json_str(&v.color_by));
     put("view.show_ids", v.show_ids.into());
     put("view.show_machine_origin", v.show_machine_origin.into());
     put("view.show_spacing_halo", v.show_spacing_halo.into());
+    put("view.render_quality", json_str(&v.render_quality));
+    put("view.gpu", json_str(&v.gpu));
     for (k, v) in &a.unknown {
         if k.contains('.') {
             o.0.insert(k.clone(), v.clone());

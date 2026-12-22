@@ -4,10 +4,13 @@
 
 use fluent_bundle::{FluentArgs, FluentBundle, FluentResource, FluentValue};
 use nest_core::settings::Language;
+use nest_core::units::Units;
 use unic_langid::LanguageIdentifier;
 
 const EN: &str = include_str!("../../../i18n/en.ftl");
 const AR: &str = include_str!("../../../i18n/ar.ftl");
+const LIB_EN: &str = include_str!("../../../i18n/library-en.ftl");
+const LIB_AR: &str = include_str!("../../../i18n/library-ar.ftl");
 
 /// The string tables.
 pub struct I18n {
@@ -15,6 +18,8 @@ pub struct I18n {
     ar: FluentBundle<FluentResource>,
     /// Current language.
     pub lang: Language,
+    /// Display units; strings name them as `{ $unit }`.
+    pub units: Units,
 }
 
 fn bundle(lang: &str, srcs: &[&str]) -> FluentBundle<FluentResource> {
@@ -38,9 +43,10 @@ impl I18n {
     /// Loads both tables.
     pub fn new(lang: Language) -> I18n {
         I18n {
-            en: bundle("en", &[EN, nest_core::i18n::CORE_EN]),
-            ar: bundle("ar", &[AR, nest_core::i18n::CORE_AR]),
+            en: bundle("en", &[EN, LIB_EN, nest_core::i18n::CORE_EN]),
+            ar: bundle("ar", &[AR, LIB_AR, nest_core::i18n::CORE_AR]),
             lang,
+            units: Units::Mm,
         }
     }
 
@@ -54,10 +60,31 @@ impl I18n {
             Language::Ar => [&self.ar, &self.en],
             Language::En => [&self.en, &self.en],
         };
+        // every string may name the length unit
+        let mut with_unit = FluentArgs::new();
+        if let Some(a) = args {
+            for (k, v) in a.iter() {
+                with_unit.set(k.to_string(), v.clone());
+            }
+        }
+        let unit_key = match self.units {
+            Units::Mm => "unit-mm",
+            Units::Inch => "unit-in",
+        };
+        let unit = order
+            .iter()
+            .find_map(|b| {
+                let p = b.get_message(unit_key)?.value()?;
+                Some(b.format_pattern(p, None, &mut Vec::new()).into_owned())
+            })
+            .unwrap_or_default();
+        with_unit.set("unit", unit);
         for b in order {
             if let Some(p) = b.get_message(key).and_then(|m| m.value()) {
                 let mut errors = Vec::new();
-                return b.format_pattern(p, args, &mut errors).into_owned();
+                return b
+                    .format_pattern(p, Some(&with_unit), &mut errors)
+                    .into_owned();
             }
         }
         key.to_string()
@@ -153,6 +180,11 @@ mod tests {
                 .map(|o| format!("objective-{}", o.key())),
         );
         dynamic.extend(AutoMode::ALL.iter().map(|a| format!("auto-{}", a.key())));
+        dynamic.extend(
+            nest_core::paste::Role::ALL
+                .iter()
+                .map(|r| format!("col-{}", r.key())),
+        );
         dynamic.extend(["cut", "mark", "ignore"].map(|r| format!("role-{r}")));
         dynamic.extend(
             QUICK_KEYS

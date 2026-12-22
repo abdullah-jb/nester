@@ -665,6 +665,108 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Settings | `AppSettings` (typed, serde, unknown keys kept) in `%APPDATA%\Nest\settings.json`, written atomically; a broken file is renamed `settings.broken.json` and defaults are used | Never lose or crash on a settings file; moves to the layered settings (T3.1) in the next pass |
 | Run | Nest freezes a plan (items, names, geometry) so edits during a run do not change it; edits after a result mark it stale (banner); Improve runs again with a new seed and keeps the better result; exact validation runs after every run and gates export | R8, R9, PLAN §11.6 |
 | Not yet done | TSV paste and batch edit (T4.4), settings search/export/import, presets UI and first-run wizard (T4.5), lock/move editing on the canvas, editors for machine profile (T4.8) | Next pass, after the owner's first check |
+
+---
+
+## ADR-070 — Manual editing core (T5.1–T5.8)
+
+**Status:** Accepted · **Date:** 2026-12-21 · **Deciders:** Claude (owner asked to finish the plan; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Where | `nest-core/src/edit.rs`: every operation is `Solution → Solution`, no UI | One undoable step per edit, testable headless |
+| Repeated sheets | An edit changes one physical sheet: it keeps its index with `repeat = 1`, the other copies follow it. A lock applies to all copies | Moving one part must not silently change the other sheets to be cut |
+| Invalid positions | Dragging uses magnetic drop or refuses; arrow nudges may overlap (red, and export stays blocked) | PLAN §11.4; nudging through a neighbour is a normal way to get to the other side |
+| Contact and snapping | The engine's conservative shapes and exact sweeps | An edited part is never closer than the spacing, so it passes the validator; the gap can exceed the spacing by a few hundredths of a mm |
+| Partial re-nest | Kept parts become engine `FixedSheet`s; the user's lock flags are restored afterwards | Locked parts never move |
+
+---
+
+## ADR-080 — The GUI edits the job only through core commands (2026-12-21)
+
+- `App.doc` (job + layout) and `App.history` replace the GUI's own `Vec<Job>` undo stacks; `App::exec` is the one entry point for changes. `Command::Batch` groups several commands into one undo step.
+- Layout item numbers are job-table row numbers. Each run keeps its frozen inputs (R8), keyed by `Doc::run`; the GUI re-indexes them to the current rows, so removing, adding or moving rows never shifts placements onto another part, and undo brings the matching inputs back.
+- A result is marked outdated by comparing the job with the one that was nested (`Job::same_layout_inputs`), so undoing a change clears the mark.
+- Import, checking and export run as `TaskManager` tasks; cancelling the import dialog stops reading files.
+- The library database is opened at start (`App.store`) with the daily backup; the app runs without it if it cannot be opened.
+
+## ADR-071 — Manual editing in the GUI (2026-12-21)
+
+- Canvas gestures and keys produce one `Command::EditResult` each, so every edit is one undo step; the history list jumps with `History::jump_to`.
+- In the Sheets view a left drag on empty space draws a selection box; panning is middle drag or Space + drag.
+- A rotated or mirrored part that no longer fits takes the nearest free place (with magnetic drop on), else stays and shows as an error.
+- Improve with locked parts, and every partial re-nest, send the kept parts to the engine as fixed sheets built from today's job, so added quantities are placed too. "Re-nest sheet" re-places that sheet's parts and may use free room on other sheets.
+- Nest (F5) starts from scratch, locked parts included; it can be undone.
+- Edit settings live in the edit panel of the properties column.
+
+## ADR-081 — Spreadsheet paste maps columns first; batch edit is one command (2026-12-21)
+
+- Pasting shows a preview where each column is given a meaning (name, quantity, priority, material). "Don't ask again" stores the mapping (`paste_mapping`) and applies it to later pastes with the same number of columns; a paste it matches nothing in asks again.
+- Rows are matched to parts by name only; unmatched rows and unknown materials are counted, never guessed.
+- Ctrl/Shift click selects several parts; each batch edit or paste is a single `Command::Batch`, so one undo reverts it.
+
+## ADR-050 — Parts and nests library (2026-12-21)
+
+**Status:** Accepted · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Schema | Migration `0002_library`: category order, the filler columns of `parts`, `job_fillers`, two indexes. Later features add new migrations, never edit this one | Old libraries upgrade in place; F1 builds on the same tables |
+| Job ↔ library link | `JobItem.part` holds part id and revision. Adding a part already in the job (same revision, no overrides) raises its quantity | R8 (old nests keep their revision); one row per part |
+| Importing | Imported files are saved to the library and, unless the library screen started the import, also added to the job. A shape already in the library is linked per `import.dedupe_library` (Auto, Ask, Off) | S1, S18; no silent duplicates |
+| Saved nest | A version stores the job snapshot (without geometry), materials, mirror, grain and the layout; opening it rebuilds the run from the stored part revisions and validates again | A saved nest reopens exactly, and export stays gated by validation |
+| Deleting | Archive first; permanent delete only for archived parts no job or nest uses. Deleting a category moves its parts up | Nothing gets lost (PLAN §2) |
+| Packages | `.nestpkg` is a zip with one `manifest.json` | One readable format for nests and parts |
+| Thumbnails | Only the PNG decoder of `image` is enabled | The full codec set brings a licence `cargo deny` rejects |
+| Part defaults | Rotation, grain, mirroring and priority of a part are stored in the overrides of its current revision and copied into a job line when the part is added. A new drawing keeps them | Editing them never changes a job or a saved nest |
+| History | "Use this one" copies an old drawing into a new revision. "Use the newest drawings" shows the saved layout with the new drawings and validates it again (S6); the saved version is untouched until saved | Revisions never change (R8). All behind `features.revisions` |
+| Older versions | An older nest version can be opened and saved as the newest; its cut marks are read-only | Cut counts belong to the current version |
+| Not yet done | Drag to the canvas (after the manual editing work), hover preview, slow-click rename, grouping nests; the filler mark (F1) | Follow-up work |
+
+---
+
+## ADR-100 — Settings search, presets, first-run wizard and machine page (T4.5, T4.8)
+
+**Status:** Accepted · **Date:** 2026-12-22 · **Deciders:** Claude (owner asked to finish the plan; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Search | A list of the settings rows (`settings_search.rs`) matched in the current language and in English, ignoring Arabic spelling variants; a test fails when a settings row is missing from the list. A result opens its page | No rewrite of the settings window; rows of features that are off are not found (R1) |
+| Presets | Stored in `settings.json` (user presets only; built-ins are in the code). Using one sets the open job's `nest.*` values to the App defaults plus the preset, as one undo step. The App defaults are not changed. The preset shown as "in use" is the one whose values the job has | Switching presets cannot leave values behind; settings export carries the presets; no database migration |
+| Preset limits | `import.*` and `export.*` keys in a `.nestpreset` file are kept but not applied yet | A hidden export layer would override what the export dialog shows |
+| Machine page | One machine (laser, D5). The page edits the `export.*` values that describe it: DXF version, contours, zero point, output rotation, layer names, sheet outline, parts as blocks. These moved from the Export page | One source of truth for the export format; named profiles come with the router |
+| Wizard | Shown when `settings.json` does not exist: language, sheet size, material, Simple/Advanced; "Skip" writes the defaults. Can be run again from Settings | §4.5 |
+
+---
+
+## ADR-101 — Units, provenance and the remaining v1 settings (T4.5)
+
+**Status:** Accepted · **Date:** 2026-12-22 · **Deciders:** Claude (owner asked to finish the plan; owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Units | `general.units` changes display and typed input only; settings, jobs and DXF stay in mm. Material thickness stays mm in names ("Steel 2 mm") | Names are how jobs refer to materials |
+| Provenance | A settings row that differs from the default shows "changed" and a reset button; a quick-bar run value that differs from the App default shows "this job" | The interface has the App, material and job layers; built-in vs changed is what a user needs to see |
+| Run settings without a quick-bar control | Start corner, fill direction and priority-first change the App default and the open job (one undo step) | Otherwise the switch would seem to do nothing |
+| Overwrite | Default `ask`: the export dialog asks "Keep both / Replace" with "Don't ask again". An unanswered ask never replaces a file | R4; never lose a file |
+| Not offered | Settings with no code behind them (combined layout, splines as polylines, GPU, render quality, spacing halo, reopen last, autosave interval) | A switch that does nothing would mislead |
+
+
+## ADR-102: Autosave, restore and reopening the last job
+
+- The open job is written to `recovery\<job_id>.json.zst` (`unsaved` for a job that was never saved) while it differs from the library; a normal save removes the file.
+- `recovery\session.json` records which saved nest was open and whether the window closed normally.
+- On start: after a normal close with `general.reopen_last` on, unsaved work comes back without a question. Otherwise `general.restore_work` decides (`ask` by default, `auto`, `off`). With nothing unsaved, `reopen_last` opens the last saved nest.
+- "Discard" renames the recovery file to `.old` instead of deleting it.
+- A layout that is out of date or still running is not stored; the job is.
+- Only the first window reads or writes recovery files (`InstanceLock`).
+
+## ADR-103: Combined export writes each layout once
+
+With `export.layout = combined` the DXF holds every sheet layout once, side by side, named `{job}_combined.dxf`. Repeated sheets are not drawn again (a job can repeat a layout hundreds of times); the manifest's `repeat` column says how many times to cut each. PNG pictures stay one per sheet.
+
+`export.splines` has no effect to implement: the importer converts splines to arcs within `import.curve_tolerance_mm`, so there is no spline left at export.
+
 ## ADR-021 — Logo and application icon
 
 **Status:** Accepted (owner approved the logo, 2026-12-19) · **Date:** 2026-12-19 · **Deciders:** Owner, Claude
@@ -677,3 +779,15 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | .exe icon | `build.rs` in `nest-app` and `nest-cli` embeds `nester.ico` with `winresource` (MIT), Windows only; the build fails if the resource compiler is missing | A silently icon-less release is worse than a clear error; the Windows SDK comes with the required Build Tools |
 | Brand colours | Logo colours become the project palette in PLAN §11.9 (owner request, 2026-12-19): orange accent, teal secondary, slate chrome, with AA-safe text shades | One visual identity from the icon to the UI |
 | Window icon | `nest-app` decodes the embedded 64 px PNG with `tiny-skia` (already a workspace dependency) and passes it to `window::Settings::icon`; a decode failure falls back to the OS default icon | No new runtime dependency, never panics |
+
+## ADR-082: Drop-down outline carries a trace of its value (CPU renderer)
+**Status:** accepted (2026-12-22).
+**Context:** with the tiny-skia renderer, a drop-down whose value changed from outside (language switch, undo) showed the new text drawn over the top half of the old one. `iced_tiny_skia` 0.14.1 computes the damaged area of cached text from its anchor point and ignores vertical centering, so only the lower half of the line is repainted.
+**Decision:** `theme::pick` takes the shown value and adds an invisible amount (under 0.125 px) derived from it to the corner radius. The changed outline makes the renderer repaint the whole box.
+**Consequences:** remove the workaround once an Iced update fixes the damage area. The wgpu renderer repaints whole frames and was never affected.
+
+## ADR-104: Display options
+
+- `view.color_by = status` colours parts by their sheet: cut or pending (the nest's cut marks). `order` belongs to order batching (v2) and is read as `item`.
+- `view.render_quality`: `low` draws parts under 12 px as boxes, leaves out marking and part outlines, and turns anti-aliasing off (from the next start); `high` keeps detail down to 1 px; `auto` coarsens only above 3000 placed parts. The thresholds are not measured on the owner's PC yet.
+- `view.gpu = off`: Iced picks its renderer from `ICED_BACKEND` at start-up and the workspace forbids `unsafe` (needed to set it in-process), so Nest starts itself once more with `ICED_BACKEND=tiny-skia` and waits for it.

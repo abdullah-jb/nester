@@ -4,13 +4,17 @@
 
 #![warn(missing_docs)]
 
+pub mod comfort;
 pub mod commands;
 pub mod crash;
+pub mod edit;
 pub mod i18n;
 pub mod job;
 pub mod layers;
 pub mod library;
+pub mod library_ops;
 pub mod model;
+pub mod paste;
 pub mod project;
 pub mod recovery;
 pub mod settings;

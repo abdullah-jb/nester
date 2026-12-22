@@ -1,15 +1,21 @@
 //! The main canvas (PLAN §11.3): sheets and parts, smooth pan and zoom, hover details, selection.
 //! Drawn with Iced's canvas, which runs on the GPU (wgpu) and on the CPU fallback (tiny-skia) alike.
 
-use crate::scene::{Camera, ItemGeo, Scene};
+use crate::editing::Measure;
+use crate::scene::{Camera, ItemGeo, Scene, ScenePart};
 use crate::theme::{self, Tokens};
 use iced::alignment::Vertical;
+use iced::keyboard;
 use iced::mouse::{self, Cursor};
 use iced::widget::canvas::{self, Action, Cache, Event, Frame, Geometry, Path, Stroke, Text};
 use iced::widget::text::{Alignment as TextAlign, Shaping};
 use iced::{Color, Pixels, Point, Rectangle, Renderer, Size, Theme};
-use nest_geom::P2;
+use nest_core::settings::RenderQuality;
+use nest_core::units::{Units, fmt_number};
+use nest_geom::orig::BBox;
+use nest_geom::{Affine2, P2};
 use std::cell::Cell;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 /// Finite layout width for canvas text (an infinite width breaks right-to-left text in cosmic-text).
@@ -29,6 +35,52 @@ pub enum CanvasMsg {
     Resized(Size),
     /// A click on a part (scene part index) or on nothing.
     Click(Option<usize>),
+    /// Editing: the left button went down on a part or on empty space.
+    Press {
+        at: P2,
+        hit: Option<usize>,
+        extend: bool,
+    },
+    /// Editing: the pressed parts follow the pointer (`free` = Alt).
+    DragTo {
+        at: P2,
+        free: bool,
+    },
+    DragEnd {
+        free: bool,
+    },
+    /// Editing: a box was drawn over empty space.
+    BoxSelect {
+        a: P2,
+        b: P2,
+        extend: bool,
+    },
+    /// Editing: the rotation handle was released (degrees CCW).
+    Rotated {
+        deg: f64,
+        free: bool,
+    },
+    /// Measure tool: pointer position, or a click that fixes a point.
+    Measure {
+        at: P2,
+        click: bool,
+        free: bool,
+    },
+}
+
+/// What editing adds on top of the scene.
+#[derive(Clone, Debug, Default)]
+pub struct EditView {
+    /// Selected scene parts.
+    pub selected: BTreeSet<usize>,
+    /// Locked scene parts.
+    pub locked: BTreeSet<usize>,
+    /// Dragged parts that collide where they are now.
+    pub colliding: BTreeSet<usize>,
+    /// Drag offset of the selected parts, mm.
+    pub offset: P2,
+    /// The measure tool, when it is on.
+    pub measure: Option<Measure>,
 }
 
 /// Cached geometry plus the key it was drawn for.
@@ -44,7 +96,24 @@ pub struct Display {
     pub show_ids: bool,
     pub show_origin: bool,
     pub show_margins: bool,
+    /// Half the spacing around every part, so touching halos mean minimum distance.
+    pub show_halo: bool,
     pub mono: bool,
+    /// Colour by the cut state of the sheet.
+    pub status: bool,
+    pub quality: RenderQuality,
+}
+
+/// What is left out to keep drawing fast: (smallest part drawn as an outline, smallest part with
+/// its marking, outlines around parts), in pixels.
+fn detail(q: RenderQuality, parts: usize) -> (f64, f64, bool) {
+    match q {
+        RenderQuality::High => (1.0, 10.0, true),
+        RenderQuality::Low => (12.0, f64::INFINITY, false),
+        // large layouts: coarser boxes and no marking until zoomed well in
+        RenderQuality::Auto if parts > 3000 => (8.0, 80.0, true),
+        RenderQuality::Auto => (4.0, 40.0, true),
+    }
 }
 
 /// The canvas program.
@@ -59,6 +128,10 @@ pub struct SheetCanvas<'a> {
     pub display: Display,
     pub selected: Option<usize>,
     pub labels: CanvasLabels,
+    /// Which sheets are cut (by sheet number).
+    pub cut: Vec<bool>,
+    /// Set when the sheets can be edited.
+    pub edit: Option<EditView>,
 }
 
 /// Translated strings the canvas draws.
@@ -67,10 +140,21 @@ pub struct CanvasLabels {
     pub sheet: String,
     pub used: String,
     pub remnant: String,
-    pub mm: String,
+    /// The length unit's name.
+    pub unit: String,
+    pub units: Units,
+    pub decimals: u8,
     pub angle: String,
     pub mirrored: String,
     pub size: String,
+}
+
+impl CanvasLabels {
+    /// A length in mm as shown on the canvas.
+    fn len(&self, mm: f64) -> String {
+        let d = self.units.length_decimals(self.decimals.min(2));
+        fmt_number(self.units.from_mm(mm), d)
+    }
 }
 
 #[derive(Default)]
@@ -78,13 +162,38 @@ pub struct State {
     drag: Option<Drag>,
     hover: Option<usize>,
     size: Size,
+    mods: keyboard::Modifiers,
+    space: bool,
 }
 
 struct Drag {
     last: Point,
     start: Point,
     moved: bool,
+    kind: DragKind,
 }
+
+#[derive(Clone, Copy)]
+enum DragKind {
+    Pan,
+    /// Moving the selection (editing).
+    Parts,
+    /// Box selection from this world point.
+    Box {
+        extend: bool,
+    },
+    /// Turning the selection about `centre` (world); `deg` is the angle so far.
+    Rotate {
+        centre: P2,
+        from: f64,
+        deg: f64,
+    },
+}
+
+/// Distance of the rotation handle above the selection, px.
+const HANDLE_GAP: f32 = 26.0;
+/// Grab radius of the rotation handle, px.
+const HANDLE_RADIUS: f32 = 7.0;
 
 impl SheetCanvas<'_> {
     fn key(&self, size: Size) -> u64 {
@@ -99,10 +208,19 @@ impl SheetCanvas<'_> {
         self.tokens.dark.hash(&mut h);
         self.display.hash(&mut h);
         self.selected.hash(&mut h);
+        self.cut.hash(&mut h);
         h.finish()
     }
 
-    fn color(&self, item: usize) -> Color {
+    fn color(&self, part: &ScenePart) -> Color {
+        if self.display.status && part.sheet.is_some() {
+            let cut = part.sheet.and_then(|s| self.cut.get(s)) == Some(&true);
+            return if cut {
+                self.tokens.success
+            } else {
+                self.tokens.accent
+            };
+        }
         if self.display.mono {
             if self.tokens.dark {
                 Color::from_rgb8(0x8F, 0xA3, 0xBF)
@@ -110,19 +228,25 @@ impl SheetCanvas<'_> {
                 Color::from_rgb8(0x6B, 0x7F, 0x99)
             }
         } else {
-            theme::part_color(item)
+            theme::part_color(part.item)
         }
     }
 
     fn part_path(&self, idx: usize, size: Size) -> Option<Path> {
+        self.moved_path(idx, size, &Affine2::IDENTITY)
+    }
+
+    /// The outline of a part after an extra world transform.
+    fn moved_path(&self, idx: usize, size: Size, extra: &Affine2) -> Option<Path> {
         let sp = self.scene.parts.get(idx)?;
         let g = self.geo.get(sp.item)?;
         let cam = self.camera;
+        let t = extra.then_after(&sp.transform);
         Some(Path::new(|b| {
             for r in &g.rings {
                 let mut first = true;
                 for p in r {
-                    let s = cam.to_screen(sp.transform.apply(*p), size.width, size.height);
+                    let s = cam.to_screen(t.apply(*p), size.width, size.height);
                     if first {
                         b.move_to(s);
                         first = false;
@@ -133,6 +257,186 @@ impl SheetCanvas<'_> {
                 b.close();
             }
         }))
+    }
+
+    /// A band as wide as the spacing, centred on the outline: it reaches half the spacing out.
+    fn draw_halo(&self, frame: &mut Frame, idx: usize, path: &Path) {
+        let Some(sheet) = self
+            .scene
+            .parts
+            .get(idx)
+            .and_then(|p| p.sheet)
+            .and_then(|s| self.scene.sheets.get(s))
+        else {
+            return;
+        };
+        let width = (sheet.spacing * self.camera.zoom) as f32;
+        if width < 1.0 {
+            return;
+        }
+        frame.stroke(
+            path,
+            Stroke {
+                line_join: canvas::LineJoin::Round,
+                ..Stroke::default()
+                    .with_color(theme::with_alpha(self.tokens.accent, 0.28))
+                    .with_width(width)
+            },
+        );
+    }
+
+    fn selection_box(&self) -> Option<BBox> {
+        let e = self.edit.as_ref()?;
+        let b = e
+            .selected
+            .iter()
+            .filter_map(|&i| self.scene.parts.get(i))
+            .fold(BBox::EMPTY, |b, p| b.union(p.bbox));
+        (!b.is_empty()).then_some(b)
+    }
+
+    /// Screen position of the rotation handle.
+    fn handle(&self, size: Size) -> Option<Point> {
+        let b = self.selection_box()?;
+        let top = self.camera.to_screen(
+            P2::new((b.min.x + b.max.x) / 2.0, b.max.y),
+            size.width,
+            size.height,
+        );
+        Some(Point::new(top.x, top.y - HANDLE_GAP))
+    }
+
+    fn draw_edit(
+        &self,
+        state: &State,
+        frame: &mut Frame,
+        size: Size,
+        cursor: Cursor,
+        bounds: Rectangle,
+    ) {
+        let Some(e) = &self.edit else {
+            return;
+        };
+        let t = self.tokens;
+        let cam = self.camera;
+        let (w, h) = (size.width, size.height);
+        for &i in &e.locked {
+            if let Some(path) = self.part_path(i, size) {
+                frame.stroke(
+                    &path,
+                    Stroke {
+                        line_dash: canvas::LineDash {
+                            segments: &[5.0, 3.0],
+                            offset: 0,
+                        },
+                        ..Stroke::default().with_color(Color::WHITE).with_width(2.0)
+                    },
+                );
+            }
+        }
+        // the transform of the running gesture
+        let turning = match state.drag.as_ref().map(|d| d.kind) {
+            Some(DragKind::Rotate { centre, deg, .. }) => Some((centre, deg)),
+            _ => None,
+        };
+        let extra = match turning {
+            Some((c, deg)) => Affine2::translate(c.x, c.y)
+                .then_after(&Affine2::rotate_deg(deg).then_after(&Affine2::translate(-c.x, -c.y))),
+            None => Affine2::translate(e.offset.x, e.offset.y),
+        };
+        let moving = turning.is_some() || e.offset.x != 0.0 || e.offset.y != 0.0;
+        for &i in &e.selected {
+            let Some(path) = self.moved_path(i, size, &extra) else {
+                continue;
+            };
+            let bad = e.colliding.contains(&i);
+            if moving {
+                if self.display.show_halo {
+                    self.draw_halo(frame, i, &path);
+                }
+                let base = self.scene.parts.get(i).map_or(t.accent, |p| self.color(p));
+                let fill = if bad { t.danger } else { base };
+                frame.fill(
+                    &path,
+                    canvas::Fill {
+                        style: canvas::Style::Solid(theme::with_alpha(fill, 0.6)),
+                        rule: canvas::fill::Rule::EvenOdd,
+                    },
+                );
+            }
+            frame.stroke(
+                &path,
+                Stroke::default()
+                    .with_color(if bad { t.danger } else { t.accent })
+                    .with_width(2.5),
+            );
+        }
+        if !moving
+            && e.measure.is_none()
+            && let Some(p) = self.handle(size)
+        {
+            frame.stroke(
+                &Path::line(p, Point::new(p.x, p.y + HANDLE_GAP)),
+                Stroke::default().with_color(t.accent).with_width(1.0),
+            );
+            frame.fill(&Path::circle(p, HANDLE_RADIUS - 1.0), t.accent);
+        }
+        if let Some((_, deg)) = turning
+            && let Some(pos) = cursor.position_in(bounds)
+        {
+            frame.fill_text(Text {
+                content: ltr(format!("{deg:.1}°")),
+                position: Point::new(pos.x + 14.0, pos.y - 14.0),
+                color: t.accent,
+                size: Pixels(theme::FONT_M),
+                font: theme::INTER_SEMIBOLD,
+                max_width: TEXT_MAX_W,
+                ..Text::default()
+            });
+        }
+        if let Some(d) = &state.drag
+            && matches!(d.kind, DragKind::Box { .. })
+            && d.moved
+        {
+            let tl = Point::new(d.start.x.min(d.last.x), d.start.y.min(d.last.y));
+            let sz = Size::new((d.last.x - d.start.x).abs(), (d.last.y - d.start.y).abs());
+            frame.fill_rectangle(tl, sz, theme::with_alpha(t.accent, 0.12));
+            frame.stroke_rectangle(
+                tl,
+                sz,
+                Stroke::default().with_color(t.accent).with_width(1.0),
+            );
+        }
+        if let Some(Measure { a: Some(a), b, .. }) = e.measure {
+            let pa = cam.to_screen(a, w, h);
+            frame.fill(&Path::circle(pa, 3.5), t.warning);
+            if let Some(b) = b {
+                let pb = cam.to_screen(b, w, h);
+                frame.fill(&Path::circle(pb, 3.5), t.warning);
+                frame.stroke(
+                    &Path::line(pa, pb),
+                    Stroke::default().with_color(t.warning).with_width(1.5),
+                );
+                let (dx, dy) = (b.x - a.x, b.y - a.y);
+                frame.fill_text(Text {
+                    content: ltr(format!(
+                        "{} {}   (Δx {}, Δy {})", // i18n-ok: numbers and symbols only
+                        self.labels.len(dx.hypot(dy)),
+                        self.labels.unit,
+                        self.labels.len(dx.abs()),
+                        self.labels.len(dy.abs())
+                    )),
+                    position: Point::new((pa.x + pb.x) / 2.0, (pa.y + pb.y) / 2.0 - 6.0),
+                    color: t.warning,
+                    size: Pixels(theme::FONT_M),
+                    font: theme::INTER_SEMIBOLD,
+                    align_x: TextAlign::Center,
+                    align_y: Vertical::Bottom,
+                    max_width: TEXT_MAX_W,
+                    ..Text::default()
+                });
+            }
+        }
     }
 
     fn draw_scene(&self, frame: &mut Frame, size: Size) {
@@ -192,7 +496,12 @@ impl SheetCanvas<'_> {
                     );
                     if br.x - x > 90.0 && rs.height > 40.0 {
                         frame.fill_text(Text {
-                            content: ltr(format!("{} {rl:.0} × {rw:.0}", self.labels.remnant)),
+                            content: ltr(format!(
+                                "{} {} × {}",
+                                self.labels.remnant,
+                                self.labels.len(rl),
+                                self.labels.len(rw)
+                            )),
                             position: Point::new((x + br.x) / 2.0, (tl.y + br.y) / 2.0),
                             color: theme::with_alpha(t.success, 0.85),
                             size: Pixels(theme::FONT_S),
@@ -220,8 +529,10 @@ impl SheetCanvas<'_> {
                 if rs.height > 60.0 {
                     frame.fill_text(Text {
                         content: ltr(format!(
-                            "{} {:.0} {}",
-                            self.labels.used, sh.used_length, self.labels.mm
+                            "{} {} {}",
+                            self.labels.used,
+                            self.labels.len(sh.used_length),
+                            self.labels.unit
                         )),
                         position: Point::new(x + 6.0, br.y - 8.0),
                         color: t.success,
@@ -275,16 +586,27 @@ impl SheetCanvas<'_> {
                 );
             }
         }
+        // halos go under every part, so a halo never tints a neighbour
+        if self.display.show_halo {
+            for (idx, sp) in self.scene.parts.iter().enumerate() {
+                if sp.bbox.intersects(&view)
+                    && let Some(path) = self.part_path(idx, size)
+                {
+                    self.draw_halo(frame, idx, &path);
+                }
+            }
+        }
         // parts
+        let (box_px, marks_px, outlines) = detail(self.display.quality, self.scene.parts.len());
         for (idx, sp) in self.scene.parts.iter().enumerate() {
             if !sp.bbox.intersects(&view) {
                 continue;
             }
-            let base = self.color(sp.item);
+            let base = self.color(sp);
             let fill = theme::with_alpha(base, if t.dark { 0.78 } else { 0.85 });
             let edge = theme::mix(base, Color::BLACK, if t.dark { 0.45 } else { 0.35 });
             let px = sp.bbox.width().max(sp.bbox.height()) * cam.zoom;
-            if px < 4.0 {
+            if px < box_px {
                 // level of detail: tiny parts as boxes
                 let tl = cam.to_screen(P2::new(sp.bbox.min.x, sp.bbox.max.y), w, h);
                 let br = cam.to_screen(P2::new(sp.bbox.max.x, sp.bbox.min.y), w, h);
@@ -303,10 +625,12 @@ impl SheetCanvas<'_> {
                         rule: canvas::fill::Rule::EvenOdd,
                     },
                 );
-                frame.stroke(&path, Stroke::default().with_color(edge).with_width(1.0));
+                if outlines {
+                    frame.stroke(&path, Stroke::default().with_color(edge).with_width(1.0));
+                }
             }
             // marking paths
-            if px > 40.0
+            if px > marks_px
                 && let Some(g) = self.geo.get(sp.item)
             {
                 for m in &g.marks {
@@ -388,7 +712,9 @@ impl SheetCanvas<'_> {
     ) {
         let t = self.tokens;
         // selection: every instance of the selected item
-        if let Some(sel) = self.selected {
+        if self.edit.is_none()
+            && let Some(sel) = self.selected
+        {
             for (idx, sp) in self.scene.parts.iter().enumerate() {
                 if sp.item == sel
                     && let Some(path) = self.part_path(idx, size)
@@ -400,8 +726,10 @@ impl SheetCanvas<'_> {
                 }
             }
         }
+        self.draw_edit(state, frame, size, cursor, bounds);
         // hover
-        if let Some(hv) = state.hover
+        if state.drag.is_none()
+            && let Some(hv) = state.hover
             && let Some(sp) = self.scene.parts.get(hv)
         {
             if let Some(path) = self.part_path(hv, size) {
@@ -416,10 +744,11 @@ impl SheetCanvas<'_> {
                 let g = self.geo.get(sp.item);
                 let dims = g.map_or(String::new(), |g| {
                     format!(
-                        "{} {:.1} × {:.1} mm",
+                        "{} {} × {} {}",
                         self.labels.size,
-                        g.bbox.width(),
-                        g.bbox.height()
+                        self.labels.len(g.bbox.width()),
+                        self.labels.len(g.bbox.height()),
+                        self.labels.unit
                     )
                 });
                 let mut lines = vec![format!("#{}  {}", sp.item + 1, name), dims];
@@ -479,9 +808,13 @@ impl SheetCanvas<'_> {
                 Some(sh) => (wpt.x - sh.origin.x, wpt.y - sh.origin.y),
                 None => (wpt.x, wpt.y),
             };
-            info = format!("X {x:.1}   Y {y:.1} {}", self.labels.mm); // i18n-ok: axis names
+            let (x, y) = (self.labels.len(x), self.labels.len(y));
+            info = format!("X {x}   Y {y} {}", self.labels.unit); // i18n-ok: axis names
         }
-        let bar_mm = nice_length(120.0 / self.camera.zoom);
+        // a round number in the display unit
+        let units = self.labels.units;
+        let bar = nice_length(units.from_mm(120.0 / self.camera.zoom));
+        let bar_mm = units.to_mm(bar);
         let bar_px = (bar_mm * self.camera.zoom) as f32;
         let by = size.height - 14.0;
         let bx = size.width - 14.0 - 64.0 - bar_px;
@@ -497,8 +830,8 @@ impl SheetCanvas<'_> {
         frame.fill_text(Text {
             content: ltr(format!(
                 "{} {}",
-                nest_core::library::fmt_num(bar_mm),
-                self.labels.mm
+                nest_core::library::fmt_num(bar),
+                self.labels.unit
             )),
             position: Point::new(bx + bar_px + 8.0, by),
             color: t.muted,
@@ -557,31 +890,115 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
             return Some(Action::publish(CanvasMsg::Resized(bounds.size())));
         }
         match event {
-            Event::Mouse(mouse::Event::ButtonPressed(
-                mouse::Button::Left | mouse::Button::Middle,
-            )) => {
+            Event::Keyboard(keyboard::Event::ModifiersChanged(m)) => {
+                state.mods = *m;
+                None
+            }
+            Event::Keyboard(keyboard::Event::KeyPressed { key, .. })
+                if *key == keyboard::Key::Named(keyboard::key::Named::Space) =>
+            {
+                state.space = true;
+                None
+            }
+            Event::Keyboard(keyboard::Event::KeyReleased { key, .. })
+                if *key == keyboard::Key::Named(keyboard::key::Named::Space) =>
+            {
+                state.space = false;
+                None
+            }
+            Event::Mouse(mouse::Event::ButtonPressed(button)) => {
                 let p = cursor.position_in(bounds)?;
-                state.drag = Some(Drag {
+                let world = self.camera.to_world(p, bounds.width, bounds.height);
+                let mut drag = Drag {
                     last: p,
                     start: p,
                     moved: false,
-                });
-                Some(Action::capture())
+                    kind: DragKind::Pan,
+                };
+                let msg = match (button, &self.edit) {
+                    (mouse::Button::Left, Some(e)) if !state.space => {
+                        if e.measure.is_some() {
+                            state.drag = None;
+                            return Some(
+                                Action::publish(CanvasMsg::Measure {
+                                    at: world,
+                                    click: true,
+                                    free: state.mods.alt(),
+                                })
+                                .and_capture(),
+                            );
+                        }
+                        let on_handle = self
+                            .handle(bounds.size())
+                            .is_some_and(|hp| hp.distance(p) <= HANDLE_RADIUS + 2.0);
+                        if on_handle && let Some(b) = self.selection_box() {
+                            let centre =
+                                P2::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0);
+                            drag.kind = DragKind::Rotate {
+                                centre,
+                                from: (world.y - centre.y).atan2(world.x - centre.x),
+                                deg: 0.0,
+                            };
+                            None
+                        } else {
+                            let hit = self.scene.hit(world, self.geo);
+                            let extend = state.mods.shift();
+                            drag.kind = match hit {
+                                Some(_) => DragKind::Parts,
+                                None => DragKind::Box { extend },
+                            };
+                            Some(CanvasMsg::Press {
+                                at: world,
+                                hit,
+                                extend,
+                            })
+                        }
+                    }
+                    (mouse::Button::Left | mouse::Button::Middle, _) => None,
+                    _ => return None,
+                };
+                state.drag = Some(drag);
+                Some(match msg {
+                    Some(m) => Action::publish(m).and_capture(),
+                    None => Action::capture(),
+                })
             }
             Event::Mouse(mouse::Event::ButtonReleased(
                 mouse::Button::Left | mouse::Button::Middle,
             )) => {
                 let d = state.drag.take()?;
-                if !d.moved {
-                    return Some(Action::publish(CanvasMsg::Click(state.hover)).and_capture());
-                }
-                None
+                let msg = match d.kind {
+                    DragKind::Pan if !d.moved && self.edit.is_none() => {
+                        CanvasMsg::Click(state.hover)
+                    }
+                    DragKind::Pan => return None,
+                    DragKind::Parts if d.moved => CanvasMsg::DragEnd {
+                        free: state.mods.alt(),
+                    },
+                    DragKind::Parts => return Some(Action::request_redraw()),
+                    DragKind::Box { extend } if d.moved => {
+                        let at = |p| self.camera.to_world(p, bounds.width, bounds.height);
+                        CanvasMsg::BoxSelect {
+                            a: at(d.start),
+                            b: at(d.last),
+                            extend,
+                        }
+                    }
+                    DragKind::Box { .. } => return Some(Action::request_redraw()),
+                    DragKind::Rotate { deg, .. } => CanvasMsg::Rotated {
+                        deg,
+                        free: state.mods.alt(),
+                    },
+                };
+                Some(Action::publish(msg).and_capture())
             }
             Event::Mouse(mouse::Event::CursorMoved { .. }) => {
                 let Some(p) = cursor.position_in(bounds) else {
                     let had = state.hover.take().is_some();
                     return had.then(Action::request_redraw);
                 };
+                let world = self.camera.to_world(p, bounds.width, bounds.height);
+                let free = state.mods.alt();
                 if let Some(d) = &mut state.drag {
                     let (dx, dy) = (p.x - d.last.x, p.y - d.last.y);
                     if !d.moved && (p.x - d.start.x).hypot(p.y - d.start.y) < 3.0 {
@@ -590,11 +1007,33 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
                     d.moved = true;
                     d.last = p;
                     state.hover = None;
-                    return Some(Action::publish(CanvasMsg::Pan(dx, dy)).and_capture());
+                    return Some(match &mut d.kind {
+                        DragKind::Pan => Action::publish(CanvasMsg::Pan(dx, dy)).and_capture(),
+                        DragKind::Parts => {
+                            Action::publish(CanvasMsg::DragTo { at: world, free }).and_capture()
+                        }
+                        DragKind::Box { .. } => Action::request_redraw(),
+                        DragKind::Rotate { centre, from, deg } => {
+                            let now = (world.y - centre.y).atan2(world.x - centre.x);
+                            let raw = (now - *from).to_degrees().rem_euclid(360.0);
+                            // whole 15° steps unless Alt asks for any angle
+                            *deg = if free {
+                                raw
+                            } else {
+                                (raw / 15.0).round() * 15.0 % 360.0
+                            };
+                            Action::request_redraw()
+                        }
+                    });
                 }
-                let w = self.camera.to_world(p, bounds.width, bounds.height);
-                let hv = self.scene.hit(w, self.geo);
-                state.hover = hv;
+                state.hover = self.scene.hit(world, self.geo);
+                if self.edit.as_ref().is_some_and(|e| e.measure.is_some()) {
+                    return Some(Action::publish(CanvasMsg::Measure {
+                        at: world,
+                        click: false,
+                        free,
+                    }));
+                }
                 // the overlay follows the cursor (coordinates, tooltip)
                 Some(Action::request_redraw())
             }
@@ -608,7 +1047,8 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
             }
             Event::Mouse(mouse::Event::CursorLeft) => {
                 state.hover = None;
-                state.drag = None;
+                // a gesture in progress survives leaving the canvas; it ends on release
+                state.space = false;
                 Some(Action::request_redraw())
             }
             _ => None,
@@ -644,7 +1084,9 @@ impl canvas::Program<CanvasMsg> for SheetCanvas<'_> {
         bounds: Rectangle,
         cursor: Cursor,
     ) -> mouse::Interaction {
-        if state.drag.as_ref().is_some_and(|d| d.moved) {
+        if self.edit.as_ref().is_some_and(|e| e.measure.is_some()) && cursor.is_over(bounds) {
+            mouse::Interaction::Crosshair
+        } else if state.drag.as_ref().is_some_and(|d| d.moved) {
             mouse::Interaction::Grabbing
         } else if state.hover.is_some() {
             mouse::Interaction::Pointer

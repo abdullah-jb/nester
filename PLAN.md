@@ -220,6 +220,7 @@ Shown on **Settings → Features**. Each row: name, one-line description, switch
 | `general.ui_mode` | `simple` | A | S | `simple` / `advanced` |
 | `general.reopen_last` | true | A | Adv | Reopen the last job on start |
 | `general.autosave_interval_s` | 60 | A | Adv | 0 = off |
+| `general.restore_work` | Ask | A | Adv | `Auto` restore / `Ask` / `Off`: unsaved work after a crash |
 | `general.tooltips` | true | A | S | |
 | `general.ui_scale` | 1.0 | A | S | 0.8–2.0, for small or high-resolution monitors |
 
@@ -1428,9 +1429,9 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 **Phase 1** — [x] T1.1 · [x] T1.2 · [x] T1.3 · [x] T1.4 · [x] T1.5 · [x] T1.6 · [x] T1.7 · [x] T1.8 · [x] T1.9 · [x] T1.10 · [x] T1.11 · [x] T1.12
 **Phase 2** — [x] T2.1 · [x] T2.2 · [x] T2.3 · [x] T2.4 · [x] T2.5 · [x] T2.6 · [x] T2.7 · [x] T2.8 · [x] T2.9 · [x] T2.10 · [ ] T2.11 (M1: built, waiting for owner check)
 **Phase 3** — [x] T3.1 · [x] T3.2 · [x] T3.3 · [x] T3.4 · [x] T3.5 · [x] T3.6 · [x] T3.7 · [x] T3.8 · [x] T3.9
-**Phase 4** — [ ] T4.0 (skipped at owner request, ADR-031) · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 · [ ] T4.6 · [ ] T4.7 · [ ] T4.8 · [ ] gate (T4.1–T4.7 first pass built, waiting for owner check)
-**Phase 5** — [ ] T5.1 · [ ] T5.2 · [ ] T5.3 · [ ] T5.4 · [ ] T5.5 · [ ] T5.6 · [ ] T5.7 · [ ] T5.8 · [ ] gate
-**Phase 6** — [ ] T6.1 · [ ] T6.2 · [ ] T6.3 · [ ] T6.4 · [ ] T6.5 · [ ] T6.6 · [ ] gate
+**Phase 4** — [ ] T4.0 (skipped at owner request, ADR-031) · [ ] T4.1 · [ ] T4.2 · [ ] T4.3 · [ ] T4.4 · [ ] T4.5 (partly) · [ ] T4.6 · [ ] T4.7 · [x] T4.8 · [ ] gate (T4.1–T4.7 first pass built, waiting for owner check)
+**Phase 5** — [x] T5.1 · [x] T5.2 · [x] T5.3 · [x] T5.4 · [x] T5.5 · [x] T5.6 · [x] T5.7 · [x] T5.8 · [ ] gate (built, waiting for owner check)
+**Phase 6** — [x] T6.1 · [x] T6.2 · [ ] T6.3 (partly) · [x] T6.4 · [x] T6.5 · [x] T6.6 · [ ] gate (waiting for owner check on Windows)
 **Phase 7** — [ ] T7.1 · [ ] T7.2 · [ ] T7.3 · [ ] T7.4
 
 **Notes log**
@@ -1475,8 +1476,14 @@ Costing and quotes · statistics · order batching · sheet-size comparison · r
 - 2026-12-19 · T3.9 · Headless S1 end-to-end test (crates/nest-store/tests/e2e.rs): import → library → job → nest → validate → save → reload → export → re-import, plus a determinism check; ADR-030.
 - 2026-12-19 · T4.1–T4.7 (first pass) · ⏳ **Waiting for owner check.** New Iced GUI replacing the T0.6 prototype: toolbar, quick bar, parts panel with overrides, canvas (sheets, margins, used length, remnant, hover, selection, scale bar), import dialog with questions and layer roles, settings window (9 pages), live nesting with Stop/Improve/unplaced fixes, exact check gating export, export dialog (DXF/PNG/manifest), English + Arabic. Still open: TSV paste, batch edit, settings search/presets/wizard, canvas editing, T4.8 editors. ADR-031.
 - 2026-12-21 · T4.4 (partial) · Quantity paste from Excel/CSV on the job table (button + Ctrl+Shift+V): rows matched by part name (case-insensitive, `.dxf` optional), unmatched rows reported, one undo step; English + Arabic. Column-mapping step and batch edit still open.
+- 2026-12-22 · T4.5 + T4.8 (not ticked) · Settings search (English + Arabic), presets (use / save current / delete / `.nestpreset` export and import, quick-bar picker), first-run wizard, machine page (DXF version, contours, zero point, rotation, layer names, sheet outline, blocks), export/import of all settings, reset all prompts. Materials and sheet sizes editors existed. Still open for T4.5: provenance badges on every setting and the v1 keys with no behaviour yet (inch units, reopen last, autosave interval, layer rules, curve/match tolerance, export layout/overwrite). ADR-100.
+- 2026-12-22 · T4.5 (not ticked) · "changed" marker + reset on every settings row and "this job" on the quick bar, inch units (display and typing) and decimals, and the settings that had no effect: import tolerances, default units, layer rules, hidden layers, text, auto-orient, quantity pattern, start corner, fill direction, priority first, overwrite (ask/replace/keep both), check tolerance, shape cache, free core, thumbnails. Material renames now follow into the job. Open: reopen last + autosave (saving/opening jobs), spacing halo (canvas), combined export layout, splines as polylines, GPU/render quality. ADR-101.
 - 2026-12-22 · Plan edit (owner request, no code) · Detailed the parts library (§11.10, new T6.6, S18) and the gap filler (§9.1, F1.1–F1.4, S19), with their settings, planned schema additions, and edge cases. Phase order unchanged.
 
+- 2026-12-22 · Autosave and reopen (PLAN §12) · Recovery file of unsaved work (timer, after a run, on close), Restore / Discard question with "don't ask again", reopen last job, new `general.restore_work`. ADR-102. Not tried on Windows.
+- 2026-12-22 · Spacing halo and combined export · `view.show_spacing_halo` draws half the spacing around each part (follows a drag); `export.layout = combined` writes one DXF with each layout once (the manifest gives the repeat counts). Not done: `export.splines` (the importer already turns splines into arcs), `view.color_by` order/status, `view.render_quality`, `view.gpu`, dead zones (with the filler screens).
+- 2026-12-22 · T4.8 ticked, T4.5 partly · Display options: colour by cut state (`view.color_by = status`), `view.render_quality`, `view.gpu = off` (Nest restarts itself on the CPU renderer). ADR-104. T4.5 stays open: some v1 keys have no behaviour (`view.color_by = order` needs order batching, v2; dead zones with the filler screens; `export.splines`), and preset files do not apply `import.*`/`export.*`.
+- 2026-12-21 · T5.1–T5.8 · Manual editing (ADR-070): `nest-core/src/edit.rs` + canvas gestures, edit panel, keys, history list, edit.* settings. T5.5 places from the Unplaced list; dragging from the parts library waits for T6.1. Shortcuts are not remappable yet.
 ---
 
 ## 19. Out of scope (for now)
@@ -1610,4 +1617,9 @@ Each line needs a corpus file or a test (§14.2).
 - **Encoding:** before AutoCAD 2007 (`$ACADVER` < `AC1021`) text uses `$DWGCODEPAGE` (e.g. `ANSI_1252`, `ANSI_1256` for Arabic); 2007 and later use UTF-8.
 - **Writing:** R12 has no LWPOLYLINE (use POLYLINE/VERTEX with bulges); R2000 requires handles and owner references (the library or our writer must produce them); write coordinates with at least 6 decimals.
 - **Axes:** world is Y-up like DXF; only the screen flips Y.
-
+- 2026-12-21 · T6.1 · Library screen: search, filters, sorting, grid and table, built-in views, category tree, tags, thumbnails, add by double-click or drag to the job panel, archive; ADR-050. Not yet: drag to the canvas.
+- 2026-12-21 · T6.2 · Code and notes, per-part rotation, grain, mirroring and priority, drawing history, "Use the newest drawings" with re-validation, dedupe prompt on import.
+- 2026-12-21 · T6.3 · Partly: save (Ctrl+S), search, open, rename, duplicate, archive, repeat ×N, versions, "sent", export again. S4 (keep locked parts, re-nest the rest) waits for the manual editing work (T5).
+- 2026-12-21 · T6.4 · Mark sheets cut, then nest what is left.
+- 2026-12-21 · T6.5 · Back up, restore, `.nestpkg` export and import, settings export and import.
+- 2026-12-21 · T6.6 · Categories, tags, rename one and many, batch edit, duplicate, export, permanent delete, add straight to the library, quick add (Ctrl+L).
