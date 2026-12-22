@@ -277,6 +277,19 @@ impl Edge {
         b
     }
 
+    /// Copy moved by `-o` (the sweep and radius are unchanged).
+    fn relative_to(&self, o: P2) -> Edge {
+        match *self {
+            Edge::Line { a, b } => Edge::Line { a: a - o, b: b - o },
+            Edge::Arc { c, r, start, sweep } => Edge::Arc {
+                c: c - o,
+                r,
+                start,
+                sweep,
+            },
+        }
+    }
+
     /// Contribution to the signed area `½∮(x dy − y dx)`.
     pub fn area_term(&self) -> f64 {
         match *self {
@@ -434,9 +447,18 @@ impl Contour {
                 .collect(),
         )
     }
+    /// Reference point for area and moment integrals. Integrating about a point on the contour instead of
+    /// (0, 0) avoids cancellation between large terms when the drawing is far from the origin.
+    fn local_origin(&self) -> P2 {
+        self.edges.first().map(Edge::start).unwrap_or_default()
+    }
     /// Signed area (positive = CCW).
     pub fn signed_area(&self) -> f64 {
-        self.edges.iter().map(Edge::area_term).sum()
+        let o = self.local_origin();
+        self.edges
+            .iter()
+            .map(|e| e.relative_to(o).area_term())
+            .sum()
     }
     /// Absolute area.
     pub fn area(&self) -> f64 {
@@ -472,16 +494,17 @@ impl Contour {
     /// Area centroid (of the region enclosed by the contour).
     pub fn centroid(&self) -> P2 {
         let a = self.signed_area();
+        let o = self.local_origin();
         let (mx, my) = self
             .edges
             .iter()
-            .map(Edge::moment_terms)
+            .map(|e| e.relative_to(o).moment_terms())
             .fold((0.0, 0.0), |s, m| (s.0 + m.0, s.1 + m.1));
         if a.abs() < 1e-300 {
             let b = self.bbox();
             return P2::new((b.min.x + b.max.x) / 2.0, (b.min.y + b.max.y) / 2.0);
         }
-        P2::new(mx / a, my / a)
+        P2::new(mx / a, my / a) + o
     }
     /// Winding number of the contour around `p` (0 outside; ±1 inside for simple contours).
     pub fn winding(&self, p: P2) -> i32 {
@@ -823,6 +846,43 @@ mod tests {
             2.0,
             1e-12
         ));
+    }
+
+    /// A thin circular segment (arc + chord) and its exact area and centroid (closed form).
+    fn segment(c: P2, r: f64, sweep: f64) -> (Contour, f64, P2) {
+        let arc = Edge::Arc {
+            c,
+            r,
+            start: 0.0,
+            sweep,
+        };
+        let cont = Contour::new(vec![arc, Edge::line(arc.end(), arc.start())]);
+        let k = sweep - sweep.sin();
+        let d = 4.0 * r * (sweep / 2.0).sin().powi(3) / (3.0 * k);
+        (cont, r * r / 2.0 * k, P2::polar(c, d, sweep / 2.0))
+    }
+
+    /// Area and centroid must not lose precision with the distance from the origin: drawings are often far
+    /// from (0, 0), and the centroid is the part's local origin (G5). The first case once failed
+    /// `arc_area_and_centroid_match_polygonization`.
+    #[test]
+    fn small_contour_far_from_origin_keeps_area_and_centroid() {
+        let sweep = 0.272_975_625_485_734_56;
+        for c in [
+            P2::new(324.870_846_677_571_54, 51.361_959_991_649_81),
+            P2::new(100_000.0, -100_000.0),
+            P2::new(1_000_000.0, 1_000_000.0),
+        ] {
+            let (arc, area, g) = segment(c, 0.1, sweep);
+            let pts: Vec<P2> = (0..=20_000)
+                .map(|i| arc.edges[0].point_at(f64::from(i) / 20_000.0))
+                .collect();
+            for cont in [&arc, &Contour::polygon(&pts)] {
+                let (a, h) = (cont.signed_area(), cont.centroid());
+                assert!(close(a, area, 1e-9), "area {a} vs {area} at {c:?}");
+                assert!(g.dist(h) < 1e-6, "centroid {h:?} vs {g:?} at {c:?}");
+            }
+        }
     }
 
     fn arb_arc() -> impl Strategy<Value = (f64, f64, f64, f64, f64)> {
