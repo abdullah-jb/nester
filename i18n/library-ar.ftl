@@ -1,9 +1,9 @@
 # Library screen (PLAN §11.10)
 lib-title = المكتبة
 lib-tab-parts = القطع
-lib-tab-nests = التصفيطات
-lib-tip-open = المكتبة (Ctrl+L لإضافة قطعة بسرعة)
-lib-tip-save = حفظ الشغلة والتصفيطة (Ctrl+S)
+lib-tab-nests = التعشيقات
+lib-tip-open = المكتبة. إضافة قطعة بسرعة
+lib-tip-save = حفظ الشغلة والتعشيق
 lib-close = إغلاق
 lib-search = ابحث بالاسم أو الرمز أو الوسوم أو الملاحظات
 lib-search-nests = ابحث بالاسم أو الزبون أو المادة أو التاريخ أو القطعة
@@ -43,7 +43,7 @@ lib-list = جدول
 lib-used-any = الكل
 lib-used-yes = مستخدمة بشغلة
 lib-used-no = ولا مرة استخدمت
-lib-size = القياس (ملم)
+lib-size = القياس (مم)
 lib-min = من
 lib-max = إلى
 lib-count =
@@ -76,7 +76,18 @@ lib-code = الرمز
 lib-notes = ملاحظات
 lib-save = حفظ
 lib-replace = استبدال الرسمة
-lib-used-in = مستخدمة في { $jobs } شغلات و{ $nests } تصفيطات
+lib-used-in = 
+    مستخدمة في { $jobs ->
+        [one] شغلة وحدة
+        [two] شغلتين
+        [few] { $jobs } شغلات
+       *[other] { $jobs } شغلة
+    } و{ $nests ->
+        [one] تعشيق واحد
+        [two] تعشيقين
+        [few] { $nests } تعشيقات
+       *[other] { $nests } تعشيق
+    }
 lib-in-job = بهاي الشغلة
 lib-drop-here = اسحب القطع لهون، أو اكبس عليها مرتين.
 lib-default-qty = الكمية عند الإضافة
@@ -86,21 +97,21 @@ lib-status-draft = مسودة
 lib-status-sent = انبعتت للماكينة
 lib-status-partially-cut = مقصوصة جزئياً
 lib-status-cut = مقصوصة
-lib-no-nests = ما في تصفيطات محفوظة. صفّط شغلة واكبس Ctrl+S.
+lib-no-nests = ما في تعشيقات محفوظة. عشّق شغلة واكبس Ctrl+S.
 lib-nest-facts =
     { $sheets ->
-        [one] لوح واحد · { $util }%
-        [two] لوحين · { $util }%
-        [few] { $sheets } ألواح · { $util }%
-       *[other] { $sheets } لوح · { $util }%
+        [one] صفيحة وحدة · ⁦{ $util }%⁩
+        [two] صفيحتين · ⁦{ $util }%⁩
+        [few] { $sheets } صفائح · ⁦{ $util }%⁩
+       *[other] { $sheets } صفيحة · ⁦{ $util }%⁩
     }
 lib-open = فتح
 lib-repeat = تكرار ×
 lib-open-now = المفتوحة هلأ: { $name }
-lib-mark-cut = علّم الألواح اللي انقصت.
-lib-sheet = لوح { $n } (×{ $repeat }، { $parts } قطعة)
-lib-remaining = صفّط الباقي
-lib-save-new = حفظ كتصفيطة جديدة
+lib-mark-cut = علّم الصفائح اللي انقصت.
+lib-sheet = صفيحة { $n } (×{ $repeat }، { $parts } قطعة)
+lib-remaining = عشّق الباقي
+lib-save-new = حفظ كتعشيق جديد
 lib-ok = تمام
 lib-name = الاسم
 lib-mode-replace = بحث واستبدال
@@ -112,8 +123,15 @@ lib-prefix = بادئة
 lib-suffix = لاحقة
 lib-pattern-hint = النمط: {"{"}name{"}"} {"{"}code{"}"} {"{"}category{"}"} {"{"}w{"}"} {"{"}h{"}"} {"{"}n{"}"}
 lib-empty-name = الاسم ما بصير يكون فاضي.
-lib-confirm-delete-category = نحذف التصنيف؟ { $parts } قطعة و{ $subs } تصنيفات فرعية بتطلع مستوى لفوق. ولا قطعة بتنحذف.
-lib-confirm-delete-parts = نحذف { $n } قطعة نهائياً؟ القطع المستخدمة بشغلة أو تصفيطة بتضل.
+lib-confirm-delete-category = 
+    نحذف التصنيف؟ { $parts } قطعة و{ $subs } تصنيفات فرعية بتطلع مستوى لفوق. ولا قطعة بتنحذف.
+lib-confirm-delete-parts = 
+    نحذف { $n ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $n } قطع
+       *[other] { $n } قطعة
+    } نهائياً؟ القطع المستخدمة بشغلة أو تعشيق بتضل.
 lib-confirm-restore = نستبدل المكتبة بالملف { $file }؟ المكتبة الحالية بتنحفظ كنسخة احتياطية.
 lib-quick-title = إضافة سريعة للشغلة
 lib-quick-hint = الاسم أو الرمز، مثلاً: زاوية x20
@@ -131,25 +149,73 @@ lib-added-to-job =
        *[other] انضافت { $n } قطعة للشغلة
     }
 lib-saved = انحفظت (النسخة { $v })
-lib-saved-parts = انضافت { $n } قطعة للمكتبة
-lib-already-there = { $n } قطع موجودة أصلاً بالمكتبة
-lib-nothing-to-save = صفّط الشغلة أول، بعدين احفظ.
-lib-nest-first = الشغلة تغيّرت. صفّطها من جديد بعدين احفظ.
-lib-newer-revision = { $n } قطع إلها رسمة أحدث بالمكتبة، وهاي التصفيطة ضلت على القديمة.
-lib-nothing-left = كل الألواح انقصت، ما ضل إشي.
-lib-code-taken = انحفظت. في { $n } قطع تانية بنفس الرمز.
-lib-renamed = تغيّر اسم { $n } قطع
+lib-saved-parts = 
+    انضافت { $n ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $n } قطع
+       *[other] { $n } قطعة
+    } للمكتبة
+lib-already-there = 
+    { $n ->
+        [one] قطعة وحدة موجودة أصلاً
+        [two] قطعتين موجودين أصلاً
+        [few] { $n } قطع موجودة أصلاً
+       *[other] { $n } قطعة موجودة أصلاً
+    } بالمكتبة
+lib-nothing-to-save = عشّق الشغلة أول، بعدين احفظ.
+lib-nest-first = الشغلة تغيّرت. عشّقها من جديد بعدين احفظ.
+lib-newer-revision = 
+    { $n ->
+        [one] في قطعة وحدة إلها رسمة أحدث
+        [two] في قطعتين إلهم رسمة أحدث
+        [few] في { $n } قطع إلها رسمة أحدث
+       *[other] في { $n } قطعة إلها رسمة أحدث
+    } بالمكتبة، وهذا التعشيق ضل على القديمة.
+lib-nothing-left = كل الصفائح انقصت، ما ضل إشي.
+lib-code-taken = 
+    انحفظت. { $n ->
+        [one] في قطعة تانية
+        [two] في قطعتين تانيتين
+        [few] في { $n } قطع تانية
+       *[other] في { $n } قطعة تانية
+    } بنفس الرمز.
+lib-renamed = 
+    تغيّر اسم { $n ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $n } قطع
+       *[other] { $n } قطعة
+    }
 lib-new-revision = انحفظت كنسخة { $n }
 lib-replace-one = الملف لازم يكون فيه قطعة وحدة بالزبط (فيه { $n }).
-lib-exported-parts = تصدّرت { $n } قطع
+lib-exported-parts = 
+    تصدّرت { $n ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $n } قطع
+       *[other] { $n } قطعة
+    }
 lib-backup-done = انعملت النسخة الاحتياطية
 lib-restored = رجعت المكتبة
 lib-package-written = انكتبت الحزمة ({ $n } عناصر)
 lib-package-read = انستوردت الحزمة ({ $n } عناصر جديدة)
 lib-settings-written = تصدّرت الإعدادات
 lib-settings-read = انستوردت الإعدادات
-lib-deleted = انحذفت { $n } قطع
-lib-kept-used = ضلت { $n } قطع لأنها مستخدمة بشغلات أو تصفيطات
+lib-deleted = 
+    انحذفت { $n ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $n } قطع
+       *[other] { $n } قطعة
+    }
+lib-kept-used = 
+    ضلت { $n ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $n } قطع
+       *[other] { $n } قطعة
+    } لأنها مستخدمة بشغلات أو تعشيقات
 lib-history = سجل الرسمة
 lib-history-line = النسخة { $n } · { $date } · { $size }
 lib-use-this = رجّع هاي
@@ -158,8 +224,19 @@ lib-may-mirror = مسموح تنعكس
 lib-send = علّمها انبعتت
 lib-unsend = رجّعها مسودة
 lib-versions = النسخ المحفوظة
-lib-version-line = نسخة { $n } · { $date } · ألواح: { $sheets }
+lib-version-line = نسخة { $n } · { $date } · صفائح: { $sheets }
 lib-old-version = هاي نسخة قديمة. الحفظ بيخليها الأحدث.
 lib-update = استعمل أحدث الرسمات وافحص من جديد
-lib-place = حطها على اللوح
-lib-place-hint = اكبس على اللوح لتحط القطعة. Esc بيوقف.
+lib-place = حطها على الصفيحة
+lib-place-hint = اكبس على الصفيحة لتحط القطعة. Esc بيوقف.
+lib-add-nest-parts = أضف قطعه للشغلة المفتوحة
+lib-added-to-job =
+    { $n ->
+        [one] انضافت حبة وحدة للشغلة
+        [two] انضافت حبتين للشغلة
+        [few] انضافت { $n } حبات للشغلة
+       *[other] انضافت { $n } حبة للشغلة
+    }
+lib-use-nest = تعشيق: { $name }
+lib-use-job = شغلة: { $name }
+lib-move-to = انقل لتصنيف…

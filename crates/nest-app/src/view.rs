@@ -1,13 +1,15 @@
 //! The main window (PLAN §11.1): toolbar, quick bar, parts panel, canvas with sheet strip, result panel,
 //! status bar, toasts and dialogs.
 
-use crate::app::{App, CanvasMode, Field, Message, Modal, Tab, ToastKind};
+use crate::app::{App, CanvasMode, Field, Message, Modal, SideTab, Tab, ToastKind};
 use crate::dialogs;
+use crate::filler_ui::FillerMsg;
 use crate::icons;
 use crate::sheet_canvas::{CanvasLabels, Display, SheetCanvas, Thumb};
+use crate::shortcuts::Action;
 use crate::theme::{self, Btn};
 use crate::widgets::{
-    Ctx, body, field, icon, icon_button, metric, mini_button, muted, num_input, pill, section,
+    Ctx, body, field, icon, icon_button, ltr, metric, mini_button, muted, num_input, pill, section,
     segmented, strong, tip, tool_button,
 };
 use iced::widget::{
@@ -19,6 +21,7 @@ use nest_core::library::{Quality, SheetSize, fmt_num};
 use nest_core::project::GrainChoice;
 use nest_core::settings::{ColorBy, ObjectiveChoice, Rotation, UiMode};
 use nest_core::units::Units;
+use nest_engine::validate::ViolationKind;
 
 /// A pick-list entry with a translated label.
 #[derive(Clone, Debug, PartialEq)]
@@ -63,6 +66,47 @@ pub fn styled_pick<'a, T: Clone + PartialEq + std::fmt::Display + 'a>(
         .menu_style(theme::menu(c.t))
 }
 
+/// The problem found by the exact check, in words.
+fn violation_key(k: ViolationKind) -> &'static str {
+    match k {
+        ViolationKind::OutsideSheet => "violation-outside-sheet",
+        ViolationKind::EdgeMargin => "violation-edge-margin",
+        ViolationKind::ForbiddenZone => "violation-forbidden-zone",
+        ViolationKind::ZoneMargin => "violation-zone-margin",
+        ViolationKind::Overlap => "violation-overlap",
+        ViolationKind::Spacing => "violation-spacing",
+        ViolationKind::GuestNotInHole => "violation-guest-not-in-hole",
+        ViolationKind::BadPlacement => "violation-bad-placement",
+    }
+}
+
+/// Window width (px) from which the less used toolbar buttons show their names.
+const TOOLBAR_LABELS_FROM: f32 = 1320.0;
+/// Width of the draggable strip beside a side panel.
+const HANDLE_WIDTH: f32 = 7.0;
+
+/// The strip between a side panel and the canvas; dragging it sets the panel's width.
+fn resize_handle<'a>(c: Ctx<'a>, left: bool) -> Element<'a, Message> {
+    let t = c.t;
+    mouse_area(
+        container(
+            container(Space::new())
+                .width(1)
+                .height(Length::Fill)
+                .style(move |_| container::Style {
+                    background: Some(iced::Background::Color(t.border)),
+                    ..container::Style::default()
+                }),
+        )
+        .center_x(HANDLE_WIDTH)
+        .height(Length::Fill)
+        .style(theme::app_bg(t)),
+    )
+    .on_press(Message::ResizeStart(left))
+    .interaction(iced::mouse::Interaction::ResizingHorizontally)
+    .into()
+}
+
 impl App {
     pub fn ctx(&self) -> Ctx<'_> {
         Ctx {
@@ -72,6 +116,7 @@ impl App {
             tooltips: self.settings.general.tooltips,
             units: self.settings.general.units,
             decimals: self.settings.general.decimals,
+            keys: &self.settings.shortcuts,
         }
     }
 
@@ -90,9 +135,11 @@ impl App {
                     .height(Length::Fill)
                     .style(theme::panel(t)),
             );
+            middle = middle.push(resize_handle(c, true));
         }
         middle = middle.push(self.center(c));
         if self.settings.layout.properties_panel {
+            middle = middle.push(resize_handle(c, false));
             middle = middle.push(
                 container(self.result_panel(c))
                     .width(self.settings.layout.properties_width)
@@ -155,10 +202,10 @@ impl App {
         let running = self.run.is_some();
         let has_items = !self.doc.job.items.is_empty();
         let logo = row![
-            container(icon(icons::LAYERS, 16.0, t.accent_text))
-                .padding(6)
-                .style(theme::badge(t.accent, t.accent_text)),
-            strong("Nest", theme::FONT_XL),
+            iced::widget::image(crate::icon::logo())
+                .width(28)
+                .height(28),
+            strong("Nester", theme::FONT_XL), // i18n-ok: product name
         ]
         .spacing(theme::S2)
         .align_y(Alignment::Center);
@@ -178,7 +225,7 @@ impl App {
                 c.tr("tb-nest"),
                 has_items.then_some(Message::Nest),
                 Btn::Primary,
-                c.tr("tip-nest"),
+                c.hint("tip-nest", Action::Nest),
             )
         };
         let can_export = self.result.as_ref().is_some_and(|r| r.finished) && !running;
@@ -193,36 +240,37 @@ impl App {
                 c.tr("tb-import"),
                 Some(Message::PickFiles),
                 Btn::Secondary,
-                c.tr("tip-import")
+                c.hint("tip-import", Action::Import)
             ),
             icon_button(
                 c,
                 icons::FOLDER_OPEN,
                 Some(Message::PickFolder),
-                c.tr("tip-import-folder")
+                c.hint("tip-import-folder", Action::ImportFolder)
             ),
-            icon_button(
+            self.toolbar_button(
                 c,
                 icons::PACKAGE,
+                "tb-library",
                 Some(Message::Library(crate::library_ui::LibMsg::Open(
                     crate::library_ui::LibTab::Parts
                 ))),
-                c.tr("lib-tip-open")
+                c.hint("lib-tip-open", Action::QuickAdd)
             ),
-            icon_button(
+            self.toolbar_button(
                 c,
                 icons::SAVE,
+                "tb-save",
                 can_export.then_some(Message::Save),
-                c.tr("lib-tip-save")
+                c.hint("lib-tip-save", Action::Save)
             ),
             Space::new().width(theme::S2),
             nest_btn,
-            tool_button(
+            self.toolbar_button(
                 c,
                 icons::SPARKLES,
-                c.tr("tb-improve"),
+                "tb-improve",
                 can_improve.then_some(Message::Improve),
-                Btn::Secondary,
                 c.tr("tip-improve")
             ),
             tool_button(
@@ -231,24 +279,36 @@ impl App {
                 c.tr("tb-export"),
                 can_export.then_some(Message::Open(Modal::Export)),
                 Btn::Secondary,
-                c.tr("tip-export")
+                c.hint("tip-export", Action::Export)
             ),
             Space::new().width(theme::S2),
             icon_button(
                 c,
                 icons::UNDO_2,
                 self.can_undo().then_some(Message::Undo),
-                c.tr("tip-undo")
+                c.hint("tip-undo", Action::Undo)
             ),
             icon_button(
                 c,
                 icons::REDO_2,
                 self.can_redo().then_some(Message::Redo),
-                c.tr("tip-redo")
+                c.hint("tip-redo", Action::Redo)
             ),
         ]
         .spacing(theme::S1)
         .align_y(Alignment::Center);
+        // gap filling has its own button while the feature is on
+        let left = if self.settings.features.filler {
+            left.push(self.toolbar_button(
+                c,
+                icons::GRID_3X3,
+                "tb-fill",
+                self.can_fill().then_some(Message::Filler(FillerMsg::Fill)),
+                c.tr("tip-fill"),
+            ))
+        } else {
+            left
+        };
         let mode = segmented(
             c,
             &[
@@ -290,7 +350,7 @@ impl App {
                 c,
                 icons::KEYBOARD,
                 Some(Message::Open(Modal::Shortcuts)),
-                c.tr("tip-shortcuts")
+                c.hint("tip-shortcuts", Action::Help)
             ),
             icon_button(
                 c,
@@ -302,7 +362,7 @@ impl App {
                 c,
                 icons::SETTINGS,
                 Some(Message::Open(Modal::Settings(Tab::General))),
-                c.tr("tip-settings")
+                c.hint("tip-settings", Action::Settings)
             ),
         ]
         .spacing(theme::S1)
@@ -312,6 +372,22 @@ impl App {
             .width(Length::Fill)
             .style(theme::bar(t))
             .into()
+    }
+
+    /// A toolbar button with its label; only the icon when the window is narrow.
+    fn toolbar_button<'a>(
+        &self,
+        c: Ctx<'a>,
+        ic: char,
+        key: &str,
+        msg: Option<Message>,
+        help: String,
+    ) -> Element<'a, Message> {
+        if self.settings.layout.window.0 < TOOLBAR_LABELS_FROM {
+            icon_button(c, ic, msg, help)
+        } else {
+            tool_button(c, ic, c.tr(key), msg, Btn::Secondary, help)
+        }
     }
 
     fn quick_bar<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
@@ -530,18 +606,17 @@ impl App {
             };
             r = r.push(field(c, c.tr("qb-options"), toggles));
         }
-        container(scrollable(r).direction(scrollable::Direction::Horizontal(
-            scrollable::Scrollbar::new().width(4).scroller_width(4),
-        )))
-        .padding(Padding {
-            top: 6.0,
-            bottom: 10.0,
-            left: 12.0,
-            right: 12.0,
-        })
-        .width(Length::Fill)
-        .style(theme::bar(t))
-        .into()
+        // wraps onto a second line rather than hiding choices off to the side
+        container(r.wrap().vertical_spacing(theme::S2))
+            .padding(Padding {
+                top: 6.0,
+                bottom: 8.0,
+                left: 12.0,
+                right: 12.0,
+            })
+            .width(Length::Fill)
+            .style(theme::bar(t))
+            .into()
     }
 
     /// A quick-bar run setting: when the job differs from the App default, the label says so and a
@@ -610,7 +685,7 @@ impl App {
                 c,
                 icons::FILE_PLUS,
                 Some(Message::PickFiles),
-                c.tr("tip-import")
+                c.hint("tip-import", Action::Import)
             ),
             icon_button(
                 c,
@@ -672,6 +747,11 @@ impl App {
             }
             list = list.push(self.item_row(c, idx, it));
         }
+        // room for the scrollbar beside the quantity buttons
+        let list = list.padding(Padding {
+            right: theme::S3,
+            ..Padding::ZERO
+        });
         col.push(scrollable(list).height(Length::Fill)).into()
     }
 
@@ -761,18 +841,20 @@ impl App {
         ]
         .spacing(2)
         .align_y(Alignment::Center);
-        let name_color = if it.skip { t.faint } else { t.text };
+        let name_color = if it.skip { t.muted } else { t.text };
         let top = row![
             thumb,
             column![
                 row![
                     text(format!("{}.", idx + 1))
                         .size(theme::FONT_S)
-                        .color(t.faint),
+                        .color(t.muted),
                     text(&it.name)
                         .size(theme::FONT_M)
                         .font(theme::INTER_SEMIBOLD)
-                        .color(name_color),
+                        .color(name_color)
+                        .width(Length::Fill)
+                        .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
                 ]
                 .spacing(4),
                 row![muted(c, info).width(Length::Fill), placed_badge]
@@ -842,33 +924,30 @@ impl App {
                     .padding([5, 8])
                     .style(theme::input(t))
             ),
-            row![
-                field(
-                    c,
-                    c.tr("item-rotation"),
-                    pick_list(rots, cur_rot.clone(), move |r: Choice<Option<Rotation>>| {
-                        Message::ItemRotation(uid, r.0)
-                    })
-                    .text_size(theme::FONT_S)
-                    .padding([4, 8])
-                    .style(theme::pick(t, cur_rot.as_ref()))
-                    .menu_style(theme::menu(t))
-                    .width(Length::Fill)
-                ),
-                field(
-                    c,
-                    c.tr("item-material"),
-                    pick_list(mats, cur_mat.clone(), move |m: Choice<Option<String>>| {
-                        Message::ItemMaterial(uid, m.0)
-                    })
-                    .text_size(theme::FONT_S)
-                    .padding([4, 8])
-                    .style(theme::pick(t, cur_mat.as_ref()))
-                    .menu_style(theme::menu(t))
-                    .width(Length::Fill)
-                ),
-            ]
-            .spacing(theme::S2),
+            field(
+                c,
+                c.tr("item-rotation"),
+                pick_list(rots, cur_rot.clone(), move |r: Choice<Option<Rotation>>| {
+                    Message::ItemRotation(uid, r.0)
+                })
+                .text_size(theme::FONT_S)
+                .padding([4, 8])
+                .style(theme::pick(t, cur_rot.as_ref()))
+                .menu_style(theme::menu(t))
+                .width(Length::Fill)
+            ),
+            field(
+                c,
+                c.tr("item-material"),
+                pick_list(mats, cur_mat.clone(), move |m: Choice<Option<String>>| {
+                    Message::ItemMaterial(uid, m.0)
+                })
+                .text_size(theme::FONT_S)
+                .padding([4, 8])
+                .style(theme::pick(t, cur_mat.as_ref()))
+                .menu_style(theme::menu(t))
+                .width(Length::Fill)
+            ),
         ]
         .spacing(theme::S2);
         let mut second = row![].spacing(theme::S2).align_y(Alignment::End);
@@ -911,8 +990,20 @@ impl App {
                 .menu_style(theme::menu(t)),
             ));
         }
+        second = second.push(Space::new().width(Length::Fill));
+        if let Some(part) = &it.part {
+            second = second.push(mini_button(
+                c,
+                icons::PACKAGE,
+                Message::Library(crate::library_ui::LibMsg::Reveal(
+                    part.part_id.clone(),
+                    it.name.clone(),
+                )),
+                t.muted,
+                c.tr("tip-show-in-library"),
+            ));
+        }
         second = second
-            .push(Space::new().width(Length::Fill))
             .push(tool_button(
                 c,
                 if it.skip { icons::EYE } else { icons::EYE_OFF },
@@ -941,18 +1032,22 @@ impl App {
             ));
         grid = grid.push(second);
         let m = &it.metrics;
-        grid = grid.push(muted(
-            c,
-            c.i.ta(
-                "item-facts",
-                &[
-                    ("area", c.len_area(m.net_area).into()),
-                    ("cut", c.len(m.cut_length).into()),
-                    ("pierces", m.pierces.into()),
-                    ("file", it.source.clone().into()),
-                ],
-            ),
-        ));
+        grid = grid.push(
+            muted(
+                c,
+                c.i.ta(
+                    "item-facts",
+                    &[
+                        ("area", c.len_area(m.net_area).into()),
+                        ("cut", c.len(m.cut_length).into()),
+                        ("pierces", m.pierces.into()),
+                        ("file", it.source.clone().into()),
+                    ],
+                ),
+            )
+            .width(Length::Fill)
+            .wrapping(iced::widget::text::Wrapping::WordOrGlyph),
+        );
         container(grid)
             .padding(Padding {
                 top: 4.0,
@@ -975,9 +1070,6 @@ impl App {
             unit: c.tr("unit-now"),
             units: c.units,
             decimals: c.decimals,
-            angle: c.tr("cv-angle"),
-            mirrored: c.tr("cv-mirrored"),
-            size: c.tr("cv-size"),
         };
         let names = self.canvas_names();
         let cv = canvas(SheetCanvas {
@@ -993,6 +1085,7 @@ impl App {
                 show_origin: self.settings.view.show_machine_origin,
                 show_margins: self.settings.view.show_margins,
                 show_halo: self.settings.view.show_spacing_halo,
+                show_dead_zones: self.settings.view.show_dead_zones,
                 mono: self.settings.view.color_by == ColorBy::Mono,
                 status: self.settings.view.color_by == ColorBy::Status,
                 quality: self.settings.view.render_quality,
@@ -1035,14 +1128,19 @@ impl App {
                     c,
                     icons::ZOOM_OUT,
                     Some(Message::ZoomBy(0.8)),
-                    c.tr("tip-zoom-out")
+                    c.hint("tip-zoom-out", Action::ZoomOut)
                 ),
-                icon_button(c, icons::MAXIMIZE, Some(Message::FitAll), c.tr("tip-fit")),
+                icon_button(
+                    c,
+                    icons::MAXIMIZE,
+                    Some(Message::FitAll),
+                    c.hint("tip-fit", Action::Fit)
+                ),
                 icon_button(
                     c,
                     icons::ZOOM_IN,
                     Some(Message::ZoomBy(1.25)),
-                    c.tr("tip-zoom-in")
+                    c.hint("tip-zoom-in", Action::ZoomIn)
                 ),
             ]
             .spacing(2),
@@ -1075,6 +1173,9 @@ impl App {
             .spacing(theme::S2)
             .width(Length::Fill)
             .height(Length::Fill);
+        if let Some(card) = self.hover_card(c) {
+            overlay = overlay.push(card);
+        }
         overlay = overlay.push(Space::new().height(Length::Fill));
         if self.canvas_mode == CanvasMode::Sheets && !self.scene.sheets.is_empty() {
             overlay = overlay.push(self.sheet_strip(c));
@@ -1103,6 +1204,56 @@ impl App {
             );
         }
         layers.width(Length::Fill).height(Length::Fill).into()
+    }
+
+    /// Name, size and angle of the part under the pointer. A widget above the canvas, because text
+    /// drawn by the canvas itself (part numbers) would show through a card drawn there.
+    fn hover_card<'a>(&'a self, c: Ctx<'a>) -> Option<Element<'a, Message>> {
+        let t = c.t;
+        let part = self.scene.parts.get(self.hover_part?)?;
+        let g = self.canvas_geo().get(part.item)?;
+        let name = self
+            .canvas_names()
+            .into_iter()
+            .nth(part.item)
+            .unwrap_or_default();
+        let mut col = column![
+            text(format!("#{}  {name}", part.item + 1))
+                .size(theme::FONT_M)
+                .font(theme::INTER_SEMIBOLD),
+            muted(
+                c,
+                format!(
+                    "{} {} {}",
+                    c.tr("cv-size"),
+                    c.size(g.bbox.width(), g.bbox.height()),
+                    c.tr("unit-now")
+                )
+            ),
+        ]
+        .spacing(2);
+        if part.sheet.is_some() {
+            let mirrored = if part.mirrored {
+                format!("  ·  {}", c.tr("cv-mirrored"))
+            } else {
+                String::new()
+            };
+            col = col.push(muted(
+                c,
+                format!(
+                    "{} {}{mirrored}",
+                    c.tr("cv-angle"),
+                    ltr(&format!("{:.1}°", part.angle))
+                ),
+            ));
+        }
+        Some(
+            container(col)
+                .padding([8, 10])
+                .max_width(320)
+                .style(theme::card(t))
+                .into(),
+        )
     }
 
     fn sheet_strip<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
@@ -1143,8 +1294,8 @@ impl App {
                         },
                     }),
                 text(format!(
-                    "{:.1} %  ·  {}",
-                    util * 100.0,
+                    "{}  ·  {}",
+                    ltr(&format!("{:.1} %", util * 100.0)),
                     c.i.ta("n-parts", &[("n", sh.parts.into())])
                 ))
                 .size(theme::FONT_XS)
@@ -1156,7 +1307,7 @@ impl App {
                 content = content.push(
                     text(sh.material.clone())
                         .size(theme::FONT_XS)
-                        .color(t.faint),
+                        .color(t.muted),
                 );
             }
             r = r.push(
@@ -1191,7 +1342,7 @@ impl App {
                     c.tr("empty-files"),
                     Some(Message::PickFiles),
                     Btn::Primary,
-                    c.tr("tip-import")
+                    c.hint("tip-import", Action::Import)
                 ),
                 tool_button(
                     c,
@@ -1199,7 +1350,30 @@ impl App {
                     c.tr("empty-folder"),
                     Some(Message::PickFolder),
                     Btn::Secondary,
-                    c.tr("tip-import-folder")
+                    c.hint("tip-import-folder", Action::ImportFolder)
+                ),
+            ]
+            .spacing(theme::S2),
+            row![
+                tool_button(
+                    c,
+                    icons::PACKAGE,
+                    c.tr("empty-library"),
+                    Some(Message::Library(crate::library_ui::LibMsg::Open(
+                        crate::library_ui::LibTab::Parts
+                    ))),
+                    Btn::Ghost,
+                    c.hint("lib-tip-open", Action::QuickAdd)
+                ),
+                tool_button(
+                    c,
+                    icons::LAYERS,
+                    c.tr("empty-nests"),
+                    Some(Message::Library(crate::library_ui::LibMsg::Open(
+                        crate::library_ui::LibTab::Nests
+                    ))),
+                    Btn::Ghost,
+                    String::new()
                 ),
             ]
             .spacing(theme::S2),
@@ -1243,9 +1417,27 @@ impl App {
 
     fn result_panel<'a>(&'a self, c: Ctx<'a>) -> Element<'a, Message> {
         let t = c.t;
-        let mut col = column![].spacing(theme::S2).padding(theme::S3);
-        if let Some(panel) = self.edit_panel(c) {
-            col = col.push(panel);
+        let mut col = column![].spacing(theme::S2).padding(Padding {
+            top: theme::S3,
+            bottom: theme::S3,
+            left: theme::S3,
+            // room for the scrollbar
+            right: theme::S4,
+        });
+        if self.editable() {
+            col = col.push(segmented(
+                c,
+                &[
+                    (SideTab::Result, c.tr("rp-result")),
+                    (SideTab::Edit, c.tr("ed-title")),
+                ],
+                self.side_tab,
+                Message::SideTab,
+            ));
+            if self.side_tab == SideTab::Edit {
+                col = col.push(self.edit_panel(c));
+                return scrollable(col).height(Length::Fill).into();
+            }
         }
         // job summary
         let mat = self.settings.material(&self.doc.job.material);
@@ -1355,7 +1547,7 @@ impl App {
                                     text(sum.sheets.to_string())
                                         .size(theme::FONT_XXL)
                                         .font(theme::INTER_SEMIBOLD),
-                                    muted(c, c.tr("rp-sheets")),
+                                    muted(c, c.i.ta("rp-sheets", &[("n", sum.sheets.into())])),
                                 ]
                                 .align_x(Alignment::End),
                             ]
@@ -1384,33 +1576,25 @@ impl App {
                     metric(
                         c,
                         match c.units {
-                            Units::Mm => format!("{:.1} m", stats.0 / 1000.0),
-                            Units::Inch => format!("{:.1} ft", stats.0 / 304.8),
+                            Units::Mm => format!("{:.1} {}", stats.0 / 1000.0, c.tr("unit-m")),
+                            Units::Inch => format!("{:.1} {}", stats.0 / 304.8, c.tr("unit-ft")),
                         },
                         c.tr("rp-cut")
                     ),
                     metric(c, stats.2.to_string(), c.tr("rp-pierces")),
                 ]);
                 col = col.push(row![
-                    metric(c, format!("{:.0} kg", r.weight), c.tr("rp-weight")),
+                    metric(
+                        c,
+                        format!("{:.0} {}", r.weight, c.tr("unit-kg")),
+                        c.tr("rp-weight")
+                    ),
                     metric(
                         c,
                         format!("{} {}", c.len(stats.1), c.tr("unit-now")),
                         c.tr("rp-last-length")
                     ),
                 ]);
-                col = col.push(muted(
-                    c,
-                    c.i.ta(
-                        "rp-run-line",
-                        &[
-                            ("t", format!("{:.1}", r.seconds).into()),
-                            ("it", r.iterations.into()),
-                            ("seed", r.solution.seed.to_string().into()),
-                        ],
-                    ),
-                ));
-                col = col.push(self.filler_panel(c));
                 // validation
                 col = col.push(section(c, c.tr("rp-validation")));
                 let v: Element<'_, Message> = match (r.finished, r.valid()) {
@@ -1442,8 +1626,12 @@ impl App {
                                 for (k, v) in rep.errors.iter().enumerate().take(8) {
                                     e = e.push(
                                         button(
-                                            text(format!("S{} · {:?}", flat + v.sheet + 1, v.kind))
-                                                .size(theme::FONT_S),
+                                            text(format!(
+                                                "S{} · {}",
+                                                flat + v.sheet + 1,
+                                                c.tr(violation_key(v.kind))
+                                            ))
+                                            .size(theme::FONT_S),
                                         )
                                         .style(theme::button(t, Btn::Ghost))
                                         .on_press(Message::ShowProblem(flat + v.sheet, k)),
@@ -1459,6 +1647,7 @@ impl App {
                     }
                 };
                 col = col.push(v);
+                col = col.push(self.filler_panel(c));
                 // unplaced
                 let unplaced: Vec<_> = r
                     .solution
@@ -1508,9 +1697,9 @@ impl App {
                     col = col.push(section(c, c.tr("rp-layouts")));
                     for (i, sh) in self.scene.sheets.iter().enumerate() {
                         let mut line = format!(
-                            "S{}  ·  {:.1} %  ·  {}",
+                            "S{}  ·  {}  ·  {}",
                             i + 1,
-                            sh.utilization * 100.0,
+                            ltr(&format!("{:.1} %", sh.utilization * 100.0)),
                             c.i.ta("n-parts", &[("n", sh.parts.into())])
                         );
                         if sh.repeat > 1 {
@@ -1535,6 +1724,26 @@ impl App {
                         );
                         col = col.push(self.filler_sheet_actions(c, i));
                     }
+                }
+                col = col.push(muted(
+                    c,
+                    c.i.ta(
+                        "rp-run-line",
+                        &[
+                            ("t", format!("{:.1}", r.seconds).into()),
+                            ("it", r.iterations.into()),
+                        ],
+                    ),
+                ));
+                // the seed only matters to someone who wants to repeat a run exactly
+                if c.advanced {
+                    col = col.push(muted(
+                        c,
+                        c.i.ta(
+                            "rp-seed-line",
+                            &[("seed", r.solution.seed.to_string().into())],
+                        ),
+                    ));
                 }
             }
         }
@@ -1593,14 +1802,14 @@ impl App {
                     .color(t.muted),
             );
             right = right.push(
-                text(format!("{:.1} %", s.utilization_net * 100.0))
+                text(ltr(&format!("{:.1} %", s.utilization_net * 100.0)))
                     .size(theme::FONT_S)
                     .color(t.muted),
             );
             let (ic, col, label) = match r.valid() {
                 Some(true) => (icons::SHIELD_CHECK, t.success, c.tr("status-valid")),
                 Some(false) => (icons::CIRCLE_X, t.danger, c.tr("status-invalid")),
-                None => (icons::CLOCK, t.faint, c.tr("status-unchecked")),
+                None => (icons::CLOCK, t.muted, c.tr("status-unchecked")),
             };
             right = right.push(
                 row![
@@ -1626,7 +1835,7 @@ impl App {
         right = right.push(
             text(format!("v{}", nest_core::VERSION))
                 .size(theme::FONT_XS)
-                .color(t.faint),
+                .color(t.muted),
         );
         container(row![left, Space::new().width(Length::Fill), right].align_y(Alignment::Center))
             .padding([2, 12])
@@ -1675,12 +1884,12 @@ impl App {
             );
         }
         container(col)
-            .width(Length::Fill)
             .align_right(Length::Fill)
+            .align_bottom(Length::Fill)
             .padding(Padding {
-                top: 110.0,
+                top: 0.0,
                 right: 16.0,
-                bottom: 0.0,
+                bottom: 44.0,
                 left: 0.0,
             })
             .into()

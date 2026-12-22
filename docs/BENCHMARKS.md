@@ -118,7 +118,7 @@ Notes:
 
 ## 2026-12-22 — T7.1 performance pass (release, cloud container, Xeon 2.1 GHz)
 
-Base `04279b4` against the performance changes (ADR-120), same machine.
+Base `04279b4` against the performance changes (ADR-121), same machine.
 
 **Same layouts:** the 16 instances of the full suite give the same sheets, lengths and utilization, and
 three `nest-cli nest` runs with iteration limits write byte-identical DXFs. Full suite 30.9 s → 21.2 s

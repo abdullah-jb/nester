@@ -8,11 +8,14 @@ use crate::app::{App, CanvasMode, Message, RunCtx, ToastKind};
 use crate::importer::{Dest, ImportFile, ImportSession, Match};
 use crate::persist;
 use crate::scene::ItemGeo;
+use crate::shortcuts::Action;
 use iced::Task;
-use iced::keyboard::{self, Key, key::Named};
+use iced::keyboard::{Key, key::Named};
 use nest_core::commands::{Command, ItemEdit};
 use nest_core::library_ops::PartDefaults;
-use nest_core::library_ops::{JobAdd, RenameInput, RenameRule, add_to_job, parse_quick_add};
+use nest_core::library_ops::{
+    JobAdd, RenameInput, RenameRule, add_job_items, add_to_job, parse_quick_add,
+};
 use nest_core::model::{Category, Id, ItemRef, LibraryPart, NestStatus, PartRevision, SheetStatus};
 use nest_core::project::GrainChoice;
 use nest_core::project::{Job, JobItem};
@@ -150,6 +153,8 @@ pub enum Reply {
     Quick(u64, PartPage),
     ForJob(Vec<Fetched>),
     Opened(Box<OpenedNest>, u32),
+    /// The job of a saved nest, to be added to the open one.
+    NestParts(Box<Job>),
     Remaining(Box<Snapshot>),
     Saved(Saved, String),
     /// A change finished: the toast text key with a number, if any.
@@ -161,6 +166,8 @@ pub enum Reply {
 #[derive(Debug, Clone)]
 pub enum LibMsg {
     Open(LibTab),
+    /// Open the library on one part (its id and the name to search for).
+    Reveal(Id, String),
     Close,
     Search(String),
     View(PartView),
@@ -221,6 +228,8 @@ pub enum LibMsg {
     NestArchived(bool),
     NestStatus(Option<NestStatus>),
     OpenNest(Id),
+    /// Copy the parts and quantities of a saved nest into the open job.
+    AddNestParts(Id),
     RepeatText(String),
     SelectNest(Id),
     DuplicateNest(Id),
@@ -279,6 +288,8 @@ pub struct LibraryState {
     pub tags: Vec<(String, usize)>,
     pub shapes: HashMap<(Id, u32), Arc<ItemGeo>>,
     pub selected: BTreeSet<Id>,
+    /// A part to show details for once the page arrives.
+    reveal: Option<Id>,
     anchor: Option<Id>,
     pub rename: Option<(RenameTarget, String)>,
     pub code: String,
@@ -770,6 +781,9 @@ impl App {
                 self.lib.tags = b.tags;
                 let shown: BTreeSet<&Id> = self.lib.page.rows.iter().map(|r| &r.part.id).collect();
                 self.lib.selected.retain(|i| shown.contains(i));
+                if self.lib.reveal.take().is_some() {
+                    self.selection_changed();
+                }
             }
             Reply::Nests(rows) => self.lib.nests = rows,
             Reply::Details(d) => self.lib.usage = Some(*d),
@@ -828,6 +842,14 @@ impl App {
                 }
             }
             Reply::Opened(o, repeat) => self.show_nest(*o, repeat),
+            Reply::NestParts(from) => {
+                let mut after = self.doc.job.clone();
+                add_job_items(&mut after, &from);
+                let pieces = from.pieces();
+                self.apply_job_additions(&after);
+                let m = self.i18n.ta("lib-added-to-job", &[("n", pieces.into())]);
+                self.toast(ToastKind::Success, m, None);
+            }
             Reply::Remaining(s) => {
                 self.lib.open = false;
                 self.lib.open_nest = None;
@@ -892,6 +914,15 @@ impl App {
                 self.lib.dialog = None;
                 self.lib.quick = None;
                 self.refresh_library();
+            }
+            L::Reveal(id, name) => {
+                self.lib.view = PartView::All;
+                self.lib.category = None;
+                self.lib.tag = None;
+                self.lib.text = name;
+                self.lib.selected = BTreeSet::from([id.clone()]);
+                self.lib.reveal = Some(id);
+                return self.library_update(L::Open(LibTab::Parts));
             }
             L::Close if self.lib.quick.is_some() => self.lib.quick = None,
             L::Close => {
@@ -1282,6 +1313,13 @@ impl App {
                 self.lib.repeat.clear();
                 self.request_versions();
             }
+            L::AddNestParts(id) => {
+                self.request(move |s| {
+                    Ok(Reply::NestParts(Box::new(
+                        s.open_nest(&id, None)?.snapshot.job,
+                    )))
+                });
+            }
             L::RepeatText(s) => self.lib.repeat = s,
             L::OpenNest(id) => {
                 let repeat = self
@@ -1583,9 +1621,8 @@ impl App {
     }
 
     /// Keys of the library; `None` when the key is not for it.
-    pub(crate) fn library_key(&self, key: &Key, mods: keyboard::Modifiers) -> Option<Message> {
+    pub(crate) fn library_key(&self, key: &Key, action: Option<Action>) -> Option<Message> {
         use LibMsg as L;
-        let ctrl = mods.command();
         if self.import.is_some() {
             return None;
         }
@@ -1601,13 +1638,11 @@ impl App {
                 _ => return None,
             }
         } else {
-            match key.as_ref() {
-                Key::Character(c) if ctrl && c.eq_ignore_ascii_case("l") => L::Quick,
-                Key::Character(c) if ctrl && c.eq_ignore_ascii_case("s") => {
-                    return Some(Message::Save);
-                }
+            match action {
+                Some(Action::QuickAdd) => L::Quick,
+                Some(Action::Save) => return Some(Message::Save),
                 _ if !self.lib.open => return None,
-                Key::Named(Named::Escape) => {
+                _ if matches!(key, Key::Named(Named::Escape)) => {
                     if self.lib.rename.is_some() {
                         L::RenameCancel
                     } else if self.lib.dialog.is_some() {
@@ -1616,12 +1651,12 @@ impl App {
                         L::Close
                     }
                 }
-                Key::Named(Named::F2) => {
+                Some(Action::Rename) => {
                     let r = self.single_part()?;
                     L::Rename(RenameTarget::Part(r.part.id.clone()), r.part.name.clone())
                 }
-                Key::Named(Named::Delete) if !self.lib.selected.is_empty() => L::Archive(true),
-                Key::Character(c) if ctrl && c.eq_ignore_ascii_case("a") => L::SelectAll,
+                Some(Action::Delete) if !self.lib.selected.is_empty() => L::Archive(true),
+                Some(Action::SelectAll) => L::SelectAll,
                 _ => return None,
             }
         };

@@ -204,6 +204,35 @@ pub fn add_to_job(job: &mut Job, a: &JobAdd<'_>) -> Option<u64> {
     Some(uid)
 }
 
+/// Copies the items of `from` into `job`: "add this nest's parts to the current job" (PLAN
+/// §11.10.5). A line that asks for the same library part in the same way just grows.
+pub fn add_job_items(job: &mut Job, from: &Job) {
+    for source in &from.items {
+        let mut it = source.clone();
+        // "the job's material" must keep meaning the material the part had
+        if it.material.is_none() && from.material != job.material && !job.items.is_empty() {
+            it.material = Some(from.material.clone());
+        }
+        let same = job.items.iter_mut().find(|i| {
+            i.part.is_some()
+                && i.part == it.part
+                && i.material == it.material
+                && i.rotation == it.rotation
+                && i.grain == it.grain
+                && i.mirror == it.mirror
+                && i.priority == it.priority
+                && i.skip == it.skip
+        });
+        match same {
+            Some(same) => same.qty = same.qty.saturating_add(it.qty).min(1_000_000),
+            None => {
+                it.uid = job.next_uid();
+                job.items.push(it);
+            }
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -252,5 +281,57 @@ mod tests {
         );
         assert_eq!(parse_quick_add("x20"), ("x20".into(), None));
         assert_eq!(parse_quick_add("a x0"), ("a x0".into(), None));
+    }
+
+    #[test]
+    fn a_nests_items_join_the_job() {
+        let part = ItemRef {
+            part_id: "p1".into(),
+            rev: 1,
+        };
+        let corners = [(0.0, 0.0), (100.0, 0.0), (100.0, 50.0), (0.0, 50.0)];
+        let at = |i: usize| {
+            let (x, y) = corners[i % 4];
+            nest_geom::P2 { x, y }
+        };
+        let geometry = nest_geom::PartGeometry {
+            islands: vec![nest_geom::Island {
+                outer: nest_geom::Contour::new(
+                    (0..4)
+                        .map(|i| nest_geom::Edge::Line {
+                            a: at(i),
+                            b: at(i + 1),
+                        })
+                        .collect(),
+                ),
+                holes: vec![],
+            }],
+            ..nest_geom::PartGeometry::default()
+        };
+        let add = JobAdd {
+            part,
+            name: "plate",
+            geometry: &geometry,
+            qty: 3,
+            symmetry: 2,
+            mirror_symmetric: true,
+            defaults: PartDefaults::default(),
+        };
+        let settings = crate::settings::AppSettings::default();
+        let mut saved = Job::new(&settings);
+        saved.material = "Stainless 1 mm".into();
+        add_to_job(&mut saved, &add);
+        // into an empty job the lines stay as they were
+        let mut job = Job::new(&settings);
+        add_job_items(&mut job, &saved);
+        assert_eq!(job.items.len(), 1);
+        assert_eq!(job.items[0].material, None);
+        // into a job of another material the part keeps its own, and repeats add up
+        add_job_items(&mut job, &saved);
+        add_job_items(&mut job, &saved);
+        assert_eq!(job.items.len(), 2);
+        assert_eq!(job.items[1].material.as_deref(), Some("Stainless 1 mm"));
+        assert_eq!((job.items[0].qty, job.items[1].qty), (3, 6));
+        assert_ne!(job.items[0].uid, job.items[1].uid);
     }
 }

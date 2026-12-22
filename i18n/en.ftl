@@ -24,24 +24,28 @@ n-parts = { $n ->
 
 ## Toolbar
 tb-import = Import
+tb-library = Library
+tb-save = Save
+tb-fill = Fill gaps
+tip-fill = Fill the free space of these sheets with your filler parts
 tb-nest = Nest
 tb-stop = Stop
 tb-improve = Improve
 tb-export = Export
 mode-simple = Simple
 mode-advanced = Advanced
-tip-import = Add DXF files (Ctrl+O)
-tip-import-folder = Add a folder of DXF files (Ctrl+Shift+O)
-tip-nest = Nest all parts on sheets (F5)
+tip-import = Add DXF files
+tip-import-folder = Add a folder of DXF files
+tip-nest = Nest all parts on sheets
 tip-stop = Stop and keep the best result (Esc)
 tip-improve = Search again from the current result and keep the better one
-tip-export = Export DXF files for the laser (Ctrl+E)
-tip-undo = Undo (Ctrl+Z)
-tip-redo = Redo (Ctrl+Y)
+tip-export = Export DXF files for the laser
+tip-undo = Undo
+tip-redo = Redo
 tip-language = Switch language
 tip-theme = Light or dark theme
-tip-shortcuts = Keyboard shortcuts (?)
-tip-settings = Settings (Ctrl+,)
+tip-shortcuts = Keyboard shortcuts
+tip-settings = Settings
 
 ## Quick bar
 qb-material = Material
@@ -92,6 +96,7 @@ tip-clear = Remove all parts
 tip-paste-qty = Paste quantities from Excel (part name and quantity per row)
 tip-placed = Placed / required
 tip-skip = Keep the part in the list but leave it out of nesting
+tip-show-in-library = Show in the library
 tip-duplicate = Duplicate
 tip-remove = Remove
 item-rotation = Rotation
@@ -100,7 +105,10 @@ item-priority = Priority
 item-grain = Grain
 item-skip = Leave out
 item-include = Include
-item-facts = Area { $area } { $unit }² · cut { $cut } { $unit } · { $pierces } pierces · { $file }
+item-facts = Area { $area } { $unit }² · cut { $cut } { $unit } · { $pierces ->
+        [one] 1 pierce
+       *[other] { $pierces } pierces
+    } · { $file }
 grain-none = Free
 grain-0-180 = 0° or 180°
 grain-fixed = Fixed 0°
@@ -116,9 +124,9 @@ cv-mode-parts = Parts
 cv-mode-sheets = Sheets
 cv-preview = Parts preview
 cv-stale = The parts changed since this result. Press Nest to update it.
-tip-zoom-in = Zoom in (+)
-tip-zoom-out = Zoom out (−)
-tip-fit = Fit everything (F)
+tip-zoom-in = Zoom in
+tip-zoom-out = Zoom out
+tip-fit = Fit everything
 drop-here = Drop to import
 tip-panel-left = Show or hide the parts panel
 tip-panel-right = Show or hide the result panel
@@ -128,6 +136,8 @@ empty-title = Nest DXF parts on sheets
 empty-sub = Import your parts, press Nest, export clean DXF files for the laser.
 empty-files = Import files
 empty-folder = Import a folder
+empty-library = Parts library
+empty-nests = Saved nests
 empty-step1 = Import DXF
 empty-step2 = Nest
 empty-step3 = Export
@@ -146,18 +156,21 @@ rp-progress =
        *[other] { $it } iterations
     }
 rp-result = Result
-rp-no-result = No result yet. Press Nest (F5).
+rp-no-result = No result yet. Press Nest.
 rp-utilization = Material used (net)
-rp-sheets = sheets
+rp-sheets = { $n ->
+        [one] sheet
+       *[other] sheets
+    }
 rp-cut = Cut length
 rp-pierces = Pierces
 rp-weight = Parts weight
 rp-last-length = Last sheet length
-rp-run-line =
+rp-run-line = 
     { $t } s · { $it ->
         [one] { $it } iteration
        *[other] { $it } iterations
-    } · seed { $seed }
+    }
 rp-validation = Exact check
 rp-val-waiting = Runs when nesting finishes.
 rp-val-running = Checking every sheet on the original geometry…
@@ -167,6 +180,15 @@ rp-val-bad = { $n ->
    *[other] { $n } problems found
 }
 rp-unplaced = Not placed
+rp-seed-line = seed { $seed }
+violation-outside-sheet = Part outside the sheet
+violation-edge-margin = Part inside the edge margin
+violation-forbidden-zone = Part in a forbidden zone
+violation-zone-margin = Part too close to a forbidden zone
+violation-overlap = Two parts overlap
+violation-spacing = Two parts closer than the spacing
+violation-guest-not-in-hole = Part not fully inside the hole
+violation-bad-placement = Part placed in a way that is not allowed
 rp-layouts = Sheets
 rp-remnant = Clean remnant { $l } × { $w } { $unit }
 reason-too-large = Larger than the sheet.
@@ -411,6 +433,8 @@ view-origin = Machine origin marker
 view-margins = Edge margin line
 view-halo = Spacing halo
 view-halo-help = A band of half the spacing around each part. Where two bands touch, the parts are at the minimum distance.
+view-dead-zones = Dead zones
+view-dead-zones-help = Colour the free areas that are wasted, and the useful remnant.
 view-color = Colours
 view-color-item = One per part
 view-color-mono = Single colour
@@ -420,7 +444,7 @@ view-quality-help = Low leaves out detail for slow computers. Automatic does so 
 view-quality-high = High
 view-quality-low = Low
 view-gpu = Graphics card
-view-gpu-help = Off draws with the processor. Takes effect the next time Nest starts.
+view-gpu-help = Off draws with the processor. Takes effect the next time Nester starts.
 feat-help = Switch off what you do not use. A switched-off feature disappears completely; its data is kept.
 feat-mirror = Mirroring
 feat-mirror-help = Allow flipping parts.
@@ -455,6 +479,23 @@ qb-spacing-help = Spacing
 
 ## Shortcuts
 sc-title = Keyboard shortcuts
+sc-save = Save the job
+sc-quick-add = Add a part from the library
+sc-rename = Rename (library)
+sc-zoom-in = Zoom in
+sc-zoom-out = Zoom out
+sc-sheet-prev = Previous sheet
+sc-sheet-next = Next sheet
+sc-rotate-back = Rotate back
+sc-mirror = Mirror
+sc-lock = Lock / unlock
+sc-swap = Swap two parts
+sc-change = Change shortcuts
+sc-help-settings = Click a key to change it, then press the new one. Esc cancels, Backspace removes it.
+sc-press = Press a key…
+sc-reset-all = Reset all shortcuts
+sc-moved = { $keys } no longer does “{ $action }”.
+tab-shortcuts = Shortcuts
 sc-import = Import files
 sc-import-folder = Import a folder
 sc-nest = Nest
@@ -464,8 +505,6 @@ sc-undo = Undo
 sc-redo = Redo
 sc-paste-qty = Paste quantities from Excel
 sc-fit = Fit everything
-sc-zoom = Zoom in / out
-sc-sheets = Previous / next sheet
 sc-delete = Remove the selected part
 sc-settings = Settings
 import-remove-file = Remove this file from the import
@@ -487,22 +526,22 @@ ed-title = Edit sheets
 ed-hint = Click a part, or drag a box over several. Drag to move.
 ed-pose = x {$x}  ·  y {$y}  ·  {$a}°
 ed-gap = Gap between them: {$d} mm
-ed-rotate-ccw = Rotate (R)
+ed-rotate-ccw = Rotate
 ed-rotate-cw = Rotate back
 ed-rotate-by = Rotate by °
-ed-lock = Lock (L)
-ed-remove = Remove (Del)
-ed-mirror = Mirror (M)
-ed-swap = Swap (S)
+ed-lock = Lock
+ed-remove = Remove
+ed-mirror = Mirror
+ed-swap = Swap
 ed-renest-selection = Re-nest selection
 ed-sheet = Sheet {$n}
-ed-compact = Compact (C)
+ed-compact = Compact
 ed-renest-sheet = Re-nest sheet
 ed-lock-sheet = Lock sheet
 ed-unlock-sheet = Unlock sheet
 ed-add-sheet = Add sheet
 ed-renest = Re-nest unlocked
-ed-measure = Measure (D)
+ed-measure = Measure
 ed-move-to = Move to sheet
 ed-place = Place
 ed-options = Editing options
@@ -517,7 +556,6 @@ ed-auto-auto = Automatic
 sc-nudge = Move the selected parts (Shift ×10, Ctrl ÷10)
 sc-push = Push until it touches
 sc-rotate = Rotate
-sc-mirror-lock-swap = Mirror, lock, swap
 sc-compact = Compact the sheet
 sc-renest = Re-nest unlocked parts
 sc-select-all = Select all on the sheet
@@ -540,7 +578,7 @@ preset-name = Preset name
 preset-save = Save current as preset
 tab-presets = Presets
 tab-machine = Machine
-wiz-title = Welcome to Nest
+wiz-title = Welcome to Nester
 wiz-intro = Four quick choices. You can change them later in Settings.
 wiz-machine = Machine
 wiz-machine-help = Wood routers come in a later version.
@@ -611,7 +649,9 @@ about-title = About
 about-version = Version
 about-copyright = © 2026 Abdallah. All rights reserved.
 about-third-party = Third-party software
-about-third-party-text = Built with open-source components, including jagua-rs (MPL-2.0, unmodified, https://github.com/JeroenGar/jagua-rs), Iced, and the Inter, Noto Sans Arabic and Lucide fonts.
+about-third-party-text = 
+    Built with open-source components, including jagua-rs (MPL-2.0, unmodified), Iced, and the Inter, Noto Sans Arabic and Lucide fonts.
+    github.com/JeroenGar/jagua-rs
 about-open-licenses = Open the licence texts
 about-no-licenses = The licence texts are included with the installed and portable versions.
 search-title = Search results
@@ -620,6 +660,9 @@ search-title = Search results
 unit-mm = mm
 unit-in = in
 unit-now = { $unit }
+unit-m = m
+unit-ft = ft
+unit-kg = kg
 unit-choice-mm = Millimetres
 unit-choice-inch = Inches
 set-units = Units
@@ -687,3 +730,50 @@ restore-yes = Restore
 restore-no = Discard
 toast-autosave-failed = Autosave failed: { $e }
 toast-recovery-damaged = The recovery file could not be read: { $e }
+
+## Import problems (IMP codes, PLAN §7.2)
+issue-IMP001 = No units in file; using { $units }
+issue-IMP002 = Suspicious part size ({ $size }); probably wrong units, suggested scale { $scale }
+issue-IMP003 = Open contour: gap of { $gap } mm
+issue-IMP004 = { $count ->
+        [one] 1 duplicate or overlapping entity removed
+       *[other] { $count } duplicate or overlapping entities removed
+    }
+issue-IMP005 = { $count ->
+        [one] 1 zero-length entity removed
+       *[other] { $count } zero-length entities removed
+    }
+issue-IMP006 = Self-intersecting contour
+issue-IMP007 = Parts touch through shared edges
+issue-IMP008 = Unsupported entities ignored: { $types }
+issue-IMP009 = Block recursion or nesting too deep: { $block }
+issue-IMP010 = Sheet border detected
+issue-IMP011 = { $count ->
+        [one] 1 marking item outside any part ignored
+       *[other] { $count } marking items outside any part ignored
+    }
+issue-IMP012 = Tiny part ({ $size }): probably drawing debris
+issue-IMP013 = { $count ->
+        [one] 1 non-planar entity skipped (extrusion not ±Z)
+       *[other] { $count } non-planar entities skipped (extrusion not ±Z)
+    }
+issue-IMP014 = { $count ->
+        [one] 1 arc under non-uniform scale converted to arcs within tolerance
+       *[other] { $count } arcs under non-uniform scale converted to arcs within tolerance
+    }
+issue-IMP015 = Text decoded with fallback code page { $codepage }
+issue-IMP016 = { $count ->
+        [one] 1 tiny closed contour inside a part: a hole or exploded text?
+       *[other] { $count } tiny closed contours inside a part: holes or exploded text?
+    }
+issue-IMP017 = No usable geometry in file
+issue-IMP018 = File cannot be parsed: { $reason }
+issue-IMP019 = Contour too small to cut ({ $size })
+issue-IMP020 = { $count ->
+        [one] 1 identical part at the same location
+       *[other] { $count } identical parts at the same location
+    }
+issue-at-line = (line { $line })
+issue-at-byte = (byte { $byte })
+issue-at-point = at { $point }
+issue-at-box = in { $box }

@@ -27,24 +27,28 @@ n-parts = { $n ->
 
 ## شريط الأدوات
 tb-import = استيراد
+tb-library = المكتبة
+tb-save = حفظ
+tb-fill = عبّي الفراغات
+tip-fill = عبّي الفراغ الباقي على الصفائح بقطع التعبئة تبعتك
 tb-nest = تعشيق
 tb-stop = إيقاف
 tb-improve = تحسين
 tb-export = تصدير
 mode-simple = بسيط
 mode-advanced = متقدم
-tip-import = أضف ملفات DXF ‏(Ctrl+O)
-tip-import-folder = أضف مجلد فيه ملفات DXF ‏(Ctrl+Shift+O)
-tip-nest = رتّب كل القطع على الصفائح (F5)
+tip-import = أضف ملفات DXF
+tip-import-folder = أضف مجلد فيه ملفات DXF
+tip-nest = عشّق كل القطع على الصفائح
 tip-stop = وقّف واحتفظ بأحسن نتيجة (Esc)
 tip-improve = دوّر من جديد انطلاقاً من النتيجة الحالية وخلّي الأحسن
-tip-export = صدّر ملفات DXF لليزر (Ctrl+E)
-tip-undo = تراجع (Ctrl+Z)
-tip-redo = إعادة (Ctrl+Y)
+tip-export = صدّر ملفات DXF لليزر
+tip-undo = تراجع
+tip-redo = إعادة
 tip-language = غيّر اللغة
 tip-theme = فاتح أو غامق
-tip-shortcuts = اختصارات لوحة المفاتيح (?)
-tip-settings = الإعدادات (Ctrl+,)
+tip-shortcuts = اختصارات لوحة المفاتيح
+tip-settings = الإعدادات
 
 ## الشريط السريع
 qb-material = المادة
@@ -66,10 +70,10 @@ prov-job = لهاي الشغلة
 tip-reset-material = رجّع قيمة المادة
 
 rot-none = بدون دوران
-rot-step90 = كل 90°
-rot-step10 = كل 10° (أبطأ ×9)
-rot-step5 = كل 5° (أبطأ ×18)
-rot-step1 = كل 1° (أبطأ ×90)
+rot-step90 = كل ⁦90°⁩
+rot-step10 = كل ⁦10°⁩ (أبطأ ×9)
+rot-step5 = كل ⁦5°⁩ (أبطأ ×18)
+rot-step1 = كل ⁦1°⁩ (أبطأ ×90)
 rot-custom = خطوة مخصصة
 quality-fast = سريع (5 ث)
 quality-normal = عادي (30 ث)
@@ -81,13 +85,25 @@ objective-shortest_length = أقصر طول
 
 ## لوحة القطع
 parts-title = القطع
-parts-count = { $parts } قطعة · { $pieces } حبة
+parts-count = 
+    { $parts ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $parts } قطع
+       *[other] { $parts } قطعة
+    } · { $pieces ->
+        [one] حبة وحدة
+        [two] حبتين
+        [few] { $pieces } حبات
+       *[other] { $pieces } حبة
+    }
 parts-empty = اسحب ملفات أو مجلدات DXF لهون، أو اضغط استيراد.
 parts-search = ابحث عن قطعة
 tip-clear = امسح كل القطع
 tip-paste-qty = الصق الكميات من Excel (اسم القطعة والكمية بكل سطر)
 tip-placed = المنزّل / المطلوب
 tip-skip = خلّي القطعة بالقائمة بس ما تدخل بالتعشيق
+tip-show-in-library = اعرضها بالمكتبة
 tip-duplicate = نسخ
 tip-remove = حذف
 item-rotation = الدوران
@@ -96,10 +112,15 @@ item-priority = الأولوية
 item-grain = اتجاه الألياف
 item-skip = استبعاد
 item-include = تضمين
-item-facts = المساحة { $area } { $unit }² · القص { $cut } { $unit } · { $pierces } ثقب بداية · { $file }
+item-facts = المساحة { $area } { $unit }² · القص { $cut } { $unit } · { $pierces ->
+        [one] ثقب بداية واحد
+        [two] ثقبين بداية
+        [few] { $pierces } ثقوب بداية
+       *[other] { $pierces } ثقب بداية
+    } · { $file }
 grain-none = حر
-grain-0-180 = 0° أو 180°
-grain-fixed = ثابت 0°
+grain-0-180 = ⁦0°⁩ أو ⁦180°⁩
+grain-fixed = ثابت ⁦0°⁩
 
 ## اللوحة
 cv-sheet = صفيحة
@@ -112,18 +133,20 @@ cv-mode-parts = القطع
 cv-mode-sheets = الصفائح
 cv-preview = معاينة القطع
 cv-stale = القطع تغيّرت بعد هاي النتيجة. اضغط تعشيق لتحديثها.
-tip-zoom-in = تكبير (+)
-tip-zoom-out = تصغير (−)
-tip-fit = اعرض الكل (F)
+tip-zoom-in = تكبير
+tip-zoom-out = تصغير
+tip-fit = اعرض الكل
 drop-here = أفلت للاستيراد
 tip-panel-left = أظهر أو أخفِ لوحة القطع
 tip-panel-right = أظهر أو أخفِ لوحة النتيجة
 
 ## شاشة البداية
-empty-title = رتّب قطع DXF على الصفائح
+empty-title = عشّق قطع DXF على الصفائح
 empty-sub = استورد قطعك، اضغط تعشيق، وصدّر ملفات DXF نظيفة لليزر.
 empty-files = استورد ملفات
 empty-folder = استورد مجلد
+empty-library = مكتبة القطع
+empty-nests = التعشيقات المحفوظة
 empty-step1 = استيراد DXF
 empty-step2 = تعشيق
 empty-step3 = تصدير
@@ -133,19 +156,24 @@ empty-recent = الأخيرة
 rp-job = الشغلة
 rp-job-name = اسم الشغلة
 rp-customer = الزبون
-rp-job-line = { $material } · صفيحة { $sheet } { $unit } · مسافة { $spacing } { $unit } · حافة { $edge } { $unit }
-rp-nesting = عم برتّب…
+rp-job-line = ‏⁨{ $material }⁩ · صفيحة { $sheet } { $unit } · مسافة { $spacing } { $unit } · حافة { $edge } { $unit }
+rp-nesting = عم بعشّق…
 rp-improving = عم بحسّن…
 rp-progress = { $t } ث من { $limit } ث · { $it } محاولة
 rp-result = النتيجة
-rp-no-result = ما في نتيجة لسا. اضغط تعشيق (F5).
+rp-no-result = ما في نتيجة لسا. اضغط تعشيق.
 rp-utilization = نسبة استغلال المادة (صافي)
-rp-sheets = صفائح
+rp-sheets = { $n ->
+        [one] صفيحة
+        [two] صفيحتين
+        [few] صفائح
+       *[other] صفيحة
+    }
 rp-cut = طول القص
 rp-pierces = ثقوب البداية
 rp-weight = وزن القطع
 rp-last-length = طول آخر صفيحة
-rp-run-line = { $t } ث · { $it } محاولة · البذرة { $seed }
+rp-run-line = { $t } ث · { $it } محاولة
 rp-validation = الفحص الدقيق
 rp-val-waiting = بيشتغل لما يخلص التعشيق.
 rp-val-running = عم بفحص كل صفيحة على الرسمة الأصلية…
@@ -157,22 +185,37 @@ rp-val-bad = { $n ->
    *[other] لقيت { $n } مشكلة
 }
 rp-unplaced = ما انحطّت
+rp-seed-line = البذرة { $seed }
+violation-outside-sheet = قطعة برّا الصفيحة
+violation-edge-margin = قطعة داخلة على هامش الحافة
+violation-forbidden-zone = قطعة بمنطقة ممنوعة
+violation-zone-margin = قطعة قريبة كثير من منطقة ممنوعة
+violation-overlap = قطعتين راكبين على بعض
+violation-spacing = قطعتين أقرب من المسافة المطلوبة
+violation-guest-not-in-hole = قطعة مش كلها جوّا الفتحة
+violation-bad-placement = قطعة محطوطة بشكل مش مسموح
 rp-layouts = الصفائح
-rp-remnant = باقي نظيف { $l } × { $w } { $unit }
+rp-remnant = باقي نظيف ⁦{ $l } × { $w }⁩ { $unit }
 reason-too-large = أكبر من الصفيحة.
-reason-rotation = بتركب بس على زاوية { $angle }°، وإعداد الدوران ما بيسمح فيها.
+reason-rotation = بتركب بس على زاوية ⁦{ $angle }°⁩، وإعداد الدوران ما بيسمح فيها.
 reason-no-sheets = خلصت الصفائح.
 reason-search-ended = ما لقيت مكان قبل ما يخلص الوقت.
 fix-larger-sheet = استعمل الصفيحة الأكبر
 fix-allow-rotation = اسمح بأي زاوية لهاي القطعة
 fix-no-limit = شيل حد عدد الصفائح
-fix-deeper = رتّب وقت أطول (عميق)
+fix-deeper = عشّق وقت أطول (عميق)
 
 ## شريط الحالة
 status-ready = جاهز
 status-importing = عم بقرأ الملفات…
 status-exporting = عم بصدّر…
-status-best = الأحسن: { $sheets } صفائح، { $util } %
+status-best = 
+    الأحسن: { $sheets ->
+        [one] صفيحة وحدة
+        [two] صفيحتين
+        [few] { $sheets } صفائح
+       *[other] { $sheets } صفيحة
+    }، ⁦{ $util } %⁩
 status-sheets = { $n ->
     [one] صفيحة وحدة
     [two] صفيحتين
@@ -184,10 +227,27 @@ status-invalid = في مشاكل
 status-unchecked = لسا ما انفحص
 
 ## إشعارات
-toast-imported = انضافت { $parts } قطعة ({ $pieces } حبة).
+toast-imported = 
+    انضافت { $parts ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $parts } قطع
+       *[other] { $parts } قطعة
+    } ({ $pieces ->
+        [one] حبة وحدة
+        [two] حبتين
+        [few] { $pieces } حبات
+       *[other] { $pieces } حبة
+    }).
 toast-no-dxf = ما لقيت ملفات DXF هناك.
 toast-nothing-to-nest = ما في إشي للتعشيق. استورد قطع أول.
-toast-nest-done = خلص: { $sheets } صفائح، استغلال { $util } %.
+toast-nest-done = 
+    خلص: { $sheets ->
+        [one] صفيحة وحدة
+        [two] صفيحتين
+        [few] { $sheets } صفائح
+       *[other] { $sheets } صفيحة
+    }، استغلال ⁦{ $util } %⁩.
 toast-paste-none = ولا سطر من اللي لصقته طابق اسم قطعة. انسخ عمودين من Excel: اسم القطعة والكمية.
 toast-paste-qty = القطع المعدّلة: { $n }{ $missed ->
     [0] .
@@ -195,7 +255,13 @@ toast-paste-qty = القطع المعدّلة: { $n }{ $missed ->
 }
 toast-improve-none = ما لقيت نتيجة أحسن. النتيجة الحالية باقية.
 toast-nest-failed = التعشيق ما قدر يبلش: { $e }
-toast-invalid = الفحص الدقيق لقى { $n } مشاكل. التصدير ممنوع لحد ما تنحل.
+toast-invalid = 
+    الفحص الدقيق لقى { $n ->
+        [one] مشكلة وحدة
+        [two] مشكلتين
+        [few] { $n } مشاكل
+       *[other] { $n } مشكلة
+    }. التصدير ممنوع لحد ما تنحل.
 toast-exported = انصدّر { $n } ملف صفائح على { $folder }.
 toast-export-failed = التصدير فشل: { $e }
 toast-settings-broken = ملف الإعدادات ما انقرأ ({ $e }). استعملت الافتراضي، والملف القديم محفوظ باسم settings.broken.json.
@@ -205,15 +271,54 @@ toast-settings-save = ما قدرت أحفظ الإعدادات: { $e }
 
 ## نافذة الاستيراد
 import-title = استيراد DXF
-import-summary = { $files } ملف · { $parts } قطعة · { $pieces } حبة
-import-file-line = { $parts } قطعة · { $pieces } حبة
+import-summary = 
+    { $files ->
+        [one] ملف واحد
+        [two] ملفين
+        [few] { $files } ملفات
+       *[other] { $files } ملف
+    } · { $parts ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $parts } قطع
+       *[other] { $parts } قطعة
+    } · { $pieces ->
+        [one] حبة وحدة
+        [two] حبتين
+        [few] { $pieces } حبات
+       *[other] { $pieces } حبة
+    }
+import-file-line = 
+    { $parts ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $parts } قطع
+       *[other] { $parts } قطعة
+    } · { $pieces ->
+        [one] حبة وحدة
+        [two] حبتين
+        [few] { $pieces } حبات
+       *[other] { $pieces } حبة
+    }
 import-loading = عم بقرأ { $n } ملف كمان…
 import-empty = اختار ملف من القائمة.
 import-only-when-needed = اعرض هاي النافذة بس إذا في ملف بدو انتباهي
-import-confirm = أضف { $parts } قطعة
+import-confirm = 
+    أضف { $parts ->
+        [one] قطعة وحدة
+        [two] قطعتين
+        [few] { $parts } قطع
+       *[other] { $parts } قطعة
+    }
 import-units = الوحدة: { $u }
 import-units-assumed = الوحدة: { $u } (مفترضة، الملف ما بيحددها)
-import-layers = { $n } طبقة
+import-layers = 
+    { $n ->
+        [one] طبقة وحدة
+        [two] طبقتين
+        [few] { $n } طبقات
+       *[other] { $n } طبقة
+    }
 import-read-error = الملف ما انقرأ: { $e }
 import-parts = القطع ({ $n })
 import-all = الكل
@@ -272,10 +377,22 @@ exp-open-after = افتح المجلد بعدها
 exp-block = امنع التصدير إذا الفحص لقى مشاكل
 exp-block-help = مستحسن. إذا طفّيته بتطلع إشارة تحذير.
 exp-block-off-warning = التصدير مسموح حتى مع التداخل. الملفات ممكن تخرّب القطع أو الماكنة.
-exp-invalid = الفحص الدقيق لقى { $n } مشاكل بهالصفائح.
+exp-invalid = 
+    الفحص الدقيق لقى { $n ->
+        [one] مشكلة وحدة
+        [two] مشكلتين
+        [few] { $n } مشاكل
+       *[other] { $n } مشكلة
+    } بهالصفائح.
 exp-override = صدّر على كل حال (بعرف إنه في مشاكل)
 exp-stale = القطع تغيّرت بعد هاي النتيجة. الملفات رح يكون فيها النتيجة زي ما تعشّقت.
-exp-go = صدّر { $n } ملف
+exp-go = 
+    صدّر { $n ->
+        [one] ملف واحد
+        [two] ملفين
+        [few] { $n } ملفات
+       *[other] { $n } ملف
+    }
 
 ## الإعدادات
 settings-reset-page = رجّع هاي الصفحة للافتراضي
@@ -301,7 +418,7 @@ set-ui-scale-help = من 0.8 لـ 2.0، للشاشات الصغيرة أو عا�
 set-tooltips = التلميحات
 set-file = الإعدادات محفوظة بـ { $path }
 set-nest-defaults-help = هاي القيم الافتراضية للشغلات الجديدة. الشريط السريع بيغيّر الشغلة المفتوحة بس.
-set-rotation-help = الخطوة الأنعم بترتّب أحسن بس بتاخد وقت أطول.
+set-rotation-help = الخطوة الأنعم بتعشّق أحسن بس بتاخد وقت أطول.
 set-quality-help = قديش يضل البحث شغّال.
 set-smart-help = بيجرّب كمان الزوايا اللي بتعدّل القطع المايلة مع الصفيحة.
 set-compact-help = بيدفع قطع آخر صفيحة لطرف وحدة عشان الباقي يضل قطعة نظيفة.
@@ -341,6 +458,8 @@ view-origin = علامة نقطة الأصل
 view-margins = خط هامش الحافة
 view-halo = هالة المسافة
 view-halo-help = شريط بعرض نص المسافة حوالين كل قطعة. لما شريطين يتلامسوا، القطعتين على أقل مسافة.
+view-dead-zones = المناطق الضايعة
+view-dead-zones-help = يلوّن الفراغات الضايعة والباقي المفيد على الصفيحة.
 view-color = الألوان
 view-color-item = لون لكل قطعة
 view-color-mono = لون واحد
@@ -355,7 +474,7 @@ feat-help = طفّي اللي ما بتستعمله. الميزة المطفية
 feat-mirror = العكس (مرآة)
 feat-mirror-help = السماح بقلب القطع.
 feat-grain = اتجاه الألياف
-feat-grain-help = قفل بعض القطع على 0° أو 0°/180°.
+feat-grain-help = قفل بعض القطع على ⁦0°⁩ أو ⁦0°/180°⁩.
 feat-marking = العلام والنصوص
 feat-marking-help = خطوط الحفر والنصوص من طبقة MARK.
 feat-png = صور PNG
@@ -365,7 +484,7 @@ feat-manifest-help = أي قطع على أي صفيحة.
 feat-live-stats = إحصائيات مباشرة
 feat-live-stats-help = الصفائح والاستغلال وحالة الفحص بشريط الحالة.
 feat-revisions = سجل الرسمة
-feat-revisions-help = رسمات القطع القديمة، وتنبيه لما تصفيطة محفوظة تستعمل رسمة قديمة.
+feat-revisions-help = رسمات القطع القديمة، وتنبيه لما تعشيق محفوظ يستعمل رسمة قديمة.
 mat-help = المسافة إذا فاضية بتمشي حسب السماكة: الأكبر بين 2 مم والسماكة.
 mat-name = الاسم
 mat-thk = السماكة
@@ -378,13 +497,30 @@ sheets-length = الطول ({ $unit })
 sheets-width = العرض ({ $unit })
 sheets-default = الافتراضي
 sheets-is-default = الافتراضي
-sheets-make-default = اجعله الافتراضي
+sheets-make-default = خلّيه الافتراضي
 sheets-add = أضف مقاس
 quick-help = اختار شو يظهر بالشريط السريع بالوضع البسيط. الوضع المتقدم بيعرض كل إشي.
 qb-spacing-help = المسافة بين القطع
 
 ## الاختصارات
 sc-title = اختصارات لوحة المفاتيح
+sc-save = حفظ الشغلة
+sc-quick-add = إضافة قطعة من المكتبة
+sc-rename = إعادة تسمية (المكتبة)
+sc-zoom-in = تكبير
+sc-zoom-out = تصغير
+sc-sheet-prev = الصفيحة السابقة
+sc-sheet-next = الصفيحة التالية
+sc-rotate-back = تدوير عكسي
+sc-mirror = عكس
+sc-lock = قفل / فك القفل
+sc-swap = تبديل قطعتين
+sc-change = غيّر الاختصارات
+sc-help-settings = اضغط على الاختصار لتغيّره، وبعدين اضغط الزر الجديد. Esc للإلغاء، وBackspace لمسحه.
+sc-press = اضغط زر…
+sc-reset-all = رجّع كل الاختصارات
+sc-moved = { $keys } ما عاد يعمل «{ $action }».
+tab-shortcuts = الاختصارات
 sc-import = استيراد ملفات
 sc-import-folder = استيراد مجلد
 sc-nest = تعشيق
@@ -394,8 +530,6 @@ sc-undo = تراجع
 sc-redo = إعادة
 sc-paste-qty = لصق الكميات من Excel
 sc-fit = اعرض الكل
-sc-zoom = تكبير / تصغير
-sc-sheets = الصفيحة السابقة / التالية
 sc-delete = احذف القطعة المحددة
 sc-settings = الإعدادات
 import-remove-file = شيل هالملف من الاستيراد
@@ -406,50 +540,49 @@ sc-mouse-keys = الماوس
 sc-mouse = العجلة تكبّر عند المؤشر، السحب بالزر الأوسط (أو Space مع السحب) يحرك العرض، الضغط يحدد، والسحب يحرك قطعة أو يرسم مربع تحديد.
 
 ## Manual editing
-edit-no-selection = اختر قطعة أولاً
+edit-no-selection = اختار قطعة أول
 edit-locked = القطعة مقفلة
-edit-not-allowed = هذا الدوران غير مسموح لهذه القطعة (اضغط Alt لتجاوز القاعدة)
-edit-no-room = لا يوجد مكان فارغ لها
-edit-other-material = لا يمكن نقل القطعة إلى صفيحة من مادة أخرى
-edit-swap-two = اختر قطعتين بالضبط للتبديل
-edit-failed = فشل التعديل
+edit-not-allowed = هالدوران مش مسموح لهاي القطعة (اضغط Alt لتتجاوز)
+edit-no-room = ما في مكان فاضي إلها
+edit-other-material = ما بتقدر تنقل القطعة لصفيحة من مادة تانية
+edit-swap-two = اختار قطعتين بالزبط عشان تبدّلهم
+edit-failed = التعديل ما زبط
 ed-title = تعديل الصفائح
-ed-hint = اضغط على قطعة، أو ارسم مربعاً حول عدة قطع. اسحب للتحريك.
-ed-pose = x {$x}  ·  y {$y}  ·  {$a}°
+ed-hint = اضغط على قطعة، أو ارسم مربع حوالين عدة قطع. اسحب للتحريك.
+ed-pose = x {$x}  ·  y {$y}  ·  ⁦{$a}°⁩
 ed-gap = المسافة بينهما: {$d} مم
-ed-rotate-ccw = تدوير (R)
+ed-rotate-ccw = تدوير
 ed-rotate-cw = تدوير عكسي
 ed-rotate-by = تدوير بزاوية °
-ed-lock = قفل (L)
-ed-remove = إزالة (Del)
-ed-mirror = عكس (M)
-ed-swap = تبديل (S)
-ed-renest-selection = إعادة ترتيب المحدد
+ed-lock = قفل
+ed-remove = إزالة
+ed-mirror = عكس
+ed-swap = تبديل
+ed-renest-selection = إعادة تعشيق المحدد
 ed-sheet = الصفيحة {$n}
-ed-compact = ضغط (C)
-ed-renest-sheet = إعادة ترتيب الصفيحة
+ed-compact = ضغط
+ed-renest-sheet = إعادة تعشيق الصفيحة
 ed-lock-sheet = قفل الصفيحة
 ed-unlock-sheet = فك قفل الصفيحة
 ed-add-sheet = إضافة صفيحة
-ed-renest = إعادة ترتيب غير المقفل
-ed-measure = قياس (D)
+ed-renest = إعادة تعشيق غير المقفل
+ed-measure = قياس
 ed-move-to = نقل إلى صفيحة
 ed-place = ضعها
 ed-options = خيارات التعديل
 ed-history = السجل
-ed-compact-ask = ضغط الصفيحة؟
+ed-compact-ask = أضغط الصفيحة؟
 ed-yes = نعم
 ed-no = لا
-ed-never = لا تسأل مرة أخرى
-ed-auto-off = متوقف
+ed-never = لا تسألني مرة تانية
+ed-auto-off = إيقاف
 ed-auto-ask = اسأل
 ed-auto-auto = تلقائي
 sc-nudge = تحريك القطع المحددة (Shift ×10، Ctrl ÷10)
 sc-push = دفع حتى التلامس
 sc-rotate = تدوير
-sc-mirror-lock-swap = عكس، قفل، تبديل
 sc-compact = ضغط الصفيحة
-sc-renest = إعادة ترتيب غير المقفل
+sc-renest = إعادة تعشيق غير المقفل
 sc-select-all = تحديد كل قطع الصفيحة
 sc-measure = قياس
 sc-zoom-selection = تكبير على المحدد
@@ -470,23 +603,23 @@ preset-name = اسم الإعداد الجاهز
 preset-save = احفظ الحالي كإعداد جاهز
 tab-presets = الإعدادات الجاهزة
 tab-machine = الماكينة
-wiz-title = أهلا في Nest
+wiz-title = أهلا في Nester
 wiz-intro = أربع اختيارات سريعة، وبتقدر تغيّرها بعدين من الإعدادات.
 wiz-machine = الماكينة
 wiz-machine-help = ماكينة الخشب جاية بنسخة لاحقة.
-wiz-sheet = مقاس اللوح المعتاد ({ $unit })
+wiz-sheet = مقاس الصفيحة المعتاد ({ $unit })
 wiz-material = المادة المعتادة
 wiz-skip = تخطّي
 wiz-finish = ابدأ
 machine-laser = ليزر
 machine-help = كيف بتنكتب ملفات DXF لماكينتك.
 machine-origin = نقطة الصفر
-machine-origin-help = زاوية اللوح اللي بتصير (0, 0).
+machine-origin-help = زاوية الصفيحة اللي بتصير (0, 0).
 machine-rotate = لف المخرجات
-machine-rotate-help = بلف اللوح كله بالملف المصدَّر.
+machine-rotate-help = بلف الصفيحة كلها بالملف المصدَّر.
 machine-layer-cut = طبقة القص
-machine-layer-mark = طبقة التعليم
-machine-layer-sheet = طبقة حدود اللوح
+machine-layer-mark = طبقة العلام
+machine-layer-sheet = طبقة حدود الصفيحة
 machine-layer-invalid = اسم طبقة غير صالح في DXF؛ بضل الاسم السابق.
 machine-blocks = القطع كبلوكات
 machine-blocks-help = بلوك لكل قطعة، وبنحط بكل موضع.
@@ -538,7 +671,9 @@ about-title = حول البرنامج
 about-version = الإصدار
 about-copyright = © 2026 Abdallah. جميع الحقوق محفوظة.
 about-third-party = برمجيات الأطراف الثالثة
-about-third-party-text = مبني باستخدام مكونات مفتوحة المصدر، منها jagua-rs (رخصة MPL-2.0، بدون تعديل، https://github.com/JeroenGar/jagua-rs) وIced وخطوط Inter وNoto Sans Arabic وLucide.
+about-third-party-text = 
+    مبني باستخدام مكونات مفتوحة المصدر، منها jagua-rs (رخصة MPL-2.0، بدون تعديل) وIced وخطوط Inter وNoto Sans Arabic وLucide.
+    github.com/JeroenGar/jagua-rs
 about-open-licenses = فتح نصوص التراخيص
 about-no-licenses = نصوص التراخيص مرفقة مع النسخة المثبّتة والنسخة المحمولة.
 search-title = نتائج البحث
@@ -547,6 +682,9 @@ search-title = نتائج البحث
 unit-mm = مم
 unit-in = إنش
 unit-now = { $unit }
+unit-m = م
+unit-ft = قدم
+unit-kg = كغ
 unit-choice-mm = مليمتر
 unit-choice-inch = إنش
 set-units = الوحدات
@@ -555,9 +693,9 @@ set-decimals = الخانات العشرية
 setting-changed = متغيّر
 tip-reset-default = رجّع للافتراضي
 set-start-corner = زاوية البداية
-set-start-corner-help = زاوية اللوح اللي بيبلش منها الترتيب.
+set-start-corner-help = زاوية الصفيحة اللي بيبلش منها التعشيق.
 set-fill-direction = اتجاه التعبئة
-set-fill-direction-help = كيف بيتعبى اللوح.
+set-fill-direction-help = كيف بتتعبى الصفيحة.
 fill-x = مع الطول
 fill-y = مع العرض
 set-priority-first = القطع المستعجلة أولاً
@@ -569,7 +707,7 @@ set-cache = ذاكرة الأشكال (MB)
 set-cache-help = ذاكرة أكتر ممكن تسرّع الشغلات الكبيرة.
 set-default-units = ملفات بدون وحدة
 set-default-units-help = الوحدة المفترضة لما ملف DXF ما بيحدد.
-set-text-mark = استورد النص كتعليم
+set-text-mark = استورد النص كعلام
 set-text-mark-help = مطفي = النص بينتجاهل.
 set-hidden-layers = اقرأ الطبقات المخفية والمجمّدة
 set-auto-orient = عدّل القطع المفصولة
@@ -607,7 +745,7 @@ set-autosave-help = بيحتفظ بنسخة استرجاع للشغل اللي �
 set-autosave-every = { $n } ث
 set-restore-work = شغل مش محفوظ بعد إغلاق مفاجئ
 set-restore-work-help = رجّعه (تلقائي)، أو اسأل أول، أو ابدأ بدونه (إيقاف).
-set-layout = ملف واحد لكل الصفايح
+set-layout = ملف واحد لكل الصفائح
 set-layout-help = بيكتب كل توزيعة صفيحة مرة وحدة، جنب بعض، بملف DXF واحد. ملف الجرد (manifest) بيحكي كم مرة تنقص كل وحدة.
 restore-title = في شغل مش محفوظ
 restore-question = "{ $name }" فيها تعديلات ما انحفظت. بدك ترجعها؟
@@ -615,3 +753,64 @@ restore-yes = رجّع
 restore-no = تجاهل
 toast-autosave-failed = فشل الحفظ التلقائي: { $e }
 toast-recovery-damaged = ما قدرنا نقرا ملف الاسترجاع: { $e }
+
+## Import problems (IMP codes, PLAN §7.2)
+issue-IMP001 = الملف ما فيه وحدة قياس، استعملنا { $units }
+issue-IMP002 = حجم القطع غريب ({ $size })، غالباً الوحدة غلط. التكبير المقترح { $scale }
+issue-IMP003 = خط مفتوح: في فجوة { $gap } مم
+issue-IMP004 = { $count ->
+        [one] انشال عنصر مكرر أو متراكب واحد
+        [two] انشال عنصرين مكررين أو متراكبين
+        [few] انشالت { $count } عناصر مكررة أو متراكبة
+       *[other] انشال { $count } عنصر مكرر أو متراكب
+    }
+issue-IMP005 = { $count ->
+        [one] انشال عنصر واحد طوله صفر
+        [two] انشال عنصرين طولهم صفر
+        [few] انشالت { $count } عناصر طولها صفر
+       *[other] انشال { $count } عنصر طوله صفر
+    }
+issue-IMP006 = خط القص بيقطع حاله
+issue-IMP007 = في قطع متلامسة على خطوط مشتركة
+issue-IMP008 = عناصر مش مدعومة وانتجاهلت: { $types }
+issue-IMP009 = بلوك بيرجع لحاله أو متداخل كتير: { $block }
+issue-IMP010 = انلقى إطار صفيحة
+issue-IMP011 = { $count ->
+        [one] انتجاهل عنصر علام واحد برّا كل القطع
+        [two] انتجاهل عنصرين علام برّا كل القطع
+        [few] انتجاهلت { $count } عناصر علام برّا كل القطع
+       *[other] انتجاهل { $count } عنصر علام برّا كل القطع
+    }
+issue-IMP012 = قطعة صغيرة كتير ({ $size }): غالباً وسخ رسم
+issue-IMP013 = { $count ->
+        [one] انتجاهل عنصر واحد مش على المستوى (اتجاه البثق مش ⁦±Z⁩)
+        [two] انتجاهل عنصرين مش على المستوى (اتجاه البثق مش ⁦±Z⁩)
+        [few] انتجاهلت { $count } عناصر مش على المستوى (اتجاه البثق مش ⁦±Z⁩)
+       *[other] انتجاهل { $count } عنصر مش على المستوى (اتجاه البثق مش ⁦±Z⁩)
+    }
+issue-IMP014 = { $count ->
+        [one] تحوّل قوس واحد بمقياس غير متساوي لأقواس ضمن السماحية
+        [two] تحوّل قوسين بمقياس غير متساوي لأقواس ضمن السماحية
+        [few] تحوّلت { $count } أقواس بمقياس غير متساوي ضمن السماحية
+       *[other] تحوّل { $count } قوس بمقياس غير متساوي ضمن السماحية
+    }
+issue-IMP015 = النص انقرا بترميز احتياطي { $codepage }
+issue-IMP016 = { $count ->
+        [one] خط مغلق صغير واحد جوّا قطعة: ثقب ولا نص مفكك؟
+        [two] خطين مغلقين صغار جوّا قطعة: ثقوب ولا نص مفكك؟
+        [few] { $count } خطوط مغلقة صغيرة جوّا قطعة: ثقوب ولا نص مفكك؟
+       *[other] { $count } خط مغلق صغير جوّا قطعة: ثقوب ولا نص مفكك؟
+    }
+issue-IMP017 = الملف ما فيه أشكال بتنقص
+issue-IMP018 = ما قدرنا نقرا الملف: { $reason }
+issue-IMP019 = خط صغير كتير ما بينقص ({ $size })
+issue-IMP020 = { $count ->
+        [one] قطعة وحدة مطابقة بنفس المكان
+        [two] قطعتين متطابقتين بنفس المكان
+        [few] { $count } قطع متطابقة بنفس المكان
+       *[other] { $count } قطعة متطابقة بنفس المكان
+    }
+issue-at-line = (سطر { $line })
+issue-at-byte = (بايت { $byte })
+issue-at-point = عند { $point }
+issue-at-box = بالمنطقة { $box }
