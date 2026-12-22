@@ -514,9 +514,11 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Regressions | Against `testdata/bench/baseline-quick.json`: more unplaced or sheets, length > 0.5 % longer, or > 50 % slower → GitHub warning, never a failure; an invalid or incomplete layout fails CI | PLAN §14.5 "regression = warning" |
 | Full suite | `bench.yml`, manual and nightly | PLAN §15.2 |
 
+---
+
 ## ADR-021 — Logo and application icon
 
-**Status:** Accepted (logo approved by the owner, 2026-12-19) · **Date:** 2026-12-19 · **Deciders:** Claude, owner
+**Status:** Accepted (owner approved the logo, 2026-12-19) · **Date:** 2026-12-19 · **Deciders:** Owner, Claude
 
 | Topic | Choice | Why |
 |---|---|---|
@@ -524,7 +526,10 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Sources | `crates/nest-app/assets/icon/nester-logo.svg` (32 px and up) and `nester-logo-small.svg` (16–24 px, pixel grid, wider gap) | Small sizes need their own drawing to stay sharp |
 | Generated files | `png/nester-<size>.png` (16–1024), `nester.ico` (16, 20, 24, 32, 40, 48, 64, 96, 128, 256; one hand-rendered image per size), `preview.png`; made by `tools/icons/build_icons.py` (resvg + Pillow) and committed | No SVG renderer at build time; the build stays fast and offline |
 | .exe icon | `build.rs` in `nest-app` and `nest-cli` embeds `nester.ico` with `winresource` (MIT), Windows only; the build fails if the resource compiler is missing | A silently icon-less release is worse than a clear error; the Windows SDK comes with the required Build Tools |
+| Brand colours | Logo colours become the project palette in PLAN §11.9 (owner request, 2026-12-19): orange accent, teal secondary, slate chrome, with AA-safe text shades | One visual identity from the icon to the UI |
 | Window icon | `nest-app` decodes the embedded 64 px PNG with `tiny-skia` (already a workspace dependency) and passes it to `window::Settings::icon`; a decode failure falls back to the OS default icon | No new runtime dependency, never panics |
+
+---
 
 ## ADR-022 — Layered settings system (T3.1)
 
@@ -546,6 +551,8 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Presets | `Preset { id, name, builtin, settings }`; `.nestpreset` files are JSON with a `format` marker and version; spacing keys dropped on import, `builtin` never trusted from a file | §4.5 export/import between PCs |
 | Prompt memory | `PromptMemory` (prompt id → choice) and `decide(mode, prompt, memory)` → Auto / Off / Ask / Remembered | R3, R4; stored in `prompts_memory` (T3.3) |
 
+---
+
 ## ADR-023 — Domain records and default data (T3.2)
 
 **Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
@@ -560,6 +567,8 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Solution blob | `StoredSolution { solution, items: [ItemRef{part_id, rev}], sheets: [SheetRef] }`: the engine `Solution` (now `serde`) plus the meaning of its item and sheet ids; `part_counts()` feeds `nest_parts` | Lossless, and the engine types stay the single definition of a layout |
 | Serde on engine types | `serde` derives on `nest-geom` original geometry and `Pose`, and on the engine solution types | Serialization is not settings, database or UI, so G11 holds; storage format versioning is done by the store (version byte) |
 | Times | ISO-8601 UTC strings computed without a date crate | §6.6; no extra dependency |
+
+---
 
 ## ADR-024 — SQLite store (T3.3)
 
@@ -580,6 +589,8 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Deletion | Materials and parts are archived, never deleted; built-in presets are read-only | R2, R8 |
 | Integrity | `integrity_check()` = `PRAGMA integrity_check` + FTS5 integrity + `foreign_key_check` | §12 weekly check |
 
+---
+
 ## ADR-025 — Commands and undo (T3.4)
 
 **Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
@@ -595,6 +606,8 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Job settings | `Job::set_settings_from` copies job-level fields and keeps items and the id counter | Undoing settings never reuses item ids |
 | Tests | Property test: random sequences of valid and invalid commands; every apply→revert restores the exact state, failed applies change nothing, undo-all = start, redo-all = end (64 cases × 60 steps in CI; 1,500 cases run once) | T3.4 "Done when" |
 
+---
+
 ## ADR-026 — Task manager, store actor and engine runner (T3.5)
 
 **Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
@@ -607,6 +620,8 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Stop | `RunHandle::stop()` cancels; measured < 500 ms to `Finished` in a debug build (engine target: < 100 ms) | §11.6 Stop keeps the best |
 | Store actor | `nest_store::actor`: one `store` thread owns the `Store`; `StoreHandle::call(closure)` queues work and returns a one-shot reply channel; requests run in order; `call_wait` only for background threads and tests | §6.7 "single Connection, request channel with one-shot replies" |
 | Channels | `crossbeam-channel` | §6.1; `try_recv`/`select` in the UI loop |
+
+---
 
 ## ADR-027 — Autosave, recovery, backups and single instance (T3.6)
 
@@ -625,6 +640,8 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Maintenance | `backup::on_start`: daily backup + integrity check when the last one is ≥ 7 days old (time in `meta`) | §12 weekly integrity check |
 | Single instance | `InstanceLock::acquire`: OS file lock on `nest.lock` (`File::try_lock`, released by the OS if the app dies); a second launch writes `focus.request`, the running app polls `focus_requested()` and comes to the front | §12; no IPC dependency; file forwarding is v1.x |
 
+---
+
 ## ADR-028 — Core strings and display units (T3.7)
 
 **Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
@@ -638,6 +655,8 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Hard-coded strings | `crates/nest-core/tests/ui_strings.rs` scans `crates/nest-app/src` for literals with words passed to widgets (`text`, `button`, `tooltip`, `title`, …) or `format!` for them; `// i18n-ok: reason` marks non-text literals; runs in `cargo test --workspace` on Linux and Windows CI | §14.5 "hard-coded UI string check" without a separate CI step |
 | Units | `nest_core::units`: `Units { Mm, Inch }`, `fmt_length/size/area/percent/angle/weight/duration`, thin-space thousands, trailing zeros trimmed, inches get two more decimals; `parse_length` accepts `12,5`, `12.5 mm`, `1.2cm`, `1 1/2"`, Arabic-Indic digits | G10: display only, internals stay mm/µm; D4: digits stay Western |
 
+---
+
 ## ADR-029 — Logging, panic handling and problem reports (T3.8)
 
 **Status:** Accepted · **Date:** 2026-12-19 · **Deciders:** Claude (autonomous run; owner may revise)
@@ -648,6 +667,8 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Panic hook | `install_panic_hook()` logs every panic with thread, `file:line` and a forced backtrace; in debug builds the default hook still prints | One place sees every panic, also on worker threads |
 | Caught panics | Tasks, the engine runner and the store actor already run inside `catch_unwind` (T3.5); `report_task_panic` logs which task failed and queues a `Problem` (at most 100); the UI polls `take_problems()` and shows "Something went wrong… your work is safe" with "Create problem report" | G9; T3.8 "a panic in a worker is logged and reported without closing the app" |
 | Problem report | `problem_report(input, out)`: a zip (`zip` crate, deflate only, pure Rust) with `system.txt` (version, OS, CPU threads, time, problems of this session, the user's note), the newest 3 log files, `settings.json`, and the job's DXF files **only when the user ticks "include DXF files"**; files over 50 MB are skipped | The owner's drawings stay private unless they choose to share them |
+
+---
 
 ## ADR-030 — Headless end-to-end test (T3.9)
 
@@ -677,6 +698,62 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Settings | `AppSettings` (typed, serde, unknown keys kept) in `%APPDATA%\Nest\settings.json`, written atomically; a broken file is renamed `settings.broken.json` and defaults are used | Never lose or crash on a settings file; moves to the layered settings (T3.1) in the next pass |
 | Run | Nest freezes a plan (items, names, geometry) so edits during a run do not change it; edits after a result mark it stale (banner); Improve runs again with a new seed and keeps the better result; exact validation runs after every run and gates export | R8, R9, PLAN §11.6 |
 | Not yet done | TSV paste and batch edit (T4.4), settings search/export/import, presets UI and first-run wizard (T4.5), lock/move editing on the canvas, editors for machine profile (T4.8) | Next pass, after the owner's first check |
+
+---
+
+## ADR-032 — Coordinate limit in the DXF reader
+
+**Date:** 2026-12-21
+
+**Context.** A damaged file with an ellipse axis of 1e21 mm made the import run practically forever in curve
+fitting, because f64 rounding noise at that size is far above the fitting tolerance.
+
+**Decision.** The reader drops any path entity whose geometry, after all transforms, leaves ±10,000,000 mm
+(or is not finite), and reports it under IMP008 as "coordinates out of range". The rest of the file is read.
+Arcs are judged by points on the arc, not by their centre, so nearly straight bulges stay valid.
+
+**Consequence.** Drawings placed more than 10 km from the origin lose those entities. That is far beyond any
+sheet, so no setting is offered.
+
+---
+
+## ADR-050 — Parts and nests library (2026-12-21)
+
+**Status:** Accepted · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Schema | Migration `0002_library`: category order, the filler columns of `parts`, `job_fillers`, two indexes. Later features add new migrations, never edit this one | Old libraries upgrade in place; F1 builds on the same tables |
+| Job ↔ library link | `JobItem.part` holds part id and revision. Adding a part already in the job (same revision, no overrides) raises its quantity | R8 (old nests keep their revision); one row per part |
+| Importing | Imported files are saved to the library and, unless the library screen started the import, also added to the job. A shape already in the library is linked per `import.dedupe_library` (Auto, Ask, Off) | S1, S18; no silent duplicates |
+| Saved nest | A version stores the job snapshot (without geometry), materials, mirror, grain and the layout; opening it rebuilds the run from the stored part revisions and validates again | A saved nest reopens exactly, and export stays gated by validation |
+| Deleting | Archive first; permanent delete only for archived parts no job or nest uses. Deleting a category moves its parts up | Nothing gets lost (PLAN §2) |
+| Packages | `.nestpkg` is a zip with one `manifest.json` | One readable format for nests and parts |
+| Thumbnails | Only the PNG decoder of `image` is enabled | The full codec set brings a licence `cargo deny` rejects |
+| Part defaults | Rotation, grain, mirroring and priority of a part are stored in the overrides of its current revision and copied into a job line when the part is added. A new drawing keeps them | Editing them never changes a job or a saved nest |
+| History | "Use this one" copies an old drawing into a new revision. "Use the newest drawings" shows the saved layout with the new drawings and validates it again (S6); the saved version is untouched until saved | Revisions never change (R8). All behind `features.revisions` |
+| Older versions | An older nest version can be opened and saved as the newest; its cut marks are read-only | Cut counts belong to the current version |
+| Not yet done | Drag to the canvas (after the manual editing work), hover preview, slow-click rename, grouping nests | Follow-up work |
+
+---
+
+## ADR-060 — Gap filler engine and job model (F1.1)
+
+**Status:** Accepted · **Date:** 2026-12-21 · **Deciders:** Claude (owner may revise)
+
+| Topic | Choice | Why |
+|---|---|---|
+| Where | `nest_engine::filler::fill(solution, request, options, cancel)`, a step after nesting | Job parts are fixed obstacles, so filling cannot change sheets, layout or unplaced parts; it also works on a saved solution |
+| Search | Per filler and sheet, one bottom-left pass over a position grid (1/16 of the part's short side, 1–25 mm, capped at 1.5 M points) merged with the positions touching placed parts; then gravity | Adding parts never frees space, so a colliding position never needs a second look; the cost is linear in positions, and hundreds of small parts stay within the time limit |
+| Dead zones | The container is cut at the far edge of the job parts when the space beyond it is a useful remnant (`filler.min_remnant_*`) | The remnant reported before filling is exactly as clean after it |
+| Ids | In stored solutions filler `k` has id `FILLER_ID_BASE + k`; `NestPlan::resolve` maps it to its place after the job items in `NestPlan.parts` | Validation, rendering and DXF export handle them unchanged; job quantity counts ignore them |
+| Kept with the job | `Job.filled` holds the filler parts the layout uses, with limits applied; applying or removing is one undo step (`SetJob` + `ApplyResult`) | Undo, redo, save and reopen need nothing from the library |
+| Statistics | `Stats` keeps job parts only; `filler_placed/area/cut_length/pierces` are separate | PLAN §9.1.6 |
+| Stored blobs | `Placement.filler` changes the postcard layout of stored solutions; no format bump | No build that saves nests has been released, so there is nothing to convert |
+| Last sheet | While filling is on, `compact` becomes `fill`; `none` leaves the last sheet without filler | PLAN §8.7 |
+
+---
+
 ## ADR-070 — Manual editing core (T5.1–T5.8)
 
 **Status:** Accepted · **Date:** 2026-12-21 · **Deciders:** Claude (owner asked to finish the plan; owner may revise)
@@ -691,15 +768,6 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 
 ---
 
-
-## ADR-080 — The GUI edits the job only through core commands (2026-12-21)
-
-- `App.doc` (job + layout) and `App.history` replace the GUI's own `Vec<Job>` undo stacks; `App::exec` is the one entry point for changes. `Command::Batch` groups several commands into one undo step.
-- Layout item numbers are job-table row numbers. Each run keeps its frozen inputs (R8), keyed by `Doc::run`; the GUI re-indexes them to the current rows, so removing, adding or moving rows never shifts placements onto another part, and undo brings the matching inputs back.
-- A result is marked outdated by comparing the job with the one that was nested (`Job::same_layout_inputs`), so undoing a change clears the mark.
-- Import, checking and export run as `TaskManager` tasks; cancelling the import dialog stops reading files.
-- The library database is opened at start (`App.store`) with the daily backup; the app runs without it if it cannot be opened.
-
 ## ADR-071 — Manual editing in the GUI (2026-12-21)
 
 - Canvas gestures and keys produce one `Command::EditResult` each, so every edit is one undo step; the history list jumps with `History::jump_to`.
@@ -709,11 +777,33 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 - Nest (F5) starts from scratch, locked parts included; it can be undone.
 - Edit settings live in the edit panel of the properties column.
 
+---
+
+## ADR-080 — The GUI edits the job only through core commands (2026-12-21)
+
+- `App.doc` (job + layout) and `App.history` replace the GUI's own `Vec<Job>` undo stacks; `App::exec` is the one entry point for changes. `Command::Batch` groups several commands into one undo step.
+- Layout item numbers are job-table row numbers. Each run keeps its frozen inputs (R8), keyed by `Doc::run`; the GUI re-indexes them to the current rows, so removing, adding or moving rows never shifts placements onto another part, and undo brings the matching inputs back.
+- A result is marked outdated by comparing the job with the one that was nested (`Job::same_layout_inputs`), so undoing a change clears the mark.
+- Import, checking and export run as `TaskManager` tasks; cancelling the import dialog stops reading files.
+- The library database is opened at start (`App.store`) with the daily backup; the app runs without it if it cannot be opened.
+
+---
+
 ## ADR-081 — Spreadsheet paste maps columns first; batch edit is one command (2026-12-21)
 
 - Pasting shows a preview where each column is given a meaning (name, quantity, priority, material). "Don't ask again" stores the mapping (`paste_mapping`) and applies it to later pastes with the same number of columns; a paste it matches nothing in asks again.
 - Rows are matched to parts by name only; unmatched rows and unknown materials are counted, never guessed.
 - Ctrl/Shift click selects several parts; each batch edit or paste is a single `Command::Batch`, so one undo reverts it.
+
+---
+
+## ADR-082: Drop-down outline carries a trace of its value (CPU renderer)
+**Status:** accepted (2026-12-22).
+**Context:** with the tiny-skia renderer, a drop-down whose value changed from outside (language switch, undo) showed the new text drawn over the top half of the old one. `iced_tiny_skia` 0.14.1 computes the damaged area of cached text from its anchor point and ignores vertical centering, so only the lower half of the line is repainted.
+**Decision:** `theme::pick` takes the shown value and adds an invisible amount (under 0.125 px) derived from it to the corner radius. The changed outline makes the renderer repaint the whole box.
+**Consequences:** remove the workaround once an Iced update fixes the damage area. The wgpu renderer repaints whole frames and was never affected.
+
+---
 
 ## ADR-090 — Windows packaging (T7.2)
 
@@ -731,6 +821,7 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | Notices | `cargo-about` generates `THIRD-PARTY-NOTICES.txt` at package time (font and icon licences appended); About opens it | Cannot go stale; a very long text does not belong in the UI |
 | CI | `package.yml` builds both files and runs a silent install → start → uninstall check; `release.yml` (tag `v*`) makes a draft release | PLAN §15.2; publishing stays manual (T7.4) |
 | Signing | None (SmartScreen will warn) | Only if the product is sold (Q3) |
+
 ---
 
 ## ADR-100 — Settings search, presets, first-run wizard and machine page (T4.5, T4.8)
@@ -761,39 +852,6 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 
 ---
 
-## ADR-060 — Gap filler engine and job model (F1.1)
-
-**Status:** Accepted · **Date:** 2026-12-21 · **Deciders:** Claude (owner may revise)
-
-| Topic | Choice | Why |
-|---|---|---|
-| Where | `nest_engine::filler::fill(solution, request, options, cancel)`, a step after nesting | Job parts are fixed obstacles, so filling cannot change sheets, layout or unplaced parts; it also works on a saved solution |
-| Search | Per filler and sheet, one bottom-left pass over a position grid (1/16 of the part's short side, 1–25 mm, capped at 1.5 M points) merged with the positions touching placed parts; then gravity | Adding parts never frees space, so a colliding position never needs a second look; the cost is linear in positions, and hundreds of small parts stay within the time limit |
-| Dead zones | The container is cut at the far edge of the job parts when the space beyond it is a useful remnant (`filler.min_remnant_*`) | The remnant reported before filling is exactly as clean after it |
-| Ids | In stored solutions filler `k` has id `FILLER_ID_BASE + k`; `NestPlan::resolve` maps it to its place after the job items in `NestPlan.parts` | Validation, rendering and DXF export handle them unchanged; job quantity counts ignore them |
-| Kept with the job | `Job.filled` holds the filler parts the layout uses, with limits applied; applying or removing is one undo step (`SetJob` + `ApplyResult`) | Undo, redo, save and reopen need nothing from the library |
-| Statistics | `Stats` keeps job parts only; `filler_placed/area/cut_length/pierces` are separate | PLAN §9.1.6 |
-| Stored blobs | `Placement.filler` changes the postcard layout of stored solutions; no format bump | No build that saves nests has been released, so there is nothing to convert |
-| Last sheet | While filling is on, `compact` becomes `fill`; `none` leaves the last sheet without filler | PLAN §8.7 |
-
-## ADR-032 — Coordinate limit in the DXF reader
-
-**Date:** 2026-12-21
-
-**Context.** A damaged file with an ellipse axis of 1e21 mm made the import run practically forever in curve
-fitting, because f64 rounding noise at that size is far above the fitting tolerance.
-
-**Decision.** The reader drops any path entity whose geometry, after all transforms, leaves ±10,000,000 mm
-(or is not finite), and reports it under IMP008 as "coordinates out of range". The rest of the file is read.
-Arcs are judged by points on the arc, not by their centre, so nearly straight bulges stay valid.
-
-**Consequence.** Drawings placed more than 10 km from the origin lose those entities. That is far beyond any
-sheet, so no setting is offered.
-
----
-
-## ADR-050 — Parts and nests library (2026-12-21)
-
 ## ADR-102: Autosave, restore and reopening the last job
 
 - The open job is written to `recovery\<job_id>.json.zst` (`unsaved` for a job that was never saved) while it differs from the library; a normal save removes the file.
@@ -805,19 +863,13 @@ sheet, so no setting is offered.
 
 ---
 
----
-
 ## ADR-103: Combined export writes each layout once
 
 With `export.layout = combined` the DXF holds every sheet layout once, side by side, named `{job}_combined.dxf`. Repeated sheets are not drawn again (a job can repeat a layout hundreds of times); the manifest's `repeat` column says how many times to cut each. PNG pictures stay one per sheet.
 
 `export.splines` has no effect to implement: the importer converts splines to arcs within `import.curve_tolerance_mm`, so there is no spline left at export.
 
-## ADR-082: Drop-down outline carries a trace of its value (CPU renderer)
-**Status:** accepted (2026-12-22).
-**Context:** with the tiny-skia renderer, a drop-down whose value changed from outside (language switch, undo) showed the new text drawn over the top half of the old one. `iced_tiny_skia` 0.14.1 computes the damaged area of cached text from its anchor point and ignores vertical centering, so only the lower half of the line is repainted.
-**Decision:** `theme::pick` takes the shown value and adds an invisible amount (under 0.125 px) derived from it to the corner radius. The changed outline makes the renderer repaint the whole box.
-**Consequences:** remove the workaround once an Iced update fixes the damage area. The wgpu renderer repaints whole frames and was never affected.
+---
 
 ## ADR-104: Display options
 
