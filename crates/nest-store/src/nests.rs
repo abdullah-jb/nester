@@ -16,6 +16,17 @@ use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 
+/// One saved version of a nest.
+#[derive(Clone, Debug, PartialEq)]
+pub struct VersionInfo {
+    /// Version number.
+    pub version: u32,
+    /// When it was saved.
+    pub created_at: String,
+    /// Sheets and use.
+    pub stats: NestStats,
+}
+
 /// What a nest version remembers besides the layout (R8): the job (geometry left out, it lives in the
 /// part revisions) and the materials and options it was nested with.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -246,6 +257,16 @@ impl Store {
 
     /// Opens a nest (`version` = `None` for the current one). Opening changes nothing.
     pub fn open_nest(&self, id: &str, version: Option<u32>) -> Result<OpenedNest> {
+        self.open_with(id, version, false)
+    }
+
+    /// Like [`Store::open_nest`], but with every part's newest drawing in place of the saved one
+    /// (S6 "update and re-validate"). The saved version itself does not change.
+    pub fn open_nest_latest(&self, id: &str) -> Result<OpenedNest> {
+        self.open_with(id, None, true)
+    }
+
+    fn open_with(&self, id: &str, version: Option<u32>, latest: bool) -> Result<OpenedNest> {
         let nest = self.nest(id)?;
         let n = version.unwrap_or(nest.current_version);
         let v = self.nest_version(id, n)?;
@@ -254,7 +275,8 @@ impl Store {
         let mut newer = Vec::new();
         for (it, r) in snapshot.job.items.iter_mut().zip(&v.solution.items) {
             let part = self.part(&r.part_id)?;
-            let rev = self.revision(&r.part_id, r.rev)?;
+            let used = if latest { part.current_rev } else { r.rev };
+            let rev = self.revision(&r.part_id, used)?;
             let centred = JobPart::centred(part.name.clone(), &rev.geometry, it.qty, it.symmetry)
                 .ok_or_else(|| {
                 StoreError::Blob(format!("part {} has no outline", part.name))
@@ -262,8 +284,11 @@ impl Store {
             it.metrics = ItemMetrics::of(&centred.geometry);
             it.geometry = Arc::new(centred.geometry);
             it.name = part.name;
-            it.part = Some(r.clone());
-            if part.current_rev > r.rev {
+            it.part = Some(ItemRef {
+                part_id: r.part_id.clone(),
+                rev: used,
+            });
+            if part.current_rev > used {
                 newer.push((it.uid, part.current_rev));
             }
         }
@@ -276,6 +301,27 @@ impl Store {
             sheet_status: v.sheet_status,
             newer,
         })
+    }
+
+    /// The saved versions of a nest, newest first.
+    pub fn nest_versions(&self, id: &str) -> Result<Vec<VersionInfo>> {
+        let mut st = self.conn.prepare(
+            "SELECT version, created_at, stats FROM nest_versions
+             WHERE nest_id = ?1 ORDER BY version DESC",
+        )?;
+        let rows = st.query_map(params![id], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get::<_, String>(2)?))
+        })?;
+        let mut out = Vec::new();
+        for row in rows {
+            let (version, created_at, stats) = row?;
+            out.push(VersionInfo {
+                version,
+                created_at,
+                stats: serde_json::from_str(&stats).unwrap_or_default(),
+            });
+        }
+        Ok(out)
     }
 
     /// The nests library, newest first.
@@ -381,7 +427,9 @@ impl Store {
             .iter()
             .filter(|s| **s == SheetStatus::Cut)
             .count();
-        let new = if cut == 0 {
+        let new = if cut == 0 && nest.status == NestStatus::Sent {
+            NestStatus::Sent
+        } else if cut == 0 {
             NestStatus::Draft
         } else if cut == v.sheet_status.len() {
             NestStatus::Cut

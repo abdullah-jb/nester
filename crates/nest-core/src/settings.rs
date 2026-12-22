@@ -379,6 +379,8 @@ pub struct Features {
     pub live_stats: bool,
     /// `features.filler`.
     pub filler: bool,
+    /// `features.revisions`: drawing history and newer-drawing notices.
+    pub revisions: bool,
 }
 
 /// `filler.mode`.
@@ -483,6 +485,7 @@ impl Default for Features {
             manifest: true,
             live_stats: true,
             filler: false,
+            revisions: true,
         }
     }
 }

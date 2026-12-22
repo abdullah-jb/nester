@@ -51,6 +51,7 @@ pub struct Match {
     pub geometry: nest_geom::PartGeometry,
     pub symmetry: u32,
     pub mirror_symmetric: bool,
+    pub defaults: nest_core::library_ops::PartDefaults,
 }
 
 /// Where the imported parts go.
