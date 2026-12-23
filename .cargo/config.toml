@@ -1,0 +1,4 @@
+# Windows builds link the C runtime statically, so a clean Windows 10/11 PC needs no
+# "Visual C++ Redistributable" to run the installed or portable program (ADR-090).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

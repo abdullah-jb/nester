@@ -988,3 +988,49 @@ pub fn shortcuts<'a>(c: Ctx<'a>) -> Element<'a, Message> {
     }
     container(scrollable(col)).padding(theme::S6).into()
 }
+
+/// File name of the generated third-party notices, shipped next to the executable (ADR-090).
+const NOTICES_FILE: &str = "THIRD-PARTY-NOTICES.txt";
+
+/// The notices file next to the executable; `None` in development builds, which do not have it.
+fn notices_path() -> Option<std::path::PathBuf> {
+    let p = std::env::current_exe().ok()?.with_file_name(NOTICES_FILE);
+    p.is_file().then_some(p)
+}
+
+/// About: version, commit and third-party licences (PLAN §15.3, T7.2).
+pub fn about<'a>(c: Ctx<'a>) -> Element<'a, Message> {
+    let t = c.t;
+    let notices = notices_path();
+    let mut col = column![
+        row![
+            icon(icons::INFO, 20.0, t.accent),
+            strong(c.tr("about-title"), theme::FONT_XL),
+            Space::new().width(Length::Fill),
+            mini_button(c, icons::X, Message::CloseModal, t.muted, c.tr("close"))
+        ]
+        .spacing(theme::S3)
+        .align_y(Alignment::Center),
+        strong(c.tr("app-name"), theme::FONT_XL),
+        body(format!(
+            "{} {} ({})",
+            c.tr("about-version"),
+            env!("CARGO_PKG_VERSION"),
+            env!("NEST_GIT_COMMIT")
+        )),
+        muted(c, c.tr("about-copyright")),
+        section(c, c.tr("about-third-party")),
+        body(c.tr("about-third-party-text")),
+    ]
+    .spacing(theme::S3);
+    col = match notices {
+        Some(p) => col.push(
+            button(body(c.tr("about-open-licenses")))
+                .padding([6, 12])
+                .style(theme::button(t, Btn::Secondary))
+                .on_press(Message::OpenFolder(p)),
+        ),
+        None => col.push(muted(c, c.tr("about-no-licenses"))),
+    };
+    container(scrollable(col)).padding(theme::S6).into()
+}

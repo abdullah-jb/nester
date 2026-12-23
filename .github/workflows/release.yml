@@ -1,0 +1,32 @@
+name: Release
+
+# A tag v<version> builds the packages and creates a DRAFT GitHub release (PLAN §15.2). Publishing the
+# draft is a manual step (T7.4). The tag must match the version in Cargo.toml.
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  package:
+    uses: ./.github/workflows/package.yml
+
+  draft:
+    name: Draft release
+    needs: package
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tag matches the version
+        run: |
+          version=$(sed -n '/^\[workspace.package\]/,/^\[/s/^version = "\(.*\)"/\1/p' Cargo.toml)
+          test "$GITHUB_REF_NAME" = "v$version" || { echo "tag $GITHUB_REF_NAME != version $version"; exit 1; }
+      - uses: actions/download-artifact@v4
+        with:
+          name: nester-packages
+          path: packages
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" packages/* --draft --title "Nester $GITHUB_REF_NAME" --notes "See CHANGELOG.md."

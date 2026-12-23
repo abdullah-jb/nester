@@ -25,8 +25,8 @@ fluent-syntax = "0.12"
 unic-langid = "0.9"
 tiny-skia.workspace = true
 
-# Embeds assets/icon/nester.ico as the .exe icon (build.rs); Windows only.
-[target.'cfg(windows)'.build-dependencies]
+# Embeds assets/icon/nester.ico as the .exe icon (build.rs); used for Windows targets only.
+[build-dependencies]
 winresource = "0.1"
 
 [dev-dependencies]
