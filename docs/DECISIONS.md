@@ -40,7 +40,7 @@ Status values: Proposed · Accepted · Provisional (waiting for the owner's chec
   - `missing_docs` warned in every library crate (CI turns warnings into errors through clippy `-D warnings`).
   - Dependencies on third-party crates in dev builds are compiled with `opt-level = 2` so geometry tests and spikes run at realistic speed.
   - `deny.toml` allows MIT, Apache-2.0, BSD-2/3, ISC, Zlib, MPL-2.0, Unicode-3.0, plus CC0-1.0, BSL-1.0 and OFL-1.1 (all permit commercial use; OFL is for bundled fonts). GPL/AGPL/LGPL are not allowed.
-  - Our own crates are `LicenseRef-Proprietary` until Q3 is answered (`LICENSE` is a placeholder).
+  - Our own crates are `LicenseRef-Proprietary` until Q3 is answered (`LICENSE` is a placeholder). Superseded by ADR-130.
 
 ---
 
@@ -677,3 +677,17 @@ PLAN §10.2 lists what the writer must do. ADR-005 (still waiting for the owner'
 | .exe icon | `build.rs` in `nest-app` and `nest-cli` embeds `nester.ico` with `winresource` (MIT), Windows only; the build fails if the resource compiler is missing | A silently icon-less release is worse than a clear error; the Windows SDK comes with the required Build Tools |
 | Brand colours | Logo colours become the project palette in PLAN §11.9 (owner request, 2026-12-19): orange accent, teal secondary, slate chrome, with AA-safe text shades | One visual identity from the icon to the UI |
 | Window icon | `nest-app` decodes the embedded 64 px PNG with `tiny-skia` (already a workspace dependency) and passes it to `window::Settings::icon`; a decode failure falls back to the OS default icon | No new runtime dependency, never panics |
+
+## ADR-130 — License: GPL-3.0-only (answers PLAN Q3)
+
+**Status:** Accepted · **Date:** 2026-12-28 · **Deciders:** Owner
+
+| Topic | Choice | Why |
+|---|---|---|
+| Project license | GPL-3.0-only for all our code (`LICENSE`, `Cargo.toml`); replaces the proprietary placeholder from T0.1 | The repository is public and the owner wants it to be open source. Others who distribute a changed version must publish its source |
+| Dependencies | Unchanged: permissive licenses only (`deny.toml`) | All are compatible with GPL-3.0, and the owner can still license their own code differently later |
+| Contributions | Accepted under the same license (`CONTRIBUTING.md`); no contributor agreement | Keeps contributing simple. Relicensing someone else's contribution later needs their consent |
+
+**Consequences:** others may use, change and sell Nester if they pass on the source under GPL-3.0. Copies
+obtained under this license keep these rights.
+

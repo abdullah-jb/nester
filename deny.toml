@@ -24,7 +24,8 @@ allow = [
 ]
 confidence-threshold = 0.9
 unused-allowed-license = "allow"
-# Our own crates are proprietary until Q3 is answered.
+# Our own crates are GPL-3.0-only (ADR-130) and unpublished, so they are skipped here.
+# Dependencies stay permissive (PLAN §6.1).
 [licenses.private]
 ignore = true
 
